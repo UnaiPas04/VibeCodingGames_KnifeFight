@@ -1,0 +1,12 @@
+{
+  "game.canvas": "Game",
+  "title.hint": "WASD / arrows / gamepad to move.",
+  "menu.play": "Play",
+  "menu.sound": "Sound on/off",
+  "menu.fullscreen": "Fullscreen",
+  "menu.language": "Language",
+  "menu.resume": "Resume",
+  "menu.restart": "Restart",
+  "menu.main-menu": "Main menu",
+  "pause.title": "Paused"
+}

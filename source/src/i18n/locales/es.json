@@ -1,0 +1,12 @@
+{
+  "game.canvas": "Juego",
+  "title.hint": "WASD / flechas / mando para moverte.",
+  "menu.play": "Jugar",
+  "menu.sound": "Sonido sí/no",
+  "menu.fullscreen": "Pantalla completa",
+  "menu.language": "Idioma",
+  "menu.resume": "Continuar",
+  "menu.restart": "Reiniciar",
+  "menu.main-menu": "Menú principal",
+  "pause.title": "Pausa"
+}

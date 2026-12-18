@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Knife Fight</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script>
+      // Capture errors before any module loads, so module load failures are visible too.
+      window.__game = { errors: [] };
+      function reportError(message) {
+        window.__game.errors.push(String(message));
+        const banner = document.getElementById('error-banner');
+        if (banner) {
+          banner.hidden = false;
+          banner.textContent = window.__game.errors.join('\n');
+        }
+      }
+      window.addEventListener('error', (e) => reportError(e.error?.stack || e.message || 'Resource failed: ' + (e.target?.src || e.target?.href)), true);
+      window.addEventListener('unhandledrejection', (e) => reportError(e.reason?.stack || e.reason));
+    </script>
+    <script type="module" src="./src/main.js"></script>
+  </head>
+  <body>
+    <main id="stage">
+      <canvas id="game" data-i18n-attr="aria-label:game.canvas"></canvas>
+
+      <!-- Texts come from src/i18n/locales/<language>.json through data-i18n attributes. The game name is not translated. -->
+      <div id="ui">
+        <section class="screen" data-screen="title" hidden>
+          <h1>Knife Fight</h1>
+          <p class="hint" data-i18n="title.hint"></p>
+          <button data-action="play" data-i18n="menu.play"></button>
+          <button data-action="mute" aria-pressed="false" data-i18n="menu.sound"></button>
+          <button data-action="fullscreen" data-i18n="menu.fullscreen"></button>
+          <button data-action="language"><span data-i18n="menu.language"></span>: <span data-bind="language"></span></button>
+        </section>
+
+        <section class="screen" data-screen="pause" hidden>
+          <h2 data-i18n="pause.title"></h2>
+          <button data-action="resume" data-i18n="menu.resume"></button>
+          <button data-action="restart" data-i18n="menu.restart"></button>
+          <button data-action="menu" data-i18n="menu.main-menu"></button>
+        </section>
+      </div>
+
+      <pre id="error-banner" role="alert" hidden></pre>
+    </main>
+  </body>
+</html>
