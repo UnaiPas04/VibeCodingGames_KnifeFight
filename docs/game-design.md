@@ -1,56 +1,149 @@
 # Knife Fight
 
-<!-- Prototype brief. Keep it to one page. -->
+<!-- Prototype brief. Keep the top part to one page; the full design follows below. -->
 
 ## Pitch
 
-A knife fight game. First step: a circle the player moves around the arena.
+Crabs with knives fight in a circular arena. Every 20 seconds the fight pauses for a short mini-game (a "trial"); the trial ranking decides who picks first from a set of upgrade, food and punishment cards. Up to 10 players online.
 
 ## Question this prototype answers
 
-Does moving the circle with WASD feel responsive and pleasant?
+**Step 1 (current):** is Phase A combat (stab, slash, spin, shared cooldown, ammo) fun and readable against bots, and is a kill properly hard before upgrades?
 
-## Core verb
+## Core verbs
 
-Move.
+Move, aim, stab, slash, spin.
 
 ## Controls
 
-| Action | Keyboard       | Gamepad      | Touch |
-| ------ | -------------- | ------------ | ----- |
-| Move   | WASD / arrows  | D-pad        | -     |
-| Pause  | Esc / P        | Start        | -     |
+| Action         | Keyboard / mouse         | Gamepad | Touch |
+| -------------- | ------------------------ | ------- | ----- |
+| Move           | WASD / arrows            | Stick   | -     |
+| Aim            | Mouse position           | -       | -     |
+| Stab           | Hold left button to aim, release to stab   | -       | -     |
+| Slash          | Hold right button to aim, release to slash | -       | -     |
+| Spin           | Hold Space or Shift, or keep turning the mouse wheel (its direction sets the turn) | -       | -     |
+| Pause          | Esc / P                  | Start   | -     |
 
 ## Core loop
 
-Title → move the circle freely in the arena → pause or back to menu.
+Phase A combat (20 s) → Phase B trial → Phase C card pick → back to combat with the new effects. The match ends when one crab is left.
 
-## Win and lose conditions
-
-None yet.
+**Built so far:** Phase A only, in online rooms (people plus bots the room admin adds); the last crab standing wins.
 
 ## Players
 
-Single-player for now (online rooms removed; can be re-added, see `.claude/templates/game-2d/MODULES.md`).
+Online room of up to 10 crabs (people and bots). The main menu has "Create room" and "Join room". In the room each person types a name and picks a color; colors another person took are crossed out and cannot be picked. Bots are all grey and named "Bot N"; the admin (room creator) adds or removes them and sets the difficulty of each one or of all at once. Names show above the crabs in the match.
+
+The color palette is data (`source/assets/data/palette.json`, HSV with one decimal). Edit it with `npm run palette` (HSV or RGB sliders) (http://127.0.0.1:5182/); it needs at least one color per crab of a full room, all different.
+
+## Bots
+
+Bots fill matches so one person can playtest. They are meant to be simple, not smart.
+
+- **Combat:** chase the nearest crab, circle around it, stab or slash in reach, spin now and then, go for heals when hurt.
+- **Difficulty:** easy, normal or hard, set per bot in the room (`BOT_LEVELS` in `config.js`: reaction time, aim error, attack and spin chances).
+- **Trials (to build):** bots act at random with a fixed success chance per trial and difficulty, e.g. in the aim trial a bot releases at a random moment and hits the center 40% of the time. Card pick: a random card.
 
 ## Signals
 
-- **Keep if:** movement feels immediate and the circle never leaves the arena.
-- **Kill if:** movement feels slippery or sluggish after retuning.
-- **Timebox:** one session.
+- **Keep if:** the three attacks feel distinct, spinning is a real choice (speed vs. no attacks), and fights last long enough for upgrades to matter.
+- **Kill if:** spinning dominates every other option after retuning, or fights are an unreadable blur.
+- **Timebox:** one session per step.
 
-## Cut list
+## Cut list (for now)
 
-Knives, enemies, combat, score, sound effects for gameplay, art.
+Phase B trials, Phase C cards, bombs, art, sound for gameplay.
 
 ## Tuning
 
-- `PLAYER.radius`: size of the circle.
-- `PLAYER.speed`: top speed (units per second).
-- `PLAYER.accel`: how fast it reaches top speed and stops.
+Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `AMMO`, `PICKUPS`, `BOT`, `MATCH`.
+
+---
+
+# Full design
+
+## Phase A: Combat
+
+- Each person controls a crab of a different color, chosen in the lobby. Lobby of at most 10 people, 14 colors to choose from.
+- Circular map. Heals and furies drop in the center. Being inside the outer ring gives +50% of base speed (marked by a dashed lane).
+- **Heal:** green shrimp/krill, restores 10% of health.
+- **Fury:** red crab claw, +100% ammo reload for 3 seconds.
+- Two bars above each player: health in green and ammo in red (the same colors as the items).
+- Move with WASD (with two opposite keys held, the last one pressed wins). The crab aims at the mouse.
+- An attack released up to 0.25 s before it is allowed (cooldown, attack under way, spin) still fires as soon as it is.
+- Mouse attacks are aimed: holding a button shows where the attack will land (dimmed if releasing would do nothing), releasing it attacks.
+- Temporary speed bonuses (spin, slash hit, outer ring) add up as shares of the base speed.
+- **Stab (left click):** straight line forward. Costs ammo. You cannot move while the knife travels. The enemy that is hit is lifted off the ground and cannot move nor attack until it lands (0.3 s).
+- **Slash (right click):** an arc, less reach and damage than the stab. Costs ammo. Hitting a rival gives +40% speed for 0.3 s.
+- Both mouse attacks share a cooldown of about 0.8 s.
+- **Spin (hold Space or Shift, or keep turning the mouse wheel):** +100% speed and no mouse attacks while held. The crab spins fast with the knife straight forward, hitting everyone the knife touches (the knife turns with the crab). Every full turn (0.1 s for now) costs some ammo. With no ammo, Space does nothing until enough ammo has been reloaded (the ammo bar blinks meanwhile). A stun or a mouse attack only pauses the spin: it resumes while Space is held.
+- Health is much larger than damage: killing someone should be hard until upgrades stack up.
+- **Knife contact rule:** whenever your body touches another player's knife you take damage once; the same knife hurts you again only after the contact ends and starts again. A knife hurts even when it is not attacking (walking into a claw); attacking moves the knife, so hitting is easier.
+- **Knife size:** the stab travel distance is proportional to the knife size.
+
+## Phase B: Trial
+
+- Starts every 20 seconds and pauses the combat.
+- Everyone plays the same trial at the same time; players enter a ranking table as they finish.
+
+## Phase C: Upgrade / punishment pick
+
+- As many cards as players appear, random and with no duplicates.
+- Players pick one each, in the order of the last trial's ranking. The last one gets what nobody wanted.
+- Card odds: 40% upgrade, 30% food, 30% punishment.
+
+## Annex: Trials
+
+1. **Fishing:** golden krill move fast along the sides of a circle. The first to click one takes it (a knife in that player's color sticks into it). Catch 4 to enter the ranking. Every player sees the other players' knives floating where their mouse is; a click makes the knife shrink or play an animation of going into the water (ripples). Clicks have a cooldown.
+2. **Aim:** a target with a golden krill in the center. Each player's knife swings along a radius, fast at first and slower over time; a click releases it. Hitting the center scores one; a miss leaves the knife stuck in the target and you cannot swing for half a second. 4 hits to enter the ranking.
+3. **Pairs:** each player has a different random board of 8 cards: 4 krill colors, two of each. Flip two; equal pairs disappear, otherwise they flip back. Clearing the 8 cards gives 2 golden krill; 4 to enter the ranking. No flip cooldown.
+
+### Trial ideas to evaluate
+
+4. **Current:** a stream pushes each crab sideways while it crosses a strip of sand to grab a golden krill; touching a sea urchin sends you back. 4 crossings to rank.
+5. **Simon:** a sequence of colored shells lights up; repeat it with clicks. Each correct sequence gives a golden krill and the next one is longer.
+6. **Reflex:** a golden krill shows up at a random moment; the first click after it appears scores, a click before it is a penalty (short lockout).
+
+## Annex: Cards
+
+### Punishments (grey border)
+
+- **1-3 rotten krill (grey):** lose 10% health per krill on the card. Instant.
+- **Grey chains:** immobilized (no move, no attack) during the first 5 s of the next round. Lasts one round.
+
+### Food (green border)
+
+- **2-5 green krill:** heal 10% health per krill on the card. Instant.
+
+### Upgrades (gold border)
+
+- **Golden krill:** +30% max health. Permanent.
+- **Bubble shield (cyan):** take 80% less damage. Lasts one round.
+- **1-3 red knives:** +10% damage each. Permanent.
+- **1-3 red crab claws:** +7% reload speed each. Permanent.
+- **1-3 cyan knives:** +15% knife size each. Permanent. Increases the reach of every attack (mouse and spin).
+- **1-3 golden crab claws:** +7% move speed each. Permanent.
+- **1-3 green knives:** heal 5% of the damage you deal, per knife. Permanent.
+
+The crab stats in code (`stats` in `entities/crab.js`) already have one multiplier per upgrade, so cards only need to change them.
+
+## Pending ideas
+
+- **Bombs:** do bombs drop at random across the map, dealing area damage where they land? To decide after the combat playtest.
 
 ## Log
 
-| Date       | Change or playtest              | Result (keep / kill / retune) |
-| ---------- | ------------------------------- | ----------------------------- |
-| 2026-12-18 | First build: circle moves with WASD | -                         |
+| Date       | Change or playtest                                   | Result (keep / kill / retune) |
+| ---------- | ---------------------------------------------------- | ----------------------------- |
+| 2026-12-18 | First build: circle moves with WASD                  | keep                          |
+| 2026-12-23 | Phase A greybox: crabs, knives, 3 attacks, pickups, bots | retune: 4-bot sims killed in ~15 s; max health 100 -> 200 and idle knife damage 1 -> 0.5 gives ~35-55 s |
+| 2026-12-23 | Bot count (1-9) and difficulty in the title menu          | -                             |
+| 2026-12-23 | Playtest: controls felt buggy while moving and attacking | retune: chorded mouse buttons fixed; spin cost 6 -> 4 per turn and resumes after a stun; stun shown as a lift; outer ring is a speed zone instead of pickups |
+| 2026-12-23 | Aimed attacks (hold to preview, release to attack), longer reach (stab 1.3 -> 2.2, slash 0.35 -> 0.8 knife lengths) | - |
+| 2026-12-23 | Playtest: input sometimes ignored | fixed: keys held through a focus loss, opposite keys (last pressed wins), 0.25 s attack buffer, hidden menu focus, middle-click autoscroll, text selection; stab lift higher (28) and +35% size |
+| 2026-12-23 | Playtest: Space fails while moving | not reproduced in the browser with any WASD combo or direction change; ?debug overlay now lists held keys and why Space does not spin, to check for keyboard ghosting |
+| 2026-12-23 | Spin also on Shift and on the mouse wheel (keyboard ghosting confirmed on Space) | - |
+| 2026-12-23 | Online rooms with bots; palette editor; grey bots with fixed names; taken colors crossed out; bigger names | - |
+| 2026-12-23 | Room codes are 4 digits (few players expected); a new room skips a code another host already uses (listens 0.3 s local, 2.5 s online); a guest that still hears two hosts stays with the first | - |
+| 2026-12-23 | Palette editor: HSV or RGB sliders; palette.json keeps one decimal so RGB picks are exact | - |

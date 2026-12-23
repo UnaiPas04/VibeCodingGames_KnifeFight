@@ -11,7 +11,7 @@ const BLOCKED_DEFAULTS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRig
  * @param {object} options
  * @param {KeyBindings} options.keys
  * @param {PadBindings} [options.pad]
- * @param {HTMLElement} [options.target] Element that receives pointer input (usually the canvas).
+ * @param {HTMLElement} [options.target] The game canvas; when given, pointer input is enabled (read over the whole window).
  * @param {(clientX: number, clientY: number) => {x: number, y: number}} [options.toGame]
  */
 export function createInput({ keys, pad = {}, target, toGame }) {
@@ -21,7 +21,12 @@ export function createInput({ keys, pad = {}, target, toGame }) {
   /** @type {Set<string>} */ const releasedSet = new Set();
   /** @type {Set<string>} */ let padDown = new Set();
   /** @type {Set<string>} */ const padPressedSet = new Set();
-  const pointer = { x: 0, y: 0, down: false, pressed: false, released: false };
+  /** When each held action was pressed (a counter): the newest of two opposite directions wins. */
+  /** @type {Map<string, number>} */ const pressOrder = new Map();
+  let pressCount = 0;
+  // down/pressed/released: primary button or touch. alt*: secondary (right) mouse button.
+  // wheel: sum of the mouse wheel deltaY since the last step (> 0 down, < 0 up).
+  const pointer = { x: 0, y: 0, down: false, pressed: false, released: false, altDown: false, altPressed: false, altReleased: false, wheel: 0 };
   const axisLeft = { x: 0, y: 0 };
 
   /** @type {Map<string, string[]>} */
@@ -42,6 +47,7 @@ export function createInput({ keys, pad = {}, target, toGame }) {
     if (held && !actionsDown.has(action)) {
       actionsDown.add(action);
       pressedSet.add(action);
+      pressOrder.set(action, ++pressCount);
     } else if (!held && actionsDown.has(action)) {
       actionsDown.delete(action);
       releasedSet.add(action);
@@ -51,7 +57,10 @@ export function createInput({ keys, pad = {}, target, toGame }) {
   /** @param {KeyboardEvent} e */
   function onKeyDown(e) {
     if (BLOCKED_DEFAULTS.has(e.code) && !isTypingTarget(e.target)) e.preventDefault();
-    if (e.repeat || isTypingTarget(e.target)) return;
+    if (isTypingTarget(e.target)) return;
+    // Auto-repeat events are not skipped: if the first keydown was missed (key already held when
+    // the window got focus back, after blur cleared everything), the repeats bring the key back.
+    if (codesDown.has(e.code)) return;
     codesDown.add(e.code);
     for (const action of actionsByCode.get(e.code) ?? []) refresh(action);
   }
@@ -67,21 +76,21 @@ export function createInput({ keys, pad = {}, target, toGame }) {
     padDown.clear();
     for (const action of [...actionsDown]) refresh(action);
     pointer.down = false;
+    pointer.altDown = false;
   }
 
+  // Buttons are read from e.buttons on every pointer event: a second button pressed while
+  // another is held only fires pointermove (not pointerdown), and releasing one of two only
+  // fires pointermove too. Presses count anywhere in the window except on UI controls.
   /** @param {PointerEvent} e */
-  function onPointerDown(e) {
+  function onPointerEvent(e) {
     if (toGame) Object.assign(pointer, toGame(e.clientX, e.clientY));
-    pointer.down = true;
-    pointer.pressed = true;
+    syncPointerButtons(pointer, e.buttons, !isUiControl(e.target));
   }
-  /** @param {PointerEvent} e */
-  function onPointerMove(e) {
-    if (toGame) Object.assign(pointer, toGame(e.clientX, e.clientY));
-  }
-  function onPointerUp() {
-    if (pointer.down) pointer.released = true;
+  // A cancelled pointer (e.g. a touch taken over by the browser) must not fire attacks.
+  function onPointerCancel() {
     pointer.down = false;
+    pointer.altDown = false;
   }
 
   function pollGamepads() {
@@ -114,10 +123,27 @@ export function createInput({ keys, pad = {}, target, toGame }) {
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', clearAll);
   if (target) {
-    target.addEventListener('pointerdown', onPointerDown);
-    target.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
+    // The whole window, so aiming and clicks also work outside the canvas.
+    for (const type of ['pointerdown', 'pointermove', 'pointerup']) window.addEventListener(type, /** @type {any} */ (onPointerEvent));
+    window.addEventListener('pointercancel', onPointerCancel);
+    // The right button is a game action: no context menu (except in text fields).
+    window.addEventListener('contextmenu', (e) => {
+      if (!isTypingTarget(e.target)) e.preventDefault();
+    });
+    // The wheel is a game control: no page scroll nor Ctrl+wheel zoom (needs passive: false).
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (isTypingTarget(e.target)) return;
+        e.preventDefault();
+        pointer.wheel += e.deltaY;
+      },
+      { passive: false }
+    );
+    // The middle button would start the browser's autoscroll and steal the mouse.
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
   }
 
   return {
@@ -131,10 +157,16 @@ export function createInput({ keys, pad = {}, target, toGame }) {
     released: (action) => releasedSet.has(action),
     /** Pressed on the gamepad only (used by DOM menus, where the keyboard already works natively). */
     padPressed: (/** @type {string} */ action) => padPressedSet.has(action),
-    /** -1, 0 or 1 from two actions, or the gamepad stick when present. */
+    /**
+     * -1, 0 or 1 from two actions, or the gamepad stick when no key is held.
+     * With both held, the one pressed last wins (changing direction never stops the player).
+     */
     axis(/** @type {string} */ negative, /** @type {string} */ positive, /** @type {'x'|'y'} */ stick = 'x') {
-      const digital = (actionsDown.has(positive) ? 1 : 0) - (actionsDown.has(negative) ? 1 : 0);
-      return digital !== 0 ? digital : axisLeft[stick];
+      const neg = actionsDown.has(negative);
+      const pos = actionsDown.has(positive);
+      if (neg && pos) return (pressOrder.get(positive) ?? 0) > (pressOrder.get(negative) ?? 0) ? 1 : -1;
+      if (neg || pos) return pos ? 1 : -1;
+      return axisLeft[stick];
     },
     /** Call once per fixed update, before reading input. */
     beginStep: pollGamepads,
@@ -145,11 +177,47 @@ export function createInput({ keys, pad = {}, target, toGame }) {
       padPressedSet.clear();
       pointer.pressed = false;
       pointer.released = false;
+      pointer.altPressed = false;
+      pointer.altReleased = false;
+      pointer.wheel = 0;
     },
     /** True if any action or the pointer was pressed this step. */
     anyPressed: () => pressedSet.size > 0 || pointer.pressed,
+    /** Key codes the browser reports as held right now (debug: tells keyboard ghosting from game bugs). */
+    heldCodes: () => [...codesDown],
     clearAll
   };
+}
+
+/**
+ * Update the pointer's button state from a PointerEvent.buttons bit mask (1 = primary or touch,
+ * 2 = secondary). Sets the pressed/released edge flags. Pure: exported for tests.
+ * @param {{down: boolean, pressed: boolean, released: boolean, altDown: boolean, altPressed: boolean, altReleased: boolean}} pointer
+ * @param {number} buttons
+ * @param {boolean} allowPress False when the event happened on a UI control (menu button).
+ */
+export function syncPointerButtons(pointer, buttons, allowPress) {
+  const primary = (buttons & 1) !== 0;
+  const secondary = (buttons & 2) !== 0;
+  if (primary && !pointer.down && allowPress) {
+    pointer.down = true;
+    pointer.pressed = true;
+  } else if (!primary && pointer.down) {
+    pointer.down = false;
+    pointer.released = true;
+  }
+  if (secondary && !pointer.altDown && allowPress) {
+    pointer.altDown = true;
+    pointer.altPressed = true;
+  } else if (!secondary && pointer.altDown) {
+    pointer.altDown = false;
+    pointer.altReleased = true;
+  }
+}
+
+/** @param {EventTarget | null} target */
+function isUiControl(target) {
+  return target instanceof Element && target.closest('button, input, select, textarea, a, label') !== null;
 }
 
 /** @param {EventTarget | null} target */

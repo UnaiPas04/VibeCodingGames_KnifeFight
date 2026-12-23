@@ -46,6 +46,9 @@ export function createUi({ root, onAction }) {
         /** @type {HTMLElement} */ (el).hidden = el.getAttribute('data-screen') !== name;
       }
       active = name ? root.querySelector(`[data-screen="${name}"]`) : null;
+      // A hidden button must not keep the focus: Enter or Space would still click it in game.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && root.contains(focused) && !active?.contains(focused)) focused.blur();
       /** @type {HTMLElement | null | undefined} */ (active?.querySelector('button, input'))?.focus();
     },
     moveFocus,

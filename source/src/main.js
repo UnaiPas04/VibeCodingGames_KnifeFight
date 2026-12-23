@@ -12,7 +12,8 @@ import { createRng } from './core/rng.js';
 import { createScenes } from './core/scenes.js';
 import { createStorage } from './core/storage.js';
 import { createI18n } from './i18n/i18n.js';
-import { createPauseScene, createTitleScene } from './scenes/menus.js';
+import { installMultiplayer } from './net/install.js'; // [module:net] online rooms (see .claude/templates/game-2d/MODULES.md)
+import { createPauseScene, createResultScene, createTitleScene } from './scenes/menus.js';
 import { createPlayScene } from './scenes/play.js';
 import { createUi } from './ui/ui.js';
 
@@ -35,7 +36,7 @@ const game = {
   rng: createRng(seed),
   storage,
   i18n,
-  /** Translate a UI text key: game.t('menu.play'), or with placeholders: game.t(key, { name }). */
+  /** Translate a UI text key: game.t('menu.resume'), or with placeholders: game.t(key, { name }). */
   t: i18n.t,
   scenes: createScenes(),
   ui: createUi({ root: /** @type {HTMLElement} */ (document.getElementById('ui')), onAction: handleUiAction }),
@@ -64,11 +65,11 @@ game.debug = createDebug({
 game.sceneList = {
   title: createTitleScene(game),
   play: createPlayScene(game),
-  pause: createPauseScene(game)
+  pause: createPauseScene(game),
+  result: createResultScene(game)
 };
 
 game.actions = {
-  play: () => game.scenes.switch(game.sceneList.play),
   restart: () => game.scenes.switch(game.sceneList.play),
   resume: () => game.scenes.pop(),
   menu: () => game.scenes.switch(game.sceneList.title),
@@ -76,6 +77,8 @@ game.actions = {
   fullscreen: () => game.ui.toggleFullscreen(),
   language: () => i18n.setLanguage(i18n.nextLanguage())
 };
+
+installMultiplayer(game); // [module:net]
 
 // Sound: gameplay emits events; SOUND_EVENTS (config.js) decides what each one sounds like.
 game.audio.bindEvents(game.events, SOUND_EVENTS);

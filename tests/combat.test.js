@@ -1,0 +1,200 @@
+// Tests for knife hits (contact rule, effects), body pushes, pickups, arena and the world step.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ARENA, ATTACKS, CRAB, CRAB_COLORS, KNIFE, MATCH, PICKUPS } from '../source/src/config.js';
+import { createRng } from '../source/src/core/rng.js';
+import { createCrab, idleIntent, updateCrab } from '../source/src/entities/crab.js';
+import { keepInArena, randomPointInZone } from '../source/src/systems/arena.js';
+import { botIntent, createBrain } from '../source/src/systems/bot.js';
+import { pointSegmentDist2, resolveKnifeHits, separateBodies } from '../source/src/systems/combat.js';
+import { applyPickup, createPickups, updatePickups } from '../source/src/systems/pickups.js';
+import { createWorld, isOver, ranking, stepWorld } from '../source/src/systems/world.js';
+
+/** A lineup of n bots (every crab driven by a brain in these tests). @param {number} n */
+const bots = (n) => Array.from({ length: n }, (_, i) => ({ id: `b${i}`, name: `B${i}`, color: CRAB_COLORS[i], bot: true }));
+
+const DT = 1 / 60;
+/** Gap between centers where the idle knife tip just reaches into the victim. */
+const TOUCH = CRAB.radius + KNIFE.gap + KNIFE.length + CRAB.radius - 2;
+
+/** Attacker at the origin aiming right, victim at distance d on the right. */
+function pair(d) {
+  const a = createCrab({ id: 0, color: '#fff', x: 0, y: 0, aim: 0 });
+  const v = createCrab({ id: 1, color: '#000', x: d, y: 0, aim: Math.PI });
+  return [a, v];
+}
+
+test('pointSegmentDist2 measures to the closest point of the segment', () => {
+  const s = { x1: 0, y1: 0, x2: 10, y2: 0 };
+  assert.equal(pointSegmentDist2(5, 3, s), 9);
+  assert.equal(pointSegmentDist2(-4, 0, s), 16);
+});
+
+test('an idle knife hurts once per contact, and again only after the contact ends', () => {
+  const [a, v] = pair(TOUCH);
+  v.aim = Math.PI / 2; // the victim's own knife points away
+  const events = [];
+  resolveKnifeHits([a, v], events);
+  resolveKnifeHits([a, v], events);
+  assert.equal(events.filter((e) => e.type === 'hit').length, 1);
+  assert.equal(v.hp, CRAB.maxHp - KNIFE.restDamage);
+  v.x = 100; // contact ends
+  resolveKnifeHits([a, v], events);
+  v.x = TOUCH; // and starts again
+  resolveKnifeHits([a, v], events);
+  assert.equal(events.filter((e) => e.type === 'hit').length, 2);
+});
+
+test('a stab hit stuns the victim; damage and lifesteal use the attacker stats', () => {
+  const [a, v] = pair(TOUCH + KNIFE.length * ATTACKS.stab.extend * 0.8);
+  v.aim = Math.PI / 2;
+  a.stats.damageMul = 1.5;
+  a.stats.lifesteal = 0.5;
+  a.hp = 50;
+  const events = [];
+  updateCrab(a, { ...idleIntent(), stab: true }, DT, events);
+  for (let i = 0; i < 8; i++) {
+    updateCrab(a, idleIntent(), DT, events);
+    resolveKnifeHits([a, v], events);
+  }
+  const hit = events.find((e) => e.type === 'hit');
+  assert.equal(hit?.mode, 'stab');
+  assert.equal(v.hp, CRAB.maxHp - ATTACKS.stab.damage * 1.5);
+  assert.equal(a.hp, 50 + ATTACKS.stab.damage * 1.5 * 0.5);
+  assert.ok(v.stun > 0);
+});
+
+test('a slash hit gives the attacker a speed bonus', () => {
+  const [a, v] = pair(TOUCH);
+  v.aim = Math.PI / 2;
+  a.touching.add(v.id); // already touching: only the new attack counts
+  const events = [];
+  updateCrab(a, { ...idleIntent(), slash: true }, DT, events);
+  for (let i = 0; i < 12; i++) {
+    resolveKnifeHits([a, v], events);
+    updateCrab(a, idleIntent(), DT, events);
+  }
+  assert.ok(events.some((e) => e.type === 'hit' && e.mode === 'slash'));
+  assert.ok(a.slashBonus > 0);
+});
+
+test('a fast spin hits a nearby crab about once per turn, not more', () => {
+  const [a, v] = pair(TOUCH);
+  v.aim = Math.PI / 2;
+  a.ammo = 1000;
+  const events = [];
+  const turns = 5;
+  for (let i = 0; i < Math.round((turns * ATTACKS.spin.turnTime) / DT); i++) {
+    updateCrab(a, { ...idleIntent(), spin: true }, DT, events);
+    a.x = 0; // keep still: the test is about the sweep
+    resolveKnifeHits([a, v], events);
+  }
+  const hits = events.filter((e) => e.type === 'hit' && e.mode === 'spin').length;
+  assert.ok(hits >= turns - 1 && hits <= turns + 1, `hits: ${hits}`);
+});
+
+test('the victim of a killing blow dies and a death event is sent', () => {
+  const [a, v] = pair(TOUCH);
+  v.hp = 0.5;
+  const events = [];
+  resolveKnifeHits([a, v], events);
+  assert.equal(v.alive, false);
+  assert.ok(events.some((e) => e.type === 'death' && e.crab === 1));
+});
+
+test('bodies are pushed apart and stay inside the arena', () => {
+  const [a, v] = pair(4);
+  separateBodies([a, v]);
+  assert.ok(Math.hypot(v.x - a.x, v.y - a.y) >= a.r + v.r - 1e-9);
+  const out = { x: ARENA.x + 1000, y: ARENA.y, r: 9 };
+  keepInArena(out);
+  assert.ok(Math.abs(out.x - (ARENA.x + ARENA.radius - 9)) < 1e-9);
+});
+
+test('pickups spawn in their zone and are applied on contact', () => {
+  const rng = createRng(3);
+  for (let i = 0; i < 50; i++) {
+    const p = randomPointInZone(rng, 'ring', 5);
+    const d = Math.hypot(p.x - ARENA.x, p.y - ARENA.y);
+    assert.ok(d >= ARENA.radius * ARENA.ringInner - 1e-9 && d <= ARENA.radius - 5 + 1e-9);
+  }
+  const state = createPickups();
+  const c = createCrab({ id: 0, color: '#fff', x: ARENA.x, y: ARENA.y });
+  c.hp = 50;
+  state.items.push({ id: 99, kind: 'heal', x: ARENA.x, y: ARENA.y, r: PICKUPS.radius });
+  const events = [];
+  updatePickups(state, [c], DT, rng, events);
+  assert.equal(c.hp, 50 + c.maxHp * PICKUPS.heal.amount);
+  assert.equal(state.items.some((p) => p.id === 99), false);
+  applyPickup(c, 'fury');
+  assert.equal(c.fury, PICKUPS.fury.duration);
+});
+
+test('pickups stop spawning at their cap', () => {
+  const state = createPickups();
+  const rng = createRng(1);
+  for (let i = 0; i < 6000; i++) updatePickups(state, [], DT, rng, []);
+  assert.equal(state.items.length, PICKUPS.centerMax);
+  for (const p of state.items) assert.ok(Math.hypot(p.x - ARENA.x, p.y - ARENA.y) <= ARENA.radius * ARENA.centerZone + 1e-9);
+});
+
+test('a bots-only match is deterministic and eventually ends', () => {
+  const play = () => {
+    const rng = createRng(7);
+    const world = createWorld(bots(MATCH.bots + 1));
+    const brains = new Map(world.crabs.map((c) => [c.id, createBrain('normal')]));
+    const intents = new Map();
+    let steps = 0;
+    while (!isOver(world) && steps < 60 * 600) {
+      intents.clear();
+      for (const c of world.crabs) if (c.alive) intents.set(c.id, botIntent(/** @type {any} */ (brains.get(c.id)), c, world.crabs, world.pickups.items, DT, rng));
+      stepWorld(world, intents, DT, rng);
+      steps++;
+    }
+    return { steps, hp: world.crabs.map((c) => c.hp) };
+  };
+  const first = play();
+  assert.deepEqual(play(), first);
+  assert.ok(first.steps < 60 * 600, 'match should end within 10 minutes');
+  assert.ok(first.steps > 60 * 10, 'kills should not be instant');
+});
+
+test('createWorld rejects an empty lineup or more crabs than the lobby limit', () => {
+  assert.throws(() => createWorld([]));
+  assert.throws(() => createWorld(bots(MATCH.maxCrabs + 1)));
+});
+
+test('ranking: survivor first, then the dead from last to first', () => {
+  const world = createWorld(bots(3));
+  world.crabs[0].hp = 0.1;
+  world.crabs[2].hp = 0.1;
+  // Crab 1 kills crab 0, then crab 2.
+  for (const victim of [0, 2]) {
+    world.crabs[victim].alive = false;
+    world.deaths.push(victim);
+  }
+  assert.deepEqual(ranking(world).map((r) => r.id), [1, 2, 0]);
+  assert.equal(ranking(world)[0].name, 'B1');
+});
+
+test('an unknown bot difficulty is an error', () => {
+  assert.throws(() => createBrain(/** @type {any} */ ('impossible')));
+});
+
+test('harder bots win more fights than easier ones', () => {
+  let hardWins = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const rng = createRng(seed);
+    const world = createWorld(bots(2));
+    const brains = [createBrain('easy'), createBrain('hard')];
+    const intents = new Map();
+    for (let steps = 0; !isOver(world) && steps < 60 * 600; steps++) {
+      intents.clear();
+      for (const c of world.crabs) if (c.alive) intents.set(c.id, botIntent(brains[c.id], c, world.crabs, world.pickups.items, DT, rng));
+      stepWorld(world, intents, DT, rng);
+    }
+    if (world.crabs[1].hp > world.crabs[0].hp) hardWins++;
+  }
+  assert.ok(hardWins >= 5, `hard won ${hardWins} of 6`);
+});

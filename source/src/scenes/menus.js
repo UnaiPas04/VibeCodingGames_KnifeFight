@@ -23,6 +23,27 @@ export function createTitleScene(game) {
   };
 }
 
+/** End of match: shown over the frozen arena. The text is set by the play scene (data-bind="result"). */
+/** @param {import('../main.js').Game} game */
+export function createResultScene(game) {
+  return {
+    name: 'result',
+    enter() {
+      game.ui.show('result');
+    },
+    exit() {
+      game.ui.show(null);
+    },
+    update() {
+      game.ui.navigate(game.input);
+    },
+    render(/** @type {CanvasRenderingContext2D} */ ctx) {
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    }
+  };
+}
+
 /** @param {import('../main.js').Game} game */
 export function createPauseScene(game) {
   return {

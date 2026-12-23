@@ -31,10 +31,15 @@
         <section class="screen" data-screen="title" hidden>
           <h1>Knife Fight</h1>
           <p class="hint" data-i18n="title.hint"></p>
-          <button data-action="play" data-i18n="menu.play"></button>
           <button data-action="mute" aria-pressed="false" data-i18n="menu.sound"></button>
           <button data-action="fullscreen" data-i18n="menu.fullscreen"></button>
           <button data-action="language"><span data-i18n="menu.language"></span>: <span data-bind="language"></span></button>
+        </section>
+
+        <section class="screen" data-screen="result" hidden>
+          <h2 data-bind="result"></h2>
+          <button data-action="restart" data-i18n="menu.play-again"></button>
+          <button data-action="menu" data-i18n="menu.main-menu"></button>
         </section>
 
         <section class="screen" data-screen="pause" hidden>

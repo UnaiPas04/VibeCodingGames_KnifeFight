@@ -1,0 +1,32 @@
+// The current online room, shared by the lobby, match and results scenes.
+
+import { GAME_ID, MATCH } from '../config.js';
+
+/**
+ * The room, and the bots of its next match (owned by the host, copied to guests).
+ * @type {{room: import('./room.js').Room | null, bots: import('../systems/lineup.js').Bot[]}}
+ */
+export const session = { room: null, bots: [] };
+
+/** Namespaced app id: rooms of different games never mix on public relays. */
+export const APP_ID = `web-2d-games/${GAME_ID}`;
+
+/**
+ * Online settings. Every player connects to every other player (full mesh): 10 people is the
+ * lobby limit of the design, but real networks may struggle above about 6.
+ */
+export const NET = {
+  maxUsers: MATCH.maxCrabs, // people in a room (bots fill the rest up to MATCH.maxCrabs)
+  sendHz: 20, // host snapshots per second
+  inputHz: 30, // guests: most input messages per second (attacks are never dropped)
+  smoothing: 18, // guests: how fast drawn positions catch up with snapshots (higher = snappier)
+  minWaitMs: 900 // the "creating / joining room" screen stays at least this long, even when the room opens at once
+};
+
+/** Leave the current room (if any). The only place where a room is left on purpose. */
+export function leaveRoom() {
+  const room = session.room;
+  session.room = null;
+  session.bots = [];
+  room?.leave();
+}

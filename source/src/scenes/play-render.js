@@ -1,0 +1,259 @@
+// Draws the Phase A combat world on the canvas (greybox shapes). Reads world data, never changes it.
+
+import { AMMO, ARENA, ATTACKS, BARS, CRAB, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, VIEW } from '../config.js';
+import { attackReach, canAttack, knifePose, knifeSegment, liftHeight } from '../entities/crab.js';
+
+const TAU = Math.PI * 2;
+/** Seconds a hit spark stays on screen. */
+const SPARK_TIME = 0.25;
+
+/** Visual-only effects (hit sparks), fed from world events. */
+export function createEffects() {
+  /** @type {{x: number, y: number, t: number, color: string}[]} */
+  const sparks = [];
+  return {
+    /** @param {import('../entities/crab.js').GameEvent[]} events */
+    add(events) {
+      for (const e of events) {
+        if (e.type === 'hit') sparks.push({ x: e.x, y: e.y, t: 0, color: e.mode === 'stab' ? '#ffffff' : '#ffd6a5' });
+        if (e.type === 'pickup') sparks.push({ x: e.x, y: e.y, t: 0, color: PICKUPS[/** @type {'heal'} */ (e.kind)].color });
+      }
+    },
+    /** @param {number} dt */
+    update(dt) {
+      for (const s of sparks) s.t += dt;
+      while (sparks.length && sparks[0].t > SPARK_TIME) sparks.shift();
+    },
+    sparks
+  };
+}
+
+/** @typedef {ReturnType<typeof createEffects>} Effects */
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../systems/world.js').World} world
+ * @param {Effects} effects
+ * @param {number} humanId Crab marked as the local player.
+ */
+export function drawWorld(ctx, world, effects, humanId) {
+  ctx.fillStyle = VIEW.background;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  drawArena(ctx);
+  for (const p of world.pickups.items) drawPickup(ctx, p);
+  const human = world.crabs.find((c) => c.id === humanId);
+  if (human?.alive && human.preview) drawPreview(ctx, human, human.preview);
+  for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false);
+  for (const c of world.crabs) if (c.alive) drawCrab(ctx, c, c.id === humanId);
+  for (const c of world.crabs) if (c.alive) drawBars(ctx, c, world.time);
+  for (const s of effects.sparks) {
+    const k = s.t / SPARK_TIME;
+    ctx.strokeStyle = s.color;
+    ctx.globalAlpha = 1 - k;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 4 + k * 10, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** @param {CanvasRenderingContext2D} ctx */
+function drawArena(ctx) {
+  const { x, y, radius } = ARENA;
+  ctx.fillStyle = ARENA.ringColor;
+  circle(ctx, x, y, radius);
+  ctx.fill();
+  ctx.fillStyle = ARENA.floor;
+  circle(ctx, x, y, radius * ARENA.ringInner);
+  ctx.fill();
+  ctx.fillStyle = ARENA.centerColor;
+  circle(ctx, x, y, radius * ARENA.centerZone);
+  ctx.fill();
+  // Fast lane mark in the middle of the outer ring.
+  ctx.strokeStyle = ARENA.ringLane;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 12]);
+  circle(ctx, x, y, radius * (1 + ARENA.ringInner) / 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = ARENA.edge;
+  ctx.lineWidth = 3;
+  circle(ctx, x, y, radius);
+  ctx.stroke();
+}
+
+/**
+ * Where a held mouse attack will land on release: a line for the stab, an arc for the slash.
+ * Dimmed when releasing would do nothing (cooldown, ammo, spinning, stunned).
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../entities/crab.js').Crab} c
+ * @param {'stab' | 'slash'} kind
+ */
+function drawPreview(ctx, c, kind) {
+  const inner = c.r + KNIFE.gap;
+  const outer = attackReach(c, kind);
+  ctx.fillStyle = canAttack(c, kind) ? PREVIEW.color : PREVIEW.blocked;
+  ctx.beginPath();
+  if (kind === 'stab') {
+    const half = KNIFE.width + c.r * 0.3;
+    const dx = Math.cos(c.aim);
+    const dy = Math.sin(c.aim);
+    ctx.moveTo(c.x + dx * inner - dy * half, c.y + dy * inner + dx * half);
+    ctx.lineTo(c.x + dx * outer - dy * half, c.y + dy * outer + dx * half);
+    ctx.lineTo(c.x + dx * outer + dy * half, c.y + dy * outer - dx * half);
+    ctx.lineTo(c.x + dx * inner + dy * half, c.y + dy * inner - dx * half);
+  } else {
+    const from = c.aim - ATTACKS.slash.arc / 2;
+    const to = c.aim + ATTACKS.slash.arc / 2;
+    ctx.arc(c.x, c.y, outer, from, to);
+    ctx.arc(c.x, c.y, inner, to, from, true);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../systems/pickups.js').Pickup} p
+ */
+function drawPickup(ctx, p) {
+  ctx.fillStyle = PICKUPS[p.kind].color;
+  if (p.kind === 'heal') {
+    // Krill: a small curved body.
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = PICKUPS.heal.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, Math.PI * 0.2, Math.PI * 1.3);
+    ctx.stroke();
+  } else {
+    // Fury claw: two pincers.
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, Math.PI * 0.15, Math.PI * 1.85);
+    ctx.lineTo(p.x, p.y);
+    ctx.fill();
+  }
+}
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../entities/crab.js').Crab} c
+ * @param {boolean} isHuman
+ */
+function drawCrab(ctx, c, isHuman) {
+  if (!c.alive) {
+    ctx.globalAlpha = Math.max(0, 1 - c.deadTime / CRAB.deathFade) * 0.6;
+    if (ctx.globalAlpha <= 0) {
+      ctx.globalAlpha = 1;
+      return;
+    }
+  }
+  if (isHuman) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = 1;
+    circle(ctx, c.x, c.y, c.r + 4);
+    ctx.stroke();
+  }
+  // Lifted by a stab: shadow on the ground, crab drawn higher up.
+  const lift = c.alive ? liftHeight(c, LIFT.height) : 0;
+  const height = lift / LIFT.height; // 0 on the ground, 1 at the peak
+  if (lift > 0) {
+    ctx.fillStyle = LIFT.shadow;
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y + c.r * 0.5, c.r * (1 - height * 0.45), c.r * 0.45 * (1 - height * 0.45), 0, 0, TAU);
+    ctx.fill();
+  }
+  // Raise the crab and scale it around its own center.
+  const scale = 1 + height * LIFT.scale;
+  ctx.save();
+  ctx.translate(c.x, c.y - lift);
+  ctx.scale(scale, scale);
+  ctx.translate(-c.x, -c.y);
+  if (c.spinning) {
+    const pose = knifePose(c);
+    ctx.strokeStyle = 'rgba(217,221,230,0.25)';
+    ctx.lineWidth = pose.length;
+    circle(ctx, c.x, c.y, c.r + KNIFE.gap + pose.length / 2);
+    ctx.stroke();
+  }
+
+  // Body with two claws facing the aim.
+  const facing = c.spinning ? c.spinAngle : c.aim;
+  ctx.fillStyle = c.color;
+  for (const side of [-1, 1]) {
+    const a = facing + side * 0.7;
+    circle(ctx, c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r, c.r * 0.4);
+    ctx.fill();
+  }
+  circle(ctx, c.x, c.y, c.r);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // Eyes
+  ctx.fillStyle = '#111';
+  for (const side of [-1, 1]) {
+    const a = facing + side * 0.35;
+    circle(ctx, c.x + Math.cos(a) * c.r * 0.6, c.y + Math.sin(a) * c.r * 0.6, 1.3);
+    ctx.fill();
+  }
+
+  if (c.alive) {
+    const s = knifeSegment(c, knifePose(c));
+    ctx.strokeStyle = KNIFE.color;
+    ctx.lineWidth = KNIFE.width;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(s.x1, s.y1);
+    ctx.lineTo(s.x2, s.y2);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Health (green) and ammo (red) bars above the crab. The ammo bar blinks while Space is held
+ * but there is not enough ammo to spin.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../entities/crab.js').Crab} c
+ * @param {number} time World time, for the blink.
+ */
+function drawBars(ctx, c, time) {
+  const x = c.x - BARS.width / 2;
+  const lift = liftHeight(c, LIFT.height); // the bars rise with a lifted crab
+  const top = c.y - lift - c.r * (1 + (lift / LIFT.height) * LIFT.scale) - BARS.offset - BARS.height * 2 - BARS.gap;
+  bar(ctx, x, top, c.hp / c.maxHp, BARS.hp);
+  if (c.name) {
+    ctx.font = NAMES.font;
+    ctx.fillStyle = NAMES.color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = NAMES.outlineWidth;
+    ctx.strokeStyle = NAMES.outline;
+    ctx.strokeText(c.name, c.x, top - NAMES.gap);
+    ctx.fillText(c.name, c.x, top - NAMES.gap);
+  }
+  const cannotSpin = c.spinWanted && !c.spinning && c.stun <= 0 && !c.attack;
+  const hidden = cannotSpin && Math.floor(time * BARS.blinkHz) % 2 === 0;
+  bar(ctx, x, top + BARS.height + BARS.gap, c.ammo / AMMO.max, hidden ? BARS.back : BARS.ammo);
+}
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x @param {number} y @param {number} fill 0..1 @param {string} color
+ */
+function bar(ctx, x, y, fill, color) {
+  ctx.fillStyle = BARS.back;
+  ctx.fillRect(x - 0.5, y - 0.5, BARS.width + 1, BARS.height + 1);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, BARS.width * Math.max(0, Math.min(1, fill)), BARS.height);
+}
+
+/** @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} r */
+function circle(ctx, x, y, r) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+}

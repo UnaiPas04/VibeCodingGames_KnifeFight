@@ -31,6 +31,7 @@ To try the game template without creating a game, run `npm run demo` and open ht
 | `npm install` | Installs development tools only (Playwright, Node type definitions). The game itself has no dependencies. |
 | `npx playwright install chromium` | Downloads the browser used for automated play-testing (once per machine, about 150 MB). |
 | `npm run dev` | Serves `source/` on http://127.0.0.1:5180/ with live reload and no caching. `npm run dev -- --port 5181` uses another port. |
+| `npm run palette` | Opens the crab color editor on http://127.0.0.1:5182/: edit colors in HSV and save them to `source/assets/data/palette.json` (a running game reloads with them). |
 | `npm test` | Runs the unit tests in `tests/` with the built-in Node test runner. |
 | `npm run demo` | Serves the game template itself (`.claude/templates/game-2d/source/`) on http://127.0.0.1:5181/. Edits there change the template. |
 | `npm run test:demo` | Runs the template's unit tests. |

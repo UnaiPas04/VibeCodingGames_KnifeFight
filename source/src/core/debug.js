@@ -15,6 +15,7 @@
  * @param {object} options
  * @param {boolean} options.enabled
  * @param {() => object} options.getState Summary for automated checks (scene, score, positions...).
+ *   An `overlay` array of strings in it is also shown as extra lines of the overlay.
  * @returns {DebugHandle}
  */
 export function createDebug({ enabled, getState }) {
@@ -53,11 +54,12 @@ export function createDebug({ enabled, getState }) {
     // The overlay is HTML (crisp at any canvas scale); the ctx argument keeps the call site uniform.
     drawOverlay(/** @type {CanvasRenderingContext2D} */ _ctx) {
       panel.hidden = !debug.enabled;
-      if (!debug.enabled || g.frame % 15 !== 0) return;
+      if (!debug.enabled || g.frame % 6 !== 0) return;
+      const state = /** @type {{scene?: string, overlay?: string[]}} */ (getState());
       panel.textContent = `FPS ${fps}  ${frameMs.toFixed(1)} ms
 entities ${entities}
 errors ${g.errors.length}
-scene ${getState().scene ?? '-'}`;
+scene ${state.scene ?? '-'}${state.overlay ? '\n' + state.overlay.join('\n') : ''}`;
     },
     box(/** @type {CanvasRenderingContext2D} */ ctx, /** @type {{x:number,y:number,w:number,h:number}} */ r, color = '#ff00ff') {
       if (!debug.enabled) return;

@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Knife Fight - Crab palette editor</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        --bg: #0b0b12;
+        --panel: #16161f;
+        --line: #2a2a38;
+        --text: #f1f1f6;
+        --muted: #9a9ab0;
+        --accent: #f4d35e;
+        --danger: #ff5d73;
+        --radius: 8px;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+      }
+      main {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 24px 16px 64px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .bar {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        padding: 12px 0;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+        margin: 16px 0;
+      }
+      .bar .status {
+        flex: 1;
+        min-width: 200px;
+      }
+      .status.error {
+        color: var(--danger);
+      }
+      .status.ok {
+        color: #8ce99a;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        padding: 8px 14px;
+        border: 2px solid transparent;
+        border-radius: var(--radius);
+        background: var(--text);
+        color: #14141f;
+        cursor: pointer;
+      }
+      button:hover,
+      button:focus-visible {
+        background: var(--accent);
+        outline: none;
+      }
+      button.ghost {
+        background: transparent;
+        color: var(--text);
+        border-color: var(--line);
+      }
+      button.ghost:hover,
+      button.ghost:focus-visible {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+      .preview {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        padding: 18px;
+        border-radius: var(--radius);
+        border: 1px solid var(--line);
+      }
+      .crab {
+        position: relative;
+        width: 34px;
+        height: 34px;
+      }
+      .crab span {
+        position: absolute;
+        border-radius: 50%;
+        background: var(--c);
+        border: 1px solid rgba(0, 0, 0, 0.45);
+      }
+      .crab .body {
+        inset: 4px;
+      }
+      .crab .claw {
+        width: 12px;
+        height: 12px;
+        top: -1px;
+      }
+      .crab .claw.l {
+        left: 2px;
+      }
+      .crab .claw.r {
+        right: 2px;
+      }
+      .list {
+        display: grid;
+        gap: 8px;
+        margin-top: 16px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 28px 56px 1fr 92px auto;
+        gap: 14px;
+        align-items: center;
+        padding: 10px 12px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+      }
+      .row.dup {
+        border-color: var(--danger);
+      }
+      .row .index {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+      .row .swatch {
+        width: 56px;
+        height: 40px;
+        border-radius: var(--radius);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+      }
+      .sliders {
+        display: grid;
+        gap: 6px;
+      }
+      .slider {
+        display: grid;
+        grid-template-columns: 14px 1fr 58px;
+        gap: 10px;
+        align-items: center;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 10px;
+        margin: 0;
+        appearance: none;
+        border-radius: 5px;
+        background: var(--track);
+      }
+      input[type='range']::-webkit-slider-thumb {
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid #000;
+      }
+      input[type='number'],
+      input[type='text'] {
+        font: inherit;
+        font-size: 13px;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 4px 6px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .hex {
+        font-family: ui-monospace, Consolas, monospace;
+      }
+      .mode {
+        display: flex;
+      }
+      .mode button {
+        border-radius: 0;
+      }
+      .mode button:first-child {
+        border-radius: var(--radius) 0 0 var(--radius);
+      }
+      .mode button:last-child {
+        border-radius: 0 var(--radius) var(--radius) 0;
+      }
+      .mode button[aria-pressed='true'] {
+        background: var(--text);
+        color: #14141f;
+      }
+      body:not(.mode-rgb) .sliders.rgb,
+      body.mode-rgb .sliders.hsv {
+        display: none;
+      }
+      .tools {
+        display: flex;
+        gap: 6px;
+      }
+      .tools button {
+        padding: 6px 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Crab palette</h1>
+      <p>Colors players can pick in the room. Edit them in HSV or RGB; saving writes <code>source/assets/data/palette.json</code> and the game tab reloads with them.</p>
+
+      <div class="bar">
+        <button id="save" title="Ctrl+S">Save</button>
+        <button id="add" class="ghost">Add color</button>
+        <button id="revert" class="ghost">Revert</button>
+        <div class="mode" role="group" aria-label="Sliders">
+          <button class="ghost" data-mode="hsv">HSV</button>
+          <button class="ghost" data-mode="rgb">RGB</button>
+        </div>
+        <span class="status" id="status" role="status"></span>
+      </div>
+
+      <div class="preview" id="preview" aria-label="Preview on the arena floor"></div>
+      <div class="list" id="list"></div>
+    </main>
+
+    <script type="module">
+      import { HSV_DECIMALS, hexToHsv, hexToRgb, hsvToHex, rgbToHex } from './color.js';
+
+      const round1 = (/** @type {number} */ x) => Math.round(x * 10) / 10;
+      /** A color as RGB, and an HSV color with one RGB channel changed (kept exact, see HSV_DECIMALS). */
+      const rgbOf = (c) => hexToRgb(hsvToHex(c));
+      const withRgb = (c, key, value) => hexToHsv(rgbToHex({ ...rgbOf(c), [key]: value }), HSV_DECIMALS);
+      const gradient = (a, b) => `linear-gradient(90deg, ${a}, ${b})`;
+      /** Slider channels per mode: range, read, write and the track drawn behind each slider. */
+      const CHANNELS = {
+        hsv: {
+          h: { max: 359, step: 0.1, get: (c) => c.h, set: (c, x) => ({ h: round1(x) }), track: () => 'linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)' },
+          s: { max: 100, step: 0.1, get: (c) => c.s, set: (c, x) => ({ s: round1(x) }), track: (c) => gradient(hsvToHex({ ...c, s: 0 }), hsvToHex({ ...c, s: 100 })) },
+          v: { max: 100, step: 0.1, get: (c) => c.v, set: (c, x) => ({ v: round1(x) }), track: (c) => gradient('#000', hsvToHex({ ...c, v: 100 })) }
+        },
+        rgb: Object.fromEntries(
+          ['r', 'g', 'b'].map((key) => [
+            key,
+            {
+              max: 255,
+              step: 1,
+              get: (c) => rgbOf(c)[key],
+              set: (c, x) => withRgb(c, key, Math.round(x)),
+              track: (c) => gradient(rgbToHex({ ...rgbOf(c), [key]: 0 }), rgbToHex({ ...rgbOf(c), [key]: 255 }))
+            }
+          ])
+        )
+      };
+
+      /** Which sliders show: 'hsv' or 'rgb' (remembered in this browser). */
+      function setMode(mode) {
+        document.body.classList.toggle('mode-rgb', mode === 'rgb');
+        for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+        localStorage.setItem('palette-editor-mode', mode);
+      }
+      for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => setMode(b.dataset.mode));
+      setMode(localStorage.getItem('palette-editor-mode') === 'rgb' ? 'rgb' : 'hsv');
+
+      /** @type {{h: number, s: number, v: number}[]} */
+      let colors = [];
+      let min = 10;
+      let arena = { floor: '#1d2433', ring: '#2e2c1e', center: '#24304a' };
+      let dirty = false;
+      /** @type {(() => void)[]} One per row: writes the color back into its controls. */
+      let refreshers = [];
+      const $ = (id) => document.getElementById(id);
+
+      const status = (text, kind = '') => {
+        $('status').textContent = text;
+        $('status').className = `status ${kind}`;
+      };
+
+      async function load() {
+        const res = await fetch('./palette');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        colors = data.colors.map((c) => ({ h: c.h, s: c.s, v: c.v }));
+        min = data.min;
+        arena = data.arena;
+        dirty = false;
+        render();
+        status(`${colors.length} colors loaded. At least ${min} are needed (one per crab of a full room).`);
+      }
+
+      function duplicates() {
+        const hex = colors.map(hsvToHex);
+        return new Set(hex.filter((c, i) => hex.indexOf(c) !== i));
+      }
+
+      function render() {
+        // Preview on the arena floors (center, middle, outer ring).
+        $('preview').style.background = `linear-gradient(90deg, ${arena.center} 0 33%, ${arena.floor} 33% 66%, ${arena.ring} 66%)`;
+        $('preview').replaceChildren(
+          ...colors.map((c) => {
+            const crab = document.createElement('div');
+            crab.className = 'crab';
+            crab.style.setProperty('--c', hsvToHex(c));
+            crab.innerHTML = '<span class="claw l"></span><span class="claw r"></span><span class="body"></span>';
+            return crab;
+          })
+        );
+        refreshers = colors.map(() => () => {});
+        $('list').replaceChildren(...colors.map((c, i) => row(i)));
+        refreshAll();
+      }
+
+      /** Refresh every row's values and the checks, without rebuilding anything. */
+      function refreshAll() {
+        refreshers.forEach((refresh) => refresh());
+        const dup = duplicates();
+        $('save').disabled = colors.length < min || dup.size > 0;
+        return dup;
+      }
+
+      /** One row's controls; refreshers[i] writes colors[i] back into them. @param {number} i */
+      function row(i) {
+        const el = document.createElement('div');
+        el.className = 'row';
+        const index = document.createElement('span');
+        index.className = 'index';
+        index.textContent = String(i + 1);
+        const swatch = document.createElement('div');
+        swatch.className = 'swatch';
+        /** @type {Record<string, {range: HTMLInputElement, number: HTMLInputElement}>} */
+        const inputs = {};
+
+        const groups = Object.entries(CHANNELS).map(([group, channels]) => {
+          const sliders = document.createElement('div');
+          sliders.className = `sliders ${group}`;
+          for (const [key, ch] of Object.entries(channels)) {
+            const line = document.createElement('label');
+            line.className = 'slider';
+            const range = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: ch.max });
+            range.setAttribute('aria-label', `${key.toUpperCase()} of color ${i + 1}`);
+            const number = Object.assign(document.createElement('input'), { type: 'number', min: 0, max: ch.max, step: ch.step });
+            number.setAttribute('aria-label', `${key.toUpperCase()} value of color ${i + 1}`);
+            inputs[key] = { range, number };
+            const set = (value) => update(i, ch.set(colors[i], Math.max(0, Math.min(ch.max, Number(value) || 0))));
+            range.addEventListener('input', () => set(range.value));
+            number.addEventListener('input', () => number.value !== '' && set(number.value));
+            number.addEventListener('change', () => set(number.value));
+            line.append(key.toUpperCase(), range, number);
+            sliders.append(line);
+          }
+          return sliders;
+        });
+
+        const hexInput = Object.assign(document.createElement('input'), { type: 'text', className: 'hex', maxLength: 7 });
+        hexInput.setAttribute('aria-label', `Hex of color ${i + 1}`);
+        hexInput.addEventListener('change', () => {
+          const value = hexInput.value.trim().toLowerCase();
+          if (/^#[0-9a-f]{6}$/.test(value)) update(i, hexToHsv(value, HSV_DECIMALS));
+          else hexInput.value = hsvToHex(colors[i]);
+        });
+
+        refreshers[i] = () => {
+          const c = colors[i];
+          const hex = hsvToHex(c);
+          swatch.style.background = hex;
+          $('preview').children[i]?.style.setProperty('--c', hex);
+          if (document.activeElement !== hexInput) hexInput.value = hex;
+          for (const [key, { range, number }] of Object.entries(inputs)) {
+            const ch = CHANNELS.hsv[key] ?? CHANNELS.rgb[key];
+            const value = String(ch.get(c));
+            if (range.value !== value) range.value = value; // never fight the thumb being dragged
+            if (document.activeElement !== number) number.value = value;
+            range.style.setProperty('--track', ch.track(c));
+          }
+          el.classList.toggle('dup', colors.filter((o) => hsvToHex(o) === hex).length > 1);
+        };
+
+        const tools = document.createElement('div');
+        tools.className = 'tools';
+        tools.append(
+          button('↑', `Move color ${i + 1} up`, i === 0, () => move(i, -1)),
+          button('↓', `Move color ${i + 1} down`, i === colors.length - 1, () => move(i, 1)),
+          button('✕', `Delete color ${i + 1}`, false, () => {
+            colors.splice(i, 1);
+            changed();
+          })
+        );
+        el.append(index, swatch, ...groups, hexInput, tools);
+        return el;
+      }
+
+      function button(text, label, disabled, onClick) {
+        const b = Object.assign(document.createElement('button'), { textContent: text, disabled, className: 'ghost' });
+        b.setAttribute('aria-label', label);
+        b.addEventListener('click', onClick);
+        return b;
+      }
+
+      /** Change one color: rows update in place, so a dragged slider keeps its drag. */
+      function update(i, changes) {
+        colors[i] = { ...colors[i], ...changes };
+        dirty = true;
+        report(refreshAll());
+      }
+
+      function move(i, delta) {
+        [colors[i], colors[i + delta]] = [colors[i + delta], colors[i]];
+        changed();
+      }
+
+      /** A color was added, removed or moved: rebuild the rows. */
+      function changed() {
+        dirty = true;
+        render();
+        report(duplicates());
+      }
+
+      /** @param {Set<string>} dup */
+      function report(dup) {
+        if (colors.length < min) status(`Add ${min - colors.length} more: a full room needs ${min} different colors.`, 'error');
+        else if (dup.size) status(`Two colors are identical (${[...dup].join(', ')}): change one.`, 'error');
+        else status('Unsaved changes.');
+      }
+
+      async function save() {
+        if ($('save').disabled) return;
+        const res = await fetch('./palette', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ colors }) });
+        const data = await res.json();
+        if (!res.ok) return status(data.error, 'error');
+        dirty = false;
+        status(`Saved ${data.saved} colors. Open game tabs reload with them.`, 'ok');
+      }
+
+      $('save').addEventListener('click', save);
+      $('revert').addEventListener('click', () => load().catch((e) => status(e.message, 'error')));
+      $('add').addEventListener('click', () => {
+        // Golden-angle hue step from the last color: new colors spread around the wheel.
+        const last = colors[colors.length - 1] ?? { h: 0, s: 65, v: 95 };
+        colors.push({ h: Math.round((last.h + 137.5) % 360), s: last.s, v: last.v });
+        changed();
+      });
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+          e.preventDefault();
+          save();
+        }
+      });
+      window.addEventListener('beforeunload', (e) => {
+        if (dirty) e.preventDefault();
+      });
+      load().catch((e) => status(e.message, 'error'));
+    </script>
+  </body>
+</html>
