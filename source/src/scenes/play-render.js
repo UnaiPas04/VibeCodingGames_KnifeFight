@@ -2,6 +2,8 @@
 
 import { AMMO, ARENA, ARM, ATTACKS, BARS, CARDS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
 import { mixHex } from '../core/color.js';
+import { createRng } from '../core/rng.js';
+import { lowestShore, shoreRadius } from '../systems/arena.js';
 import { aimedFor, attackReach, canAttack, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
 
@@ -50,7 +52,7 @@ export function createEffects() {
 export function drawWorld(ctx, world, effects, humanId) {
   ctx.fillStyle = VIEW.background;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  drawArena(ctx);
+  drawArena(ctx, world.time);
   for (const p of world.pickups.items) drawPickup(ctx, p, world.time);
   const human = world.crabs.find((c) => c.id === humanId);
   if (human?.alive && human.preview) drawPreview(ctx, human, human.preview);
@@ -69,25 +71,73 @@ export function drawWorld(ctx, world, effects, humanId) {
   ctx.globalAlpha = 1;
 }
 
-/** @param {CanvasRenderingContext2D} ctx */
-function drawArena(ctx) {
+/** Specks on the sand: fixed positions, so they never flicker (inside the lowest tide's shore). */
+const GRAINS = (() => {
+  const rng = createRng(ARENA.grains.seed);
+  const sand = lowestShore - ARENA.waves.amp - 2;
+  return Array.from({ length: ARENA.grains.count }, () => {
+    const a = rng.range(0, TAU);
+    const r = Math.sqrt(rng.next()) * sand;
+    return { x: ARENA.x + Math.cos(a) * r, y: ARENA.y + Math.sin(a) * r, size: rng.range(0.8, 1.8) };
+  });
+})();
+
+/** Points around the shoreline path. */
+const SHORE_STEPS = 120;
+
+/**
+ * A closed wavy circle around the arena center: radius r plus waves that travel around and
+ * wash in and out.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} r
+ * @param {number} time
+ * @param {number} phase Shifts the waves (the outer foam line lags the shore).
+ */
+function wavyCircle(ctx, r, time, phase) {
+  const { amp, count, speed } = ARENA.waves;
+  const wash = Math.sin(time * speed * 1.5 + phase) * amp * 0.5; // the whole line comes and goes
+  ctx.beginPath();
+  for (let i = 0; i <= SHORE_STEPS; i++) {
+    const a = (i / SHORE_STEPS) * TAU;
+    // Two sets of waves going opposite ways, so the shore never looks like a regular cog.
+    const d = r + wash + (Math.sin(a * count + time * speed + phase) * 0.4 + Math.sin(a * (count * 2 + 3) - time * speed * 1.3 + phase * 2) * 0.3) * amp;
+    const px = ARENA.x + Math.cos(a) * d;
+    const py = ARENA.y + Math.sin(a) * d;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+/**
+ * The sand island in its ring of water; the shore moves with the tide (systems/arena.js) and
+ * waves wash on it.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} time World seconds.
+ */
+function drawArena(ctx, time) {
   const { x, y, radius } = ARENA;
+  const shore = shoreRadius(time);
   ctx.fillStyle = ARENA.ringColor;
   circle(ctx, x, y, radius);
   ctx.fill();
+  // An outer line of foam, a bit behind the waves, then the sand with foam on its edge.
+  ctx.strokeStyle = ARENA.foam;
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1.5;
+  wavyCircle(ctx, shore + ARENA.waves.foamGap, time, 1.2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
   ctx.fillStyle = ARENA.floor;
-  circle(ctx, x, y, radius * ARENA.ringInner);
+  wavyCircle(ctx, shore, time, 0);
   ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.fillStyle = ARENA.centerColor;
   circle(ctx, x, y, radius * ARENA.centerZone);
   ctx.fill();
-  // Fast lane mark in the middle of the outer ring.
-  ctx.strokeStyle = ARENA.ringLane;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([10, 12]);
-  circle(ctx, x, y, radius * (1 + ARENA.ringInner) / 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  ctx.fillStyle = ARENA.grains.color;
+  for (const g of GRAINS) ctx.fillRect(g.x, g.y, g.size, g.size);
   ctx.strokeStyle = ARENA.edge;
   ctx.lineWidth = 3;
   circle(ctx, x, y, radius);

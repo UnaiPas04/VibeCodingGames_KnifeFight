@@ -24,7 +24,7 @@ import {
   trialRanking
 } from '../source/src/systems/trial.js';
 import { aimBot, createAimPlayer, knifeAt, swingPhase, throwKnife } from '../source/src/systems/trials/aim.js';
-import { goalAtTop, moveCrab, streamAt, urchins } from '../source/src/systems/trials/current.js';
+import { botSpot, goalAtTop, krillY, moveCrab, startY, streamAt, urchins } from '../source/src/systems/trials/current.js';
 import { krillAt, swimmingKrill } from '../source/src/systems/trials/fishing.js';
 import { CARDS, cardAt, cardRect, dealBoard } from '../source/src/systems/trials/pairs.js';
 import { isOut, nextKrill } from '../source/src/systems/trials/reflex.js';
@@ -383,6 +383,25 @@ test('current: walking across reaches the krill; an urchin sends you back; the h
   // A crossing reported too soon after the last one is ignored.
   assert.deepEqual(trialAct(trial, 0, { t: trial.time + 0.1, k: 'cross' }, 1), []);
   assert.deepEqual(trialAct(trial, 0, { t: trial.time, k: 'fly' }, 1), []);
+});
+
+test('current: everyone sees the other crabs; bots show along their crossing, a failing attempt stops short', () => {
+  const trial = createTrial('current', [{ id: 0, bot: null }, { id: 1, bot: 'normal' }], 5);
+  const rng = createRng(3);
+  playTo(trial, 0.5);
+  trialControl(trial, 0, input({ moveY: -1 }), true);
+  const me = trialPlayer(trial, 0);
+  assert.deepEqual(me?.cursor, { x: me?.state.x, y: me?.state.y }, 'the own crab is shared');
+  stepTrial(trial, DT, rng);
+  const bot = /** @type {any} */ (trialPlayer(trial, 1));
+  assert.ok(bot.cursor, 'bots get a position');
+  assert.deepEqual(trialCursors(trial).map(([id]) => id), [0, 1]);
+  const s = { ...bot.state, crossings: 0, botFrom: 0, botNext: 2, botFails: false };
+  assert.equal(botSpot(s, 0).y, startY(0));
+  assert.equal(botSpot(s, 2).y, krillY(0), 'a good attempt reaches the krill');
+  assert.ok(Math.abs(botSpot(s, 1).y - (startY(0) + krillY(0)) / 2) < 1e-9);
+  const fail = botSpot({ ...s, botFails: true }, 2).y;
+  assert.ok(fail > krillY(0) && fail < startY(0), 'a failing one stops short');
 });
 
 // ---- Match cycle ----

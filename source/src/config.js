@@ -14,17 +14,24 @@ export const AMMO = {
   reload: 20 // ammo per second, before multipliers
 };
 
-/** Circular arena, in game units. Zones are fractions of the radius. */
+/**
+ * Circular arena, in game units: a sand island in a ring of water (the fast outer ring). The
+ * island grows and shrinks with the tide, so the fast ring gets narrower and wider. Zones are
+ * fractions of the radius.
+ */
 export const ARENA = {
-  centerColor: '#24304a',
+  centerColor: '#a8895a', // darker sand where heals and furies drop
   centerZone: 0.3, // heals and furies drop inside this fraction of the radius
-  edge: '#5a6a8a',
-  floor: '#1d2433',
+  edge: '#4a5a70', // rocks around the water
+  floor: '#b8996a', // sand
+  foam: 'rgba(235,248,255,0.6)', // shoreline where the sand meets the water
+  grains: { color: 'rgba(90,64,34,0.28)', count: 160, seed: 7 }, // specks on the sand (drawing only; the same every match)
   radius: 168,
-  ringColor: '#2e2c1e',
-  ringInner: 0.8, // the outer ring starts at this fraction of the radius
-  ringLane: 'rgba(255,209,102,0.35)', // dashed line that marks the fast ring
+  ringColor: '#1f5d84', // water
+  ringInner: 0.8, // the outer ring (water) starts at this fraction of the radius, on average (see tide)
   ringSpeedBonus: 0.7, // +70% of base speed while inside the outer ring
+  tide: { amount: 0.1, period: 18 }, // the shore moves this fraction of the radius in and out (0.7 to 0.9), once every period seconds of combat
+  waves: { amp: 3, count: 7, foamGap: 5, speed: 1.4 }, // shoreline waves (drawing only): height, big waves around the island (small ones: twice as many plus 3), gap of the outer foam line, speed
   x: 320, // center x
   y: 180 // center y
 };

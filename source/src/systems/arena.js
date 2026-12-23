@@ -1,4 +1,5 @@
-// Circular arena: keeps bodies inside and picks random points in its zones. Pure functions.
+// Circular arena: keeps bodies inside, tells the water (fast ring) from the sand island, whose
+// shore moves with the tide, and picks random points in its zones. Pure functions.
 
 import { ARENA } from '../config.js';
 
@@ -54,9 +55,22 @@ export function keepInArena(body, dt = 0) {
   body.y = ARENA.y + (py / s) * max;
 }
 
-/** Is the body's center inside the outer (fast) ring? @param {{x: number, y: number}} body */
-export function isInRing(body) {
-  return Math.hypot(body.x - ARENA.x, body.y - ARENA.y) >= ARENA.radius * ARENA.ringInner;
+/**
+ * Radius of the island at this world time: the tide moves the shore in and out.
+ * @param {number} time World seconds (the same on every machine).
+ */
+export const shoreRadius = (time) => ARENA.radius * (ARENA.ringInner + ARENA.tide.amount * Math.sin((Math.PI * 2 * time) / ARENA.tide.period));
+
+/** The smallest the island gets (its sand is always there). */
+export const lowestShore = ARENA.radius * (ARENA.ringInner - ARENA.tide.amount);
+
+/**
+ * Is the body's center in the water (the fast outer ring) at this world time?
+ * @param {{x: number, y: number}} body
+ * @param {number} time
+ */
+export function isInRing(body, time) {
+  return Math.hypot(body.x - ARENA.x, body.y - ARENA.y) >= shoreRadius(time);
 }
 
 /**

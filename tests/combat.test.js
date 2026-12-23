@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { ARENA, ATTACKS, CRAB, CRAB_COLORS, KNIFE, MATCH, PICKUPS } from '../source/src/config.js';
 import { createRng } from '../source/src/core/rng.js';
 import { createCrab, idleIntent, updateCrab } from '../source/src/entities/crab.js';
-import { keepInArena, randomPointInZone } from '../source/src/systems/arena.js';
+import { isInRing, keepInArena, lowestShore, randomPointInZone, shoreRadius } from '../source/src/systems/arena.js';
 import { botIntent, createBrain } from '../source/src/systems/bot.js';
 import { pointSegmentDist2, resolveKnifeHits, separateBodies } from '../source/src/systems/combat.js';
 import { applyPickup, createPickups, updatePickups } from '../source/src/systems/pickups.js';
@@ -175,6 +175,17 @@ test('a crab pushing into the wall turns away from it at once', () => {
   updateCrab(c, { ...idleIntent(), moveX: -1 }, DT, []);
   keepInArena(c);
   assert.ok(c.vx < 0, 'already moving away from the wall on the first frame');
+});
+
+test('the tide moves the shore: the island grows and shrinks, and the fast ring with it', () => {
+  const { period, amount } = ARENA.tide;
+  assert.ok(Math.abs(shoreRadius(0) - ARENA.radius * ARENA.ringInner) < 1e-9);
+  assert.ok(Math.abs(shoreRadius(period / 4) - ARENA.radius * (ARENA.ringInner + amount)) < 1e-9, 'high: big island, narrow water');
+  assert.ok(Math.abs(shoreRadius((period * 3) / 4) - lowestShore) < 1e-9, 'low: small island, wide water');
+  // A crab between the two shores is in the water only at low tide.
+  const crab = { x: ARENA.x + ARENA.radius * ARENA.ringInner, y: ARENA.y };
+  assert.equal(isInRing(crab, period / 4), false);
+  assert.equal(isInRing(crab, (period * 3) / 4), true);
 });
 
 test('pickups spawn in their zone and are applied on contact', () => {

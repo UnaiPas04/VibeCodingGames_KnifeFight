@@ -43,7 +43,7 @@ export function stepWorld(world, intents, dt, rng) {
   /** @type {import('../entities/crab.js').GameEvent[]} */
   const events = [];
   for (const crab of world.crabs) {
-    crab.inRing = isInRing(crab);
+    crab.inRing = isInRing(crab, world.time);
     updateCrab(crab, intents.get(crab.id) ?? { ...idleIntent(), aim: crab.aim }, dt, events);
   }
   separateBodies(world.crabs);

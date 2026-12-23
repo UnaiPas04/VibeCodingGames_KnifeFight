@@ -1,8 +1,9 @@
 // Current trial drawing: the strip of sand, arrows for the stream, the sea urchins of this
-// crossing, the golden krill on the far side and the player's crab.
+// crossing, the golden krill on the far side, the other crabs (see-through, each in its color,
+// on their own crossing) and the player's crab.
 
 import { TRIALS } from '../../config.js';
-import { goalAtTop, krillY, streamAt, urchins } from '../../systems/trials/current.js';
+import { goalAtTop, krillY, startY, streamAt, urchins } from '../../systems/trials/current.js';
 import { circle, drawKrill } from './kit.js';
 
 const CUR = TRIALS.current;
@@ -45,7 +46,10 @@ export function drawCurrent(ctx, trial, me, colorOf) {
       ctx.stroke();
     }
   }
-  if (!me) return;
+  if (!me) {
+    drawOthers(ctx, trial, me, colorOf);
+    return;
+  }
   /** @type {import('../../systems/trials/current.js').CurrentPlayer} */
   const s = me.state;
   if (me.doneAt === null) {
@@ -56,6 +60,7 @@ export function drawCurrent(ctx, trial, me, colorOf) {
     drawKrill(ctx, STRIP.x, gy, 9, true);
   }
   for (const u of urchins(trial.seed, s.crossings)) urchin(ctx, u.x, u.y, CUR.urchinRadius);
+  drawOthers(ctx, trial, me, colorOf);
   const ouch = s.urchinAt !== null && t - s.urchinAt < OUCH;
   ctx.fillStyle = ouch ? '#ff5d73' : colorOf(me.id);
   circle(ctx, s.x, s.y, CUR.crabRadius);
@@ -63,6 +68,29 @@ export function drawCurrent(ctx, trial, me, colorOf) {
   ctx.strokeStyle = 'rgba(0,0,0,0.6)';
   ctx.lineWidth = 1;
   ctx.stroke();
+}
+
+/**
+ * The other crabs still crossing: see-through, each in its color (they cross their own way, past
+ * their own urchins). Before their first position arrives they wait at the start.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../../systems/trial.js').Trial} trial
+ * @param {import('../../systems/trial.js').TrialPlayer | null} me
+ * @param {(id: number) => string} colorOf
+ */
+function drawOthers(ctx, trial, me, colorOf) {
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.lineWidth = 1;
+  for (const p of trial.players) {
+    if (p === me || p.doneAt !== null) continue;
+    const at = p.cursor ?? { x: STRIP.x, y: startY(0) };
+    ctx.fillStyle = colorOf(p.id);
+    circle(ctx, at.x, at.y, CUR.crabRadius);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** A sea urchin: a dark ball with spines. @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} r */

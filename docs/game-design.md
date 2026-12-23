@@ -70,7 +70,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 ## Phase A: Combat
 
 - Each person controls a crab of a different color, chosen in the lobby. Lobby of at most 10 people, 14 colors to choose from.
-- Circular map. Heals and furies drop in the center. Being inside the outer ring gives +70% of base speed (marked by a dashed lane; was +50%, then +100%).
+- Circular map: a sand island in a ring of water, with waves and foam on the shore. Heals and furies drop in the center. Being in the water (the outer ring) gives +70% of base speed (was +50%, then +100%). The tide makes the island grow and shrink (shore from 70% to 90% of the radius, every 18 s of combat), so the fast water gets wider and narrower.
 - **Heal:** green shrimp/krill, restores 15% of health (was 10% in the original brief).
 - **Fury:** red crab claw, +100% ammo reload for 3 seconds.
 - Two bars above each player: health in green and ammo in red (the same colors as the items).
@@ -113,7 +113,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 
 ### Trial ideas to evaluate (built, to playtest)
 
-4. **Current:** a stream pushes each crab sideways while it crosses a strip of sand (WASD) to grab a golden krill; touching a sea urchin sends you back to the start of that crossing. Each crossing goes the other way, with its own urchins (the same for everyone); the stream turns over time and each row of sand turns a bit later. 4 crossings to rank.
+4. **Current:** a stream pushes each crab sideways while it crosses a strip of sand (WASD) to grab a golden krill; touching a sea urchin sends you back to the start of that crossing. Each crossing goes the other way, with its own urchins (the same for everyone); the stream turns over time and each row of sand turns a bit later. Everyone sees the other crabs see-through, each in its color, on their own crossing (bots show where their attempt would be). 4 crossings to rank.
 5. **Simon:** a sequence of colored shells lights up; repeat it with clicks. Each correct sequence gives a golden krill and the next one is longer (2, 3, 4 and 5 shells; the same for everyone); a wrong click shows the same sequence again. 4 to rank.
 6. **Reflex:** "Wait..." (grey) until a random moment (0.7-2 s, the same waits for everyone), then "Click!" (golden); the first click after it shows scores and shows your reaction time, a click before it is a penalty (1 s lockout, then a new wait). 4 to rank.
 
@@ -176,3 +176,6 @@ Upgrades of the same kind add up (two cards of 2 red knives: +40% damage). Every
 | 2026-12-23 | Phase B: a trial every 20 s of combat (aim trial), ranking panel, back to combat; online sync (guests send click times, the host judges); bots throw every 0.3-0.9 s | to playtest: bot finish times (sim) easy ~13 s, normal ~9 s, hard ~7 s |
 | 2026-12-23 | All six trials (fishing, aim, pairs, current, simon, reflex); the room admin picks which ones play; trial seeds shared online; fishing shows everyone's knife; retuned so solo bots finish in ~6-14 s (current: strip 250 -> 210, speed 85 -> 95; simon: first sequence 3 -> 2 shells, faster lights) | to playtest: which trials to keep |
 | 2026-12-23 | Phase C: card pick in ranking order (10 s per turn, bots pick at random), all the annex cards; reflex trial shows "Wait..." and "Click!" instead of a krill | to playtest: whether 10 s per turn is too long, and the downtime between fights (trial + 3.5 s ranking + cards) |
+| 2026-12-23 | Arena look: a sand island (with specks) in a ring of water (the fast ring), waves drifting around it and foam on the shore | - |
+| 2026-12-23 | Current trial: the other crabs show, see-through and in their colors (positions shared like the fishing knives, ~15 times per second online) | - |
+| 2026-12-23 | Tide: the island grows and shrinks (shore 0.7-0.9 of the radius, 18 s period), changing the fast ring; waves and foam on the shore; no dashed line on the water | to playtest: whether the moving fast zone is readable and fun |

@@ -3,7 +3,8 @@
 // the start of that crossing. Each crossing goes the other way. Pure logic.
 // Each player moves their own crab on their own machine and reports the crossings; the host
 // checks that a crossing did not come impossibly fast. Urchins come from the trial seed (the
-// same for everyone).
+// same for everyone). Everyone sees the other crabs (the trial's cursors: each crab's position);
+// bots show where their timed attempt would be.
 
 import { TRIALS } from '../../config.js';
 import { clamp } from '../../core/math.js';
@@ -28,7 +29,12 @@ const MIN_CROSS = ((STRIP.h - 2 * CUR.crabRadius) / CUR.speed) * 0.8;
  * @property {number} lastCross Time of the last crossing.
  * @property {number | null} urchinAt Time of the last urchin touch (drawn).
  * @property {number | null} botNext Bots: when their current attempt ends.
+ * @property {number} botFrom Bots: when their current attempt started.
+ * @property {boolean} botFails Bots: the current attempt ends on an urchin.
  */
+
+/** How far along its crossing a bot's failing attempt gets before the urchin. */
+const BOT_FAIL_AT = 0.6;
 
 /** The krill is at the top on even crossings, at the bottom on odd ones. @param {number} crossings */
 export const goalAtTop = (crossings) => crossings % 2 === 0;
@@ -86,14 +92,29 @@ export function moveCrab(trial, s, moveX, moveY, dt) {
   return (top ? s.y <= krillY(s.crossings) : s.y >= krillY(s.crossings)) ? 'cross' : null;
 }
 
+/**
+ * Where a bot is shown: along its crossing as its attempt goes by (a failing one stops short),
+ * swaying with the stream.
+ * @param {CurrentPlayer} s
+ * @param {number} t
+ */
+export function botSpot(s, t) {
+  const length = Math.max(1e-6, (s.botNext ?? t) - s.botFrom);
+  const k = clamp((t - s.botFrom) / length, 0, 1) * (s.botFails ? BOT_FAIL_AT : 1);
+  const y = startY(s.crossings) + (krillY(s.crossings) - startY(s.crossings)) * k;
+  const sway = (streamAt(y, t) / CUR.stream) * STRIP.w * 0.25;
+  return { x: STRIP.x + sway, y };
+}
+
 /** @type {import('../trial.js').TrialRules} */
 export const currentRules = {
   goal: CUR.goal,
   predict: true,
-  cursors: false,
-  createPlayer: () => /** @type {CurrentPlayer} */ ({ x: STRIP.x, y: startY(0), crossings: 0, lastCross: 0, urchinAt: null, botNext: null }),
+  cursors: true,
+  createPlayer: () => /** @type {CurrentPlayer} */ ({ x: STRIP.x, y: startY(0), crossings: 0, lastCross: 0, urchinAt: null, botNext: null, botFrom: 0, botFails: false }),
   control(trial, p, input) {
     const what = moveCrab(trial, p.state, input.moveX, input.moveY, input.dt);
+    p.cursor = { x: p.state.x, y: p.state.y }; // the others see the crab here
     return what ? [{ t: trial.time, k: what }] : [];
   },
   act(trial, p, a) {
@@ -112,10 +133,18 @@ export const currentRules = {
     /** @type {CurrentPlayer} */
     const s = p.state;
     const t = trial.time;
-    s.botNext ??= t + rng.range(CUR.botTimeMin, CUR.botTimeMax);
+    if (s.botNext === null) {
+      s.botFrom = t;
+      s.botNext = t + rng.range(CUR.botTimeMin, CUR.botTimeMax);
+      s.botFails = rng.chance(CUR.botFail[level] ?? CUR.botFail.normal);
+    }
+    p.cursor = botSpot(s, t);
     if (t < s.botNext) return [];
-    if (rng.chance(CUR.botFail[level] ?? CUR.botFail.normal)) {
-      s.botNext = t + rng.range(CUR.botTimeMin, CUR.botTimeMax) / 2; // back to the start: half a crossing lost
+    if (s.botFails) {
+      // Back to the start: half a crossing lost; the next attempt may fail again.
+      s.botFrom = t;
+      s.botNext = t + rng.range(CUR.botTimeMin, CUR.botTimeMax) / 2;
+      s.botFails = rng.chance(CUR.botFail[level] ?? CUR.botFail.normal);
       return [{ t, k: 'urchin' }];
     }
     s.botNext = null;
