@@ -12,17 +12,20 @@ const BUS_EVENTS = {
   'trial-done': 'trial:done'
 };
 
+/** Card picks sound by the card's group (everyone hears every pick). */
+const CARD_EVENTS = { food: 'card:food', punishment: 'card:punishment', upgrade: 'card:upgrade' };
+
 /** Each player plays their own trial: only their own trial events are heard. */
 const OWN_ONLY = new Set(['trial-hit', 'trial-miss', 'trial-done']);
 
 /**
  * @param {import('../core/events.js').Events} bus
- * @param {{type: string, crab?: number}[]} events
+ * @param {{type: string, crab?: number, group?: string}[]} events
  * @param {number} selfId The local player's crab.
  */
 export function emitMatchEvents(bus, events, selfId) {
   for (const e of events) {
-    const name = BUS_EVENTS[/** @type {keyof typeof BUS_EVENTS} */ (e.type)];
+    const name = e.type === 'card-pick' ? CARD_EVENTS[/** @type {keyof typeof CARD_EVENTS} */ (e.group)] : BUS_EVENTS[/** @type {keyof typeof BUS_EVENTS} */ (e.type)];
     if (name && (!OWN_ONLY.has(e.type) || e.crab === selfId)) bus.emit(name, e);
   }
 }

@@ -1,6 +1,6 @@
 // Draws the Phase A combat world on the canvas (greybox shapes). Reads world data, never changes it.
 
-import { AMMO, ARENA, ARM, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
+import { AMMO, ARENA, ARM, ATTACKS, BARS, CARDS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
 import { mixHex } from '../core/color.js';
 import { aimedFor, attackReach, canAttack, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
@@ -266,6 +266,22 @@ function drawCrab(ctx, c, isHuman) {
     ctx.strokeStyle = SHIELD.edge;
     ctx.lineWidth = 1;
     ctx.stroke();
+  }
+  if (c.alive && c.stats.damageTakenMul < 1) {
+    // Bubble shield card (this round): a thin cyan ring.
+    circle(ctx, c.x, c.y, c.r + SHIELD.pad + 2);
+    ctx.strokeStyle = SHIELD.edge;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  if (c.alive && c.chains > 0) {
+    // Grey chains card: a ring of chain links around the crab.
+    ctx.setLineDash([5, 3]);
+    circle(ctx, c.x, c.y, c.r + 2);
+    ctx.strokeStyle = CARDS.kinds.chains.color;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
   ctx.restore();
   ctx.globalAlpha = 1;

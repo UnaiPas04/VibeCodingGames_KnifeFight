@@ -68,6 +68,19 @@ export function createLobbyScene(game) {
     statusLine.classList.toggle('error', error && !!text);
     showsStartProblem = false;
   };
+  /**
+   * Copy a text (invite link, room code) and say so; without clipboard access, show it to copy by hand.
+   * @param {string} text
+   * @param {string} doneKey Text key of the notice.
+   */
+  async function copy(text, doneKey) {
+    try {
+      await navigator.clipboard.writeText(text);
+      status(t(doneKey));
+    } catch {
+      status(text); // no clipboard access (insecure page, permission denied): shown instead
+    }
+  }
   /** Why the host cannot start yet, as a translated text ('' when it can). */
   function startProblemText() {
     const room = session.room;
@@ -413,15 +426,8 @@ export function createLobbyScene(game) {
         if (!codeInput.value.trim()) return status(t('net.status.type-code'), true);
         connect('join', () => joinRoom(codeInput.value, options()));
       },
-      'room-copy': async () => {
-        if (!session.room) return;
-        try {
-          await navigator.clipboard.writeText(session.room.inviteUrl);
-          status(t('net.status.copied'));
-        } catch {
-          status(session.room.inviteUrl); // no clipboard access: show the link to copy by hand
-        }
-      },
+      'room-copy': () => session.room && copy(session.room.inviteUrl, 'net.status.copied'),
+      'room-copy-code': () => session.room && copy(session.room.code, 'net.status.code-copied'),
       'room-ready': () => {
         const room = session.room;
         const me = room?.players.find((p) => p.id === room.selfId);

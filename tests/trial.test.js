@@ -1,5 +1,5 @@
 // Phase B: the shared trial logic (scores, ranking, bots, end, network checks), the rules of every
-// trial and the match cycle (combat -> trial -> ranking -> combat).
+// trial and the match cycle (combat -> trial -> ranking -> cards -> combat; cards: tests/cards.test.js).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -338,7 +338,7 @@ test('simon: sequences are the same for everyone, one shell longer each level; c
 test('reflex: a click before the krill locks you out; one after it scores, the same waits for everyone', () => {
   const trial = createTrial('reflex', people(0, 1), 8);
   const [a, b] = trial.players;
-  assert.deepEqual(nextKrill(8, a.state), nextKrill(8, b.state), 'same wait and spot for everyone');
+  assert.deepEqual(nextKrill(8, a.state), nextKrill(8, b.state), 'same waits for everyone');
   const at = nextKrill(8, a.state).at;
   playTo(trial, at - 0.2);
   assert.deepEqual(trialControl(trial, 0, click(), true).events.map((e) => e.type), ['trial-miss']);
@@ -387,7 +387,7 @@ test('current: walking across reaches the krill; an urchin sends you back; the h
 
 // ---- Match cycle ----
 
-test('match: combat for ROUNDS.combatTime, then a trial with the living crabs, its ranking, and combat again', () => {
+test('match: combat for ROUNDS.combatTime, then a trial with the living crabs, its ranking, the cards, and combat again', () => {
   const match = createMatch(lineup(1, 3), ['aim']);
   const rng = createRng(2);
   match.world.crabs[3].alive = false;
@@ -404,8 +404,13 @@ test('match: combat for ROUNDS.combatTime, then a trial with the living crabs, i
   assert.equal(match.ranking.length, 3);
   assert.equal(match.ranking.at(-1), 0, 'the idle person is last');
   for (let t = 0; t < ROUNDS.rankingTime + DT; t += DT) step();
-  assert.deepEqual(phases, ['trial', 'ranking', 'combat']);
+  assert.deepEqual(phases, ['trial', 'ranking', 'cards']);
+  assert.deepEqual(match.deal?.order, match.ranking, 'cards are picked in ranking order');
+  assert.equal(match.deal?.cards.length, 3, 'one card per player');
+  while (match.phase === 'cards') step(); // the bots pick, then the person (last) gets the card left
+  assert.deepEqual(phases, ['trial', 'ranking', 'cards', 'combat']);
   assert.equal(match.trial, null);
+  assert.equal(match.deal, null);
 });
 
 test('match: only the chosen trials, never the same twice in a row; none chosen: combat only', () => {

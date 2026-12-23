@@ -1,0 +1,249 @@
+// Phase C: dealing, pick order, timeouts, what each card does, one-round cards and the network sync.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { CARDS, CRAB, CRAB_COLORS } from '../source/src/config.js';
+import { createRng } from '../source/src/core/rng.js';
+import { canAttack, createCrab, damageCrab, idleIntent, knifeLength, updateCrab } from '../source/src/entities/crab.js';
+import { applyPhaseMessage, phaseMessage } from '../source/src/net/match-sync.js';
+import { decodeSnapshot, encodeSnapshot } from '../source/src/net/snapshot.js';
+import {
+  CARD_KINDS,
+  applyCard,
+  cardGroup,
+  cardOf,
+  cardTurn,
+  cardValue,
+  createDeal,
+  dealCards,
+  endRoundCards,
+  freeCards,
+  isCard,
+  isDealDone,
+  pickCard,
+  stepDeal,
+  turnTimeLeft
+} from '../source/src/systems/cards.js';
+import { createMatch, followMatch, pickMatchCard, startCards, startTrial, stepMatch } from '../source/src/systems/match.js';
+
+const DT = 1 / 60;
+const key = (/** @type {{kind: string, count: number}} */ c) => `${c.kind}:${c.count}`;
+const crab = () => createCrab({ id: 0, color: '#fff', x: 0, y: 0 });
+/** @param {number} humans @param {number} bots */
+const lineup = (humans, bots) => [
+  ...Array.from({ length: humans }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: CRAB_COLORS[i], bot: false })),
+  ...Array.from({ length: bots }, (_, i) => ({ id: `bot-${i}`, name: `Bot ${i}`, color: '#888888', bot: true, level: /** @type {const} */ ('normal') }))
+];
+
+test('cards: a deal has one card per player and never two alike', () => {
+  const rng = createRng(3);
+  for (let i = 0; i < 200; i++) {
+    const cards = dealCards(10, rng);
+    assert.equal(cards.length, 10);
+    assert.equal(new Set(cards.map(key)).size, 10, 'no duplicates');
+    assert.ok(cards.every(isCard));
+  }
+});
+
+test('cards: group odds follow CARDS.groups', () => {
+  const rng = createRng(9);
+  /** @type {Record<string, number>} */
+  const seen = { food: 0, punishment: 0, upgrade: 0 };
+  const N = 20000;
+  for (let i = 0; i < N; i++) seen[cardGroup(dealCards(1, rng)[0].kind)]++;
+  for (const [group, { chance }] of Object.entries(CARDS.groups)) {
+    assert.ok(Math.abs(seen[group] / N - chance) < 0.02, `${group}: ${seen[group] / N} vs ${chance}`);
+  }
+});
+
+test('cards: a group with no cards left gives its turn to the others', () => {
+  const rng = createRng(1);
+  const all = CARD_KINDS.reduce((n, k) => n + CARDS.kinds[k].max - CARDS.kinds[k].min + 1, 0);
+  const cards = dealCards(all + 5, rng);
+  assert.equal(cards.length, all, 'every different card, once');
+  assert.equal(new Set(cards.map(key)).size, all);
+});
+
+test('cards: players pick in order; the last one gets the card left; invalid picks do nothing', () => {
+  const deal = createDeal(dealCards(3, createRng(2)), [5, 2, 7]);
+  assert.equal(cardTurn(deal), 5);
+  assert.deepEqual(pickCard(deal, 2, 0), [], 'not its turn');
+  assert.deepEqual(pickCard(deal, 5, 9), [], 'no such card');
+  assert.equal(pickCard(deal, 5, 1).length, 1);
+  assert.deepEqual(pickCard(deal, 2, 1), [], 'already taken');
+  const events = pickCard(deal, 2, 2);
+  assert.deepEqual(
+    events.map((e) => [e.crab, e.card]),
+    [
+      [2, 2],
+      [7, 0]
+    ],
+    'the last crab gets the card nobody took'
+  );
+  assert.ok(isDealDone(deal));
+  assert.deepEqual(freeCards(deal), []);
+  assert.equal(cardOf(deal, 7), deal.cards[0]);
+  assert.deepEqual(pickCard(deal, 7, 0), []);
+});
+
+test('cards: bots pick after a short wait; people get a random card after CARDS.pickTime', () => {
+  const deal = createDeal(dealCards(3, createRng(4)), [0, 1, 2]);
+  const rng = createRng(5);
+  const isBot = (/** @type {number} */ id) => id === 1;
+  let t = 0;
+  while (cardTurn(deal) === 0) {
+    stepDeal(deal, DT, rng, isBot);
+    t += DT;
+  }
+  assert.ok(Math.abs(t - CARDS.pickTime) < DT * 1.5, 'the person timed out');
+  t = 0;
+  while (cardTurn(deal) === 1) {
+    stepDeal(deal, DT, rng, isBot);
+    t += DT;
+  }
+  assert.ok(t >= CARDS.botWaitMin - DT && t <= CARDS.botWaitMax + DT, `bot waited ${t}`);
+  assert.ok(isDealDone(deal), 'the last one got the card left');
+  assert.equal(turnTimeLeft(deal), 0);
+  // Guests (no rng) never pick for anyone.
+  const guest = createDeal(dealCards(2, createRng(4)), [0, 1]);
+  for (let i = 0; i < 2000; i++) stepDeal(guest, DT, null, () => true);
+  assert.equal(cardTurn(guest), 0);
+});
+
+test('cards: what each card does', () => {
+  const per = (/** @type {keyof typeof CARDS.kinds} */ k) => CARDS.kinds[k].per;
+  let c = crab();
+  c.hp = 50;
+  applyCard(c, { kind: 'green-krill', count: 3 });
+  assert.equal(c.hp, 50 + c.maxHp * per('green-krill') * 3);
+  applyCard(c, { kind: 'rotten-krill', count: 3 });
+  assert.ok(Math.abs(c.hp - 50) < 1e-9);
+  c.hp = 5;
+  applyCard(c, { kind: 'rotten-krill', count: 3 });
+  assert.equal(c.hp, 1, 'rotten krill never kill');
+  assert.ok(c.alive);
+
+  c = crab();
+  c.hp = 100;
+  applyCard(c, { kind: 'golden-krill', count: 1 });
+  assert.equal(c.maxHp, CRAB.maxHp * (1 + per('golden-krill')));
+  assert.equal(c.hp, 100 + CRAB.maxHp * per('golden-krill'), 'the new health comes filled');
+
+  c = crab();
+  applyCard(c, { kind: 'red-knife', count: 2 });
+  applyCard(c, { kind: 'red-knife', count: 1 });
+  assert.ok(Math.abs(c.stats.damageMul - (1 + per('red-knife') * 3)) < 1e-9, 'upgrades add up');
+  const base = knifeLength(c);
+  applyCard(c, { kind: 'cyan-knife', count: 2 });
+  assert.ok(Math.abs(knifeLength(c) - base * (1 + per('cyan-knife') * 2)) < 1e-9);
+  applyCard(c, { kind: 'red-claw', count: 1 });
+  applyCard(c, { kind: 'golden-claw', count: 3 });
+  applyCard(c, { kind: 'green-knife', count: 2 });
+  assert.ok(Math.abs(c.stats.reloadMul - (1 + per('red-claw'))) < 1e-9);
+  assert.ok(Math.abs(c.stats.speedMul - (1 + per('golden-claw') * 3)) < 1e-9);
+  assert.ok(Math.abs(c.stats.lifesteal - per('green-knife') * 2) < 1e-9);
+
+  c = crab();
+  applyCard(c, { kind: 'bubble', count: 1 });
+  assert.equal(damageCrab(c, 40), 40 * (1 - per('bubble')));
+  endRoundCards(c);
+  assert.equal(damageCrab(c, 40), 40, 'the bubble lasts one round');
+});
+
+test('cards: chained crabs cannot move nor attack for the first seconds of combat, but still aim', () => {
+  const c = crab();
+  applyCard(c, { kind: 'chains', count: 1 });
+  const intent = { ...idleIntent(), moveX: 1, aim: 1, stab: true };
+  /** @type {any[]} */
+  const events = [];
+  updateCrab(c, intent, DT, events);
+  assert.equal(c.x, 0, 'no moving');
+  assert.equal(c.aim, 1, 'still aims');
+  assert.ok(!canAttack(c, 'stab'));
+  for (let t = 0; t < CARDS.kinds.chains.per; t += DT) updateCrab(c, { ...intent, stab: false }, DT, events);
+  assert.equal(events.length, 0, 'no attack while chained');
+  updateCrab(c, intent, DT, events);
+  assert.ok(c.x > 0, 'free again');
+  assert.equal(c.chains, 0);
+});
+
+test('cards: card values for the texts', () => {
+  assert.equal(cardValue({ kind: 'red-knife', count: 3 }), Math.round(CARDS.kinds['red-knife'].per * 300));
+  assert.equal(cardValue({ kind: 'chains', count: 1 }), CARDS.kinds.chains.per);
+  assert.ok(!isCard({ kind: 'red-knife', count: 9 }));
+  assert.ok(!isCard({ kind: 'constructor', count: 1 }));
+  assert.ok(!isCard(null));
+});
+
+test('cards: every card kind has its texts in every language', () => {
+  for (const code of ['en', 'es']) {
+    const dict = JSON.parse(readFileSync(new URL(`../source/src/i18n/locales/${code}.json`, import.meta.url), 'utf8'));
+    for (const kind of CARD_KINDS) {
+      assert.ok(dict[`card.${kind}.name`], `${code}: card.${kind}.name`);
+      assert.ok(dict[`card.${kind}.effect`], `${code}: card.${kind}.effect`);
+    }
+    for (const group of Object.keys(CARDS.groups)) assert.ok(dict[`card.group.${group}`], `${code}: card.group.${group}`);
+  }
+});
+
+test('match: the cards take effect; one-round cards wear off when the next trial starts', () => {
+  const match = createMatch(lineup(2, 0), ['aim']);
+  startCards(
+    match,
+    [
+      { kind: 'bubble', count: 1 },
+      { kind: 'red-knife', count: 2 }
+    ],
+    [1, 0]
+  );
+  assert.equal(pickMatchCard(match, 0, 0).length, 0, 'not its turn');
+  assert.equal(pickMatchCard(match, 1, 0).length, 2, 'the pick and the card left');
+  const [a, b] = match.world.crabs;
+  assert.ok(Math.abs(a.stats.damageMul - (1 + CARDS.kinds['red-knife'].per * 2)) < 1e-9);
+  assert.equal(b.stats.damageTakenMul, 1 - CARDS.kinds.bubble.per);
+  const rng = createRng(1);
+  for (let t = 0; t < CARDS.doneTime + DT; t += DT) stepMatch(match, new Map(), DT, rng);
+  assert.equal(match.phase, 'combat');
+  startTrial(match, 'aim', 1);
+  assert.equal(b.stats.damageTakenMul, 1, 'the bubble is gone');
+  assert.ok(a.stats.damageMul > 1, 'permanent upgrades stay');
+});
+
+test('net: guests follow the host into the card pick and apply the same picks', () => {
+  const host = createMatch(lineup(3, 0), ['aim']);
+  const guest = createMatch(lineup(3, 0), ['aim']);
+  startCards(host, dealCards(3, createRng(7)), [2, 0, 1]);
+  assert.equal(applyPhaseMessage(guest, JSON.parse(JSON.stringify(phaseMessage(host)))), true);
+  assert.equal(guest.phase, 'cards');
+  assert.deepEqual(guest.deal?.cards, host.deal?.cards);
+  for (const e of pickMatchCard(host, 2, 1)) pickMatchCard(guest, e.crab, e.card);
+  for (const e of pickMatchCard(host, 0, 2)) pickMatchCard(guest, e.crab, e.card); // also forwards the automatic last pick
+  assert.deepEqual(guest.deal?.takenBy, host.deal?.takenBy);
+  assert.deepEqual(
+    guest.world.crabs.map((c) => [c.maxHp, c.stats]),
+    host.world.crabs.map((c) => [c.maxHp, c.stats])
+  );
+  followMatch(guest, 1);
+  assert.equal(guest.deal?.clock, 1);
+
+  // Junk is ignored.
+  for (const junk of [
+    { phase: 'cards', cards: [{ kind: 'nope', count: 1 }], order: [0] },
+    { phase: 'cards', cards: [{ kind: 'bubble', count: 1 }], order: [9] },
+    { phase: 'cards', cards: [{ kind: 'bubble', count: 1 }], order: [0, 1] },
+    { phase: 'cards', cards: [{ kind: 'bubble', count: 1 }, { kind: 'chains', count: 1 }], order: [0, 0] }
+  ]) {
+    assert.equal(applyPhaseMessage(guest, junk), false);
+  }
+});
+
+test('net: snapshots carry the chains', () => {
+  const match = createMatch(lineup(2, 0));
+  applyCard(match.world.crabs[1], { kind: 'chains', count: 1 });
+  const snap = decodeSnapshot(encodeSnapshot(match.world, 1));
+  assert.deepEqual(
+    snap.crabs.map((c) => c.chains),
+    [0, 1]
+  );
+});

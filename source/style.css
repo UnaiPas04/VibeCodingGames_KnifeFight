@@ -479,3 +479,112 @@ button[aria-disabled='true'] {
     animation-duration: 2s;
   }
 }
+
+/* Phase C cards: left of the side panel, over the dimmed arena. Border color: the card's group. */
+.card-picker {
+  position: absolute;
+  inset: 0 calc(min(260px, 34vw) + 24px) 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.card-picker[hidden] {
+  display: none;
+}
+
+.card-picker .card {
+  pointer-events: auto;
+  width: 116px;
+  min-height: 168px;
+  margin: 0;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: var(--panel-solid);
+  color: var(--text);
+  border: 3px solid var(--group);
+  border-radius: 10px;
+  font-size: 12px;
+  text-align: center;
+  transition: transform 0.12s;
+}
+
+.card-picker .card:not([disabled]):focus {
+  transform: translateY(-6px);
+  box-shadow: 0 0 0 2px var(--text), 0 0 18px var(--group);
+  outline: none;
+}
+
+.card-picker .card[disabled] {
+  cursor: default;
+  opacity: 1;
+}
+
+/* Taken: the card stays opaque (the arena must not show through), its contents dim. */
+.card-picker .card.taken > :not(.by) {
+  opacity: 0.4;
+}
+
+.card-picker .card.mine {
+  box-shadow: 0 0 0 2px var(--text), 0 0 18px var(--group);
+}
+
+.card-picker .card.mine.taken > :not(.by) {
+  opacity: 1;
+}
+
+.card-picker canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Small windows: smaller cards, so a full room (10 cards) fits beside the panel. */
+@media (max-width: 1000px), (max-height: 560px) {
+  .card-picker {
+    gap: 6px;
+  }
+
+  .card-picker .card {
+    width: 92px;
+    min-height: 0;
+    padding: 5px 4px;
+    gap: 2px;
+    font-size: 10px;
+  }
+
+  .card-picker .name {
+    font-size: 11px;
+  }
+}
+
+.card-picker .group {
+  color: var(--group);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.card-picker .name {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.card-picker .effect {
+  color: var(--muted);
+  line-height: 1.25;
+}
+
+.card-picker .by {
+  margin-top: auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--player);
+  color: var(--accent-text);
+  font-weight: 700;
+}

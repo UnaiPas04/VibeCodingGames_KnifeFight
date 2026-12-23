@@ -1,10 +1,13 @@
 // Round HUD, HTML over the canvas: the time left before the next trial during combat, and the
-// trial panel (its name, how to play, everyone's progress) during a trial and its ranking.
+// side panel: the trial (its name, how to play, everyone's progress) during a trial and its
+// ranking, then the pick order and who took what during the card pick (the cards: ui/card-picker.js).
 // Shared by the local and the online match scenes. Its elements are in index.html.
 
-import { ROUNDS } from '../config.js';
+import { CARDS, ROUNDS } from '../config.js';
+import { cardOf, cardTurn, turnTimeLeft } from '../systems/cards.js';
 import { combatTimeLeft } from '../systems/match.js';
 import { trialPlayer, trialRanking } from '../systems/trial.js';
+import { cardName } from './card-picker.js';
 
 /** @param {import('../main.js').Game} game */
 export function createRoundHud(game) {
@@ -36,12 +39,45 @@ export function createRoundHud(game) {
     return li;
   }
 
+  /**
+   * The card pick: whose turn it is and its time, then everyone in pick order with their card.
+   * @param {import('../systems/match.js').Match} match
+   * @param {import('../systems/cards.js').Deal} deal
+   * @param {number} selfId
+   */
+  function cards(match, deal, selfId) {
+    const turn = cardTurn(deal);
+    const left = Math.ceil(turn === null ? CARDS.doneTime - deal.clock : turnTimeLeft(deal));
+    const key = `${game.i18n.language}|cards|${left}|${deal.order.join(',')}|${deal.takenBy.join(',')}`;
+    if (key === shown) return;
+    shown = key;
+    timer.hidden = true;
+    panel.hidden = false;
+    game.ui.set('trial-title', game.t('card.title'));
+    const name = turn === null ? '' : (match.world.crabs[turn]?.name ?? '');
+    game.ui.set(
+      'trial-help',
+      turn === null ? game.t('round.back-to-combat', { s: left }) : turn === selfId ? game.t('card.your-turn', { s: left }) : game.t('card.turn-of', { name, s: left })
+    );
+    list.replaceChildren(
+      ...deal.order.map((id) => {
+        const card = cardOf(deal, id);
+        const status = card ? cardName(game, card) : game.t(id === turn ? 'card.picking' : 'card.waiting');
+        return row(match, id, selfId, status);
+      })
+    );
+  }
+
   return {
     /**
      * @param {import('../systems/match.js').Match} match
      * @param {number} selfId
      */
     update(match, selfId) {
+      if (match.phase === 'cards' && match.deal) {
+        cards(match, match.deal, selfId);
+        return;
+      }
       const trial = match.trial;
       const order = match.phase === 'ranking' ? match.ranking : trial ? trialRanking(trial) : [];
       const left = match.phase === 'combat' ? combatTimeLeft(match) : ROUNDS.rankingTime - match.clock;

@@ -1,9 +1,10 @@
 // Online match, host-authoritative:
 // - the host runs systems/match.js (combat and trials) with its own input, the guests' inputs and
 //   the bots. During combat it broadcasts binary snapshots (net/snapshot.js) at NET.sendHz plus the
-//   step events (sounds, sparks); phase changes and trial progress go as messages (net/match-sync.js).
-// - guests send their intent (combat) or their trial actions (each with its trial time), draw the
-//   snapshots smoothly and play their own trial locally, so it answers at once.
+//   step events (sounds, sparks); phase changes and trial progress go as messages (net/match-sync.js),
+//   and every card pick (its own, the bots', the guests' it accepted) as a 'card-pick' message.
+// - guests send their intent (combat), their trial actions (each with its trial time) or the card
+//   they want, draw the snapshots smoothly and play their own trial locally, so it answers at once.
 // Everyone builds the same world from the host's lineup, so crab ids match. Esc leaves the room.
 
 import { MATCH } from '../config.js';
@@ -15,9 +16,10 @@ import { createEffects, drawWorld } from '../scenes/play-render.js';
 import { drawPhase } from '../scenes/trial-render.js';
 import { botIntent, createBrain } from '../systems/bot.js';
 import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
-import { createMatch, followMatch, matchSummary, stepMatch } from '../systems/match.js';
+import { createMatch, followMatch, matchSummary, pickMatchCard, stepMatch } from '../systems/match.js';
 import { applyTrialCursors, applyTrialProgress, trialAct, trialControl, trialCursors, trialPlayer, trialProgress, trialRules } from '../systems/trial.js';
 import { isOver, ranking } from '../systems/world.js';
+import { createCardPicker } from '../ui/card-picker.js';
 import { createRoundHud } from '../ui/round-hud.js';
 import { applyPhaseMessage, phaseMessage } from './match-sync.js';
 import { NET, leaveRoom, session } from './session.js';
@@ -53,6 +55,10 @@ export function readGuestIntent(d, into) {
 export function createOnlinePlayScene(game) {
   const hint = /** @type {HTMLElement} */ (document.querySelector('[data-net-hud]'));
   const hud = createRoundHud(game);
+  const picker = createCardPicker(game, (card) => {
+    if (room.isHost) hostPicks(pickMatchCard(match, selfId, card));
+    else room.send('card-want', { card }, room.hostId);
+  });
 
   /** @type {import('./room.js').Room} */ let room;
   /** @type {import('../systems/match.js').Match} */ let match;
@@ -92,6 +98,15 @@ export function createOnlinePlayScene(game) {
     effects.add(/** @type {import('../entities/crab.js').GameEvent[]} */ (events));
   }
 
+  /**
+   * Host: cards just taken: their sounds here, and the picks to every guest.
+   * @param {{type: string, crab?: number, card?: number}[]} events
+   */
+  function hostPicks(events) {
+    play(events);
+    for (const e of events) if (e.type === 'card-pick') room.send('card-pick', { crab: e.crab, card: e.card });
+  }
+
   /** @param {ReturnType<typeof ranking>} results */
   function finish(results) {
     if (finished) return;
@@ -117,7 +132,8 @@ export function createOnlinePlayScene(game) {
     const wasCombat = match.phase === 'combat';
     const events = stepMatch(match, intents, dt, rng);
     if (wasCombat) for (const intent of guestIntents.values()) intent.stab = intent.slash = false; // used once
-    play(events);
+    hostPicks(events.filter((e) => e.type === 'card-pick'));
+    play(events.filter((e) => e.type !== 'card-pick'));
     for (const e of events) {
       if (WORLD_EVENTS.has(e.type)) {
         const { type, crab, victim, kind, mode, x, y } = /** @type {import('../entities/crab.js').GameEvent} */ (e);
@@ -255,6 +271,10 @@ export function createOnlinePlayScene(game) {
             // Its sounds play on the guest's machine.
             for (const action of d.slice(0, MAX_ACTIONS)) trialAct(match.trial, id, action, NET.trialSlack);
           }),
+          room.on('card-want', (d, from) => {
+            const id = crabOf.get(from);
+            if (id !== undefined && id !== selfId) hostPicks(pickMatchCard(match, id, Number(d?.card))); // checked: its turn, a free card
+          }),
           room.on('trial-cursor', (d, from) => {
             const id = crabOf.get(from);
             if (id !== undefined && id !== selfId && match.trial) applyTrialCursors(match.trial, [[id, d?.x, d?.y]], selfId);
@@ -271,6 +291,7 @@ export function createOnlinePlayScene(game) {
           }),
           room.on('events', (d, from) => from === room.hostId && Array.isArray(d) && play(d)),
           room.on('phase', (d, from) => from === room.hostId && applyPhaseMessage(match, d)),
+          room.on('card-pick', (d, from) => from === room.hostId && play(pickMatchCard(match, Number(d?.crab), Number(d?.card)))),
           room.on('trial', (d, from) => from === room.hostId && match.trial && play(applyTrialProgress(match.trial, d))),
           room.on('cursors', (d, from) => from === room.hostId && match.trial && applyTrialCursors(match.trial, d, selfId)),
           room.on('end', (d, from) => from === room.hostId && finish(d?.ranking ?? []))
@@ -284,6 +305,7 @@ export function createOnlinePlayScene(game) {
       unsubscribe = [];
       hint.hidden = true;
       hud.hide();
+      picker.hide();
     },
     update(/** @type {number} */ dt) {
       if (game.input.pressed('pause')) {
@@ -294,11 +316,14 @@ export function createOnlinePlayScene(game) {
       if (room.isHost) hostStep(dt);
       else guestStep(dt);
       effects.update(dt, match.world.crabs);
-      if (!finished) hud.update(match, selfId);
+      if (!finished) {
+        hud.update(match, selfId);
+        picker.update(match, selfId);
+      }
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
       drawWorld(ctx, match.world, effects, selfId);
-      drawPhase(ctx, match, selfId);
+      drawPhase(ctx, match, selfId, (key) => game.t(key));
       game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState: () => ({
@@ -307,7 +332,7 @@ export function createOnlinePlayScene(game) {
       self: selfId,
       time: match ? Number(match.world.time.toFixed(2)) : null,
       ...(match ? matchSummary(match, selfId) : {}),
-      crabs: match?.world.crabs.map((c) => ({ id: c.id, name: c.name, x: Math.round(c.x), y: Math.round(c.y), hp: Math.round(c.hp), alive: c.alive, spinning: c.spinning })) ?? []
+      crabs: match?.world.crabs.map((c) => ({ id: c.id, name: c.name, x: Math.round(c.x), y: Math.round(c.y), hp: Math.round(c.hp), maxHp: c.maxHp, alive: c.alive, spinning: c.spinning, chains: c.chains > 0, stats: c.stats })) ?? []
     })
   };
 }

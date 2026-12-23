@@ -1,17 +1,18 @@
 // Local play scene: the match (combat, trials) with the player against MATCH.bots bots, without a
 // room. Development shortcut only (?scene=play, used by automated checks); players use rooms.
 // ?trials=pairs,simon plays only those trials (default: all).
-// Rules live in systems/match.js; this scene turns input into intents and clicks, runs the combat
-// bots, re-emits match events on the event bus (sounds) and draws.
+// Rules live in systems/match.js; this scene turns input into intents, clicks and card picks, runs
+// the combat bots, re-emits match events on the event bus (sounds) and draws.
 
 import { MATCH } from '../config.js';
 import { spinBlockReason } from '../entities/crab.js';
 import { botIntent, createBrain } from '../systems/bot.js';
 import { practiceLineup } from '../systems/lineup.js';
 import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
-import { createMatch, matchSummary, stepMatch } from '../systems/match.js';
+import { createMatch, matchSummary, pickMatchCard, stepMatch } from '../systems/match.js';
 import { TRIAL_KINDS, trialControl } from '../systems/trial.js';
 import { aliveCrabs, isOver } from '../systems/world.js';
+import { createCardPicker } from '../ui/card-picker.js';
 import { createRoundHud } from '../ui/round-hud.js';
 import { emitMatchEvents } from './bus-events.js';
 import { createEffects, drawWorld } from './play-render.js';
@@ -37,6 +38,7 @@ export function createPlayScene(game) {
   /** @type {Map<number, import('../entities/crab.js').Intent>} */
   const intents = new Map();
   const hud = createRoundHud(game);
+  const picker = createCardPicker(game, (card) => emitMatchEvents(game.events, pickMatchCard(match, HUMAN_ID, card), HUMAN_ID));
   let overTime = 0;
 
   return {
@@ -52,6 +54,7 @@ export function createPlayScene(game) {
     },
     exit() {
       hud.hide();
+      picker.hide();
     },
     update(/** @type {number} */ dt) {
       if (game.input.pressed('pause')) {
@@ -74,12 +77,14 @@ export function createPlayScene(game) {
       effects.add(/** @type {import('../entities/crab.js').GameEvent[]} */ (events));
       effects.update(dt, world.crabs);
       hud.update(match, HUMAN_ID);
+      picker.update(match, HUMAN_ID);
 
       const human = world.crabs[HUMAN_ID];
       if (isOver(world) || !human.alive) {
         overTime += dt;
         if (overTime >= MATCH.endDelay) {
           hud.hide();
+          picker.hide();
           game.ui.set('result', game.t(human.alive ? 'result.win' : 'result.lose'));
           game.scenes.push(game.sceneList.result);
         }
@@ -87,7 +92,7 @@ export function createPlayScene(game) {
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
       drawWorld(ctx, match.world, effects, HUMAN_ID);
-      drawPhase(ctx, match, HUMAN_ID);
+      drawPhase(ctx, match, HUMAN_ID, (key) => game.t(key));
       game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState() {

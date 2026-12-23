@@ -1,0 +1,207 @@
+// Phase C, the card pick: one card per player is dealt (never two alike), players pick one each in
+// the last trial's ranking order and the last one gets the card nobody took. Cards change the
+// crabs' stats (CARDS in config.js). Pure logic: the machine that runs the match deals, times the
+// turns and picks for bots; online guests only follow the host's picks.
+
+import { CARDS, CRAB } from '../config.js';
+import { healCrab } from '../entities/crab.js';
+
+/** @typedef {keyof typeof CARDS.kinds} CardKind */
+/** @typedef {keyof typeof CARDS.groups} CardGroup */
+/** @typedef {{kind: CardKind, count: number}} Card  count: items on the card (3 red knives: +30% damage). */
+/** @typedef {{type: 'card-pick', crab: number, card: number, group: CardGroup}} CardEvent */
+
+/** Every card kind, in the config order. */
+export const CARD_KINDS = /** @type {CardKind[]} */ (Object.keys(CARDS.kinds));
+
+/** @param {CardKind} kind */
+export const cardGroup = (kind) => /** @type {CardGroup} */ (CARDS.kinds[kind].group);
+
+/**
+ * What a card does, as one number for its text: a percentage (+30% damage) or, for the chains,
+ * seconds.
+ * @param {Card} card
+ */
+export function cardValue(card) {
+  const per = CARDS.kinds[card.kind].per;
+  return card.kind === 'chains' ? per : Math.round(per * card.count * 100);
+}
+
+/**
+ * Is this a card that exists (a known kind, with an allowed number of items)? For network input.
+ * @param {any} card
+ * @returns {card is Card}
+ */
+export function isCard(card) {
+  if (typeof card?.kind !== 'string' || !Object.hasOwn(CARDS.kinds, card.kind)) return false;
+  const { min, max } = CARDS.kinds[/** @type {CardKind} */ (card.kind)];
+  return Number.isInteger(card.count) && card.count >= min && card.count <= max;
+}
+
+/** Every different card there is, by group. */
+function allCards() {
+  /** @type {Record<string, Card[]>} */
+  const byGroup = {};
+  for (const kind of CARD_KINDS) {
+    const { group, min, max } = CARDS.kinds[kind];
+    for (let count = min; count <= max; count++) (byGroup[group] ??= []).push({ kind, count });
+  }
+  return byGroup;
+}
+
+/**
+ * Deal n different cards: each one's group by CARDS.groups chances (among the groups with cards
+ * left), then any card of that group.
+ * @param {number} n
+ * @param {import('../core/rng.js').Rng} rng
+ * @returns {Card[]}
+ */
+export function dealCards(n, rng) {
+  const pool = allCards();
+  /** @type {Card[]} */
+  const cards = [];
+  while (cards.length < n) {
+    const groups = /** @type {CardGroup[]} */ (Object.keys(pool).filter((g) => pool[g].length));
+    if (!groups.length) break; // more players than different cards
+    const total = groups.reduce((sum, g) => sum + CARDS.groups[g].chance, 0);
+    let roll = rng.next() * total;
+    const group = groups.find((g) => (roll -= CARDS.groups[g].chance) < 0) ?? groups[groups.length - 1];
+    const list = pool[group];
+    cards.push(list.splice(rng.int(0, list.length - 1), 1)[0]);
+  }
+  return cards;
+}
+
+/**
+ * A card pick in progress.
+ * @param {Card[]} cards
+ * @param {number[]} order Crab ids, in pick order (the trial ranking).
+ */
+export function createDeal(cards, order) {
+  return {
+    cards,
+    order,
+    /** @type {(number | null)[]} Who took each card (a crab id), null while free. */
+    takenBy: cards.map(() => null),
+    turn: 0, // index in order of the crab picking now (order.length: every card is taken)
+    clock: 0, // seconds since the current turn started (once done: since the last pick)
+    /** @type {number | null} Host: how long the bot picking now waits (drawn when its turn starts). */
+    wait: null
+  };
+}
+
+/** @typedef {ReturnType<typeof createDeal>} Deal */
+
+/** The crab picking now, or null when every card is taken. @param {Deal} deal */
+export const cardTurn = (deal) => (deal.turn < deal.order.length ? deal.order[deal.turn] : null);
+
+/** @param {Deal} deal */
+export const isDealDone = (deal) => cardTurn(deal) === null;
+
+/** Indexes of the cards nobody took yet. @param {Deal} deal */
+export const freeCards = (deal) => deal.takenBy.flatMap((by, i) => (by === null ? [i] : []));
+
+/** The card this crab took, or null. @param {Deal} deal @param {number} crab */
+export function cardOf(deal, crab) {
+  const i = deal.takenBy.indexOf(crab);
+  return i < 0 ? null : deal.cards[i];
+}
+
+/**
+ * A crab takes a card, if it is its turn and the card is free; when one card is left, the last
+ * crab gets it at once. Invalid picks do nothing (a late click, or a guest's pick already taken).
+ * @param {Deal} deal
+ * @param {number} crab
+ * @param {number} card Index in deal.cards.
+ * @returns {CardEvent[]} One per card taken (two when the last one is given out).
+ */
+export function pickCard(deal, crab, card) {
+  if (cardTurn(deal) !== crab || !Number.isInteger(card) || deal.takenBy[card] !== null) return [];
+  /** @type {CardEvent[]} */
+  const events = [take(deal, crab, card)];
+  const free = freeCards(deal);
+  const last = cardTurn(deal);
+  if (free.length === 1 && last !== null) events.push(take(deal, last, free[0]));
+  return events;
+}
+
+/** @param {Deal} deal @param {number} crab @param {number} card @returns {CardEvent} */
+function take(deal, crab, card) {
+  deal.takenBy[card] = crab;
+  deal.turn++;
+  deal.clock = 0;
+  deal.wait = null;
+  return { type: 'card-pick', crab, card, group: cardGroup(deal.cards[card].kind) };
+}
+
+/**
+ * Time moves on. On the machine that runs the match (rng given), a bot picks a random card after
+ * a short wait, and a person who takes longer than CARDS.pickTime gets a random one.
+ * @param {Deal} deal
+ * @param {number} dt
+ * @param {import('../core/rng.js').Rng | null} rng Null on guests: they only follow the host.
+ * @param {(crab: number) => boolean} isBot
+ * @returns {CardEvent[]}
+ */
+export function stepDeal(deal, dt, rng, isBot) {
+  deal.clock += dt;
+  const crab = cardTurn(deal);
+  if (!rng || crab === null) return [];
+  const limit = isBot(crab) ? (deal.wait ??= rng.range(CARDS.botWaitMin, CARDS.botWaitMax)) : CARDS.pickTime;
+  return deal.clock >= limit ? pickCard(deal, crab, rng.pick(freeCards(deal))) : [];
+}
+
+/** Seconds the crab picking now has left (0 once every card is taken). @param {Deal} deal */
+export const turnTimeLeft = (deal) => (isDealDone(deal) ? 0 : Math.max(0, CARDS.pickTime - deal.clock));
+
+/**
+ * What a card does to the crab that takes it.
+ * @param {import('../entities/crab.js').Crab} c
+ * @param {Card} card
+ */
+export function applyCard(c, card) {
+  const per = CARDS.kinds[card.kind].per;
+  const amount = per * card.count;
+  switch (card.kind) {
+    case 'rotten-krill':
+      if (c.alive) c.hp = Math.max(1, c.hp - c.maxHp * amount); // a punishment, never a death
+      break;
+    case 'chains':
+      c.chains = per;
+      break;
+    case 'green-krill':
+      healCrab(c, c.maxHp * amount);
+      break;
+    case 'golden-krill':
+      c.maxHp += CRAB.maxHp * amount;
+      healCrab(c, CRAB.maxHp * amount);
+      break;
+    case 'bubble':
+      c.stats.damageTakenMul = Math.min(c.stats.damageTakenMul, 1 - per);
+      break;
+    case 'red-knife':
+      c.stats.damageMul += amount;
+      break;
+    case 'red-claw':
+      c.stats.reloadMul += amount;
+      break;
+    case 'cyan-knife':
+      c.stats.knifeScale += amount;
+      break;
+    case 'golden-claw':
+      c.stats.speedMul += amount;
+      break;
+    case 'green-knife':
+      c.stats.lifesteal += amount;
+      break;
+  }
+}
+
+/**
+ * The round is over (the next trial starts): one-round cards (bubble, chains) wear off.
+ * @param {import('../entities/crab.js').Crab} c
+ */
+export function endRoundCards(c) {
+  c.stats.damageTakenMul = 1;
+  c.chains = 0;
+}

@@ -71,9 +71,9 @@ export function drawKrill(ctx, x, y, r, won, color = TRIALS.gold) {
 }
 
 /**
- * A big outlined number or short mark (countdown, reaction time).
+ * A big outlined number or short word (countdown, reaction time, "Click!").
  * @param {CanvasRenderingContext2D} ctx
- * @param {string} text Digits only: never a translatable text.
+ * @param {string} text Digits, or a text already translated (game.t): never a literal word.
  * @param {number} x
  * @param {number} y
  * @param {string} [font]

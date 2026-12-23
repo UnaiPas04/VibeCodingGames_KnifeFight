@@ -75,6 +75,7 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, a
     cooldown: 0, // counts down from the longest attack cooldown after each mouse attack (see cooldownLeft)
     stun: 0, // cannot move nor attack while > 0 (lifted off the ground)
     stunTotal: 0, // length of the current stun, for the lift animation
+    chains: 0, // grey chains card: cannot move nor attack while > 0 (on the ground, unlike a stun)
     slashBonus: 0, // speed bonus time after a slash hit
     shield: 0, // bubble shield time after a slash hit (less damage taken)
     fury: 0, // reload bonus time
@@ -183,7 +184,7 @@ export function aimAttack(c, preview, dt) {
  * @param {Crab} c
  * @param {'stab' | 'slash'} kind
  */
-export const canAttack = (c, kind) => c.alive && c.armed && c.stun <= 0 && !c.spinning && !c.attack && cooldownLeft(c, kind) <= 0 && c.ammo >= ATTACKS[kind].cost;
+export const canAttack = (c, kind) => c.alive && c.armed && c.stun <= 0 && c.chains <= 0 && !c.spinning && !c.attack && cooldownLeft(c, kind) <= 0 && c.ammo >= ATTACKS[kind].cost;
 
 /** The longest mouse attack cooldown: what c.cooldown restarts from after each attack. */
 const LONGEST_COOLDOWN = Math.max(ATTACKS.stab.cooldown, ATTACKS.slash.cooldown);
@@ -246,13 +247,14 @@ export function updateCrab(c, intent, dt, events) {
   c.prevKnife = knifePose(c);
   c.cooldown = Math.max(0, c.cooldown - dt);
   c.stun = Math.max(0, c.stun - dt);
+  c.chains = Math.max(0, c.chains - dt);
   c.slashBonus = Math.max(0, c.slashBonus - dt);
   c.shield = Math.max(0, c.shield - dt);
   c.fury = Math.max(0, c.fury - dt);
   c.spinWanted = intent.spin;
   c.spinDir = intent.spinDir < 0 ? -1 : 1;
   c.preview = intent.preview;
-  const stunned = c.stun > 0;
+  const stunned = c.stun > 0 || c.chains > 0; // either way: no moving, attacking nor spinning
 
   if (c.attack) {
     c.attack.t += dt;
@@ -262,8 +264,8 @@ export function updateCrab(c, intent, dt, events) {
 
   updateSpin(c, intent.spin && !stunned && !c.attack, dt);
 
-  // The knife points at the aim, except while a stab or slash is under way.
-  if (!stunned && !c.attack) c.aim = intent.aim;
+  // The knife points at the aim, except while a stab or slash is under way (chained crabs still aim).
+  if (c.stun <= 0 && !c.attack) c.aim = intent.aim;
 
   const requested = intent.stab ? 'stab' : intent.slash ? 'slash' : null;
   // The release ends the aiming: the charge it built goes with the attack.
@@ -349,7 +351,7 @@ function updateSpin(c, wanted, dt) {
 export function spinBlockReason(c) {
   if (!c.spinWanted || c.spinning) return null;
   if (!c.alive) return 'dead';
-  if (c.stun > 0) return 'stunned';
+  if (c.stun > 0 || c.chains > 0) return 'stunned';
   if (c.attack) return 'attacking';
   return 'no-ammo';
 }

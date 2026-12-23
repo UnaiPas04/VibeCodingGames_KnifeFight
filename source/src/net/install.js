@@ -26,6 +26,7 @@ const NET_HTML = `
   <div class="stack" data-lobby-room hidden>
     <p class="room-line">
       <span data-i18n="net.room"></span> <b class="code" data-bind="room-code"></b>
+      <button class="small" data-action="room-copy-code" data-i18n="net.copy-code"></button>
       <button class="small" data-action="room-copy" data-i18n="net.copy-link"></button>
     </p>
     <div class="row name-row">

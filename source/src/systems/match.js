@@ -1,13 +1,14 @@
 // The match cycle: Phase A combat for ROUNDS.combatTime seconds, then a Phase B trial (the combat
-// is paused), then the trial ranking on screen, then combat again, until one crab is left.
-// Phase C (the card pick, in ranking order) will go between the ranking and the next combat.
+// is paused), the trial ranking on screen, the Phase C card pick in ranking order, then combat
+// again with the new effects, until one crab is left.
 // Pure logic: the machine that runs the match calls stepMatch; online guests only follow it.
 
-import { MATCH, ROUNDS } from '../config.js';
+import { CARDS, MATCH, ROUNDS } from '../config.js';
+import { applyCard, cardTurn, createDeal, dealCards, endRoundCards, isDealDone, pickCard, stepDeal } from './cards.js';
 import { TRIAL_KINDS, cleanTrialKinds, createTrial, isTrialOver, stepTrial, trialPlayer, trialRanking, trialRules } from './trial.js';
 import { createWorld, isOver, stepWorld } from './world.js';
 
-/** @typedef {'combat' | 'trial' | 'ranking'} Phase */
+/** @typedef {'combat' | 'trial' | 'ranking' | 'cards'} Phase */
 /** @typedef {{type: 'phase', phase: Phase}} PhaseEvent */
 
 /**
@@ -28,7 +29,9 @@ export function createMatch(lineup, kinds = TRIAL_KINDS) {
     /** @type {import('./trial.js').Trial | null} The trial being played or ranked. */
     trial: null,
     /** @type {number[]} Crab ids of the last trial, first to last (Phase C pick order). */
-    ranking: []
+    ranking: [],
+    /** @type {import('./cards.js').Deal | null} The card pick in progress (Phase C). */
+    deal: null
   };
 }
 
@@ -40,10 +43,10 @@ export function createMatch(lineup, kinds = TRIAL_KINDS) {
  * @param {Map<number, import('../entities/crab.js').Intent>} intents
  * @param {number} dt
  * @param {import('../core/rng.js').Rng} rng
- * @returns {(import('../entities/crab.js').GameEvent | import('./trial.js').TrialEvent | PhaseEvent)[]}
+ * @returns {MatchEvent[]}
  */
 export function stepMatch(match, intents, dt, rng) {
-  /** @type {(import('../entities/crab.js').GameEvent | import('./trial.js').TrialEvent | PhaseEvent)[]} */
+  /** @type {MatchEvent[]} */
   const events = [];
   match.clock += dt;
   if (match.phase === 'combat') {
@@ -59,11 +62,40 @@ export function stepMatch(match, intents, dt, rng) {
       events.push({ type: 'phase', phase: 'ranking' });
     }
   } else if (match.phase === 'ranking' && match.clock >= ROUNDS.rankingTime) {
-    resumeCombat(match);
-    events.push({ type: 'phase', phase: 'combat' });
+    startCards(match, dealCards(match.ranking.length, rng), match.ranking);
+    events.push({ type: 'phase', phase: 'cards' });
+  } else if (match.phase === 'cards' && match.deal) {
+    events.push(...takeCards(match, stepDeal(match.deal, dt, rng, (id) => match.levels[id] != null)));
+    if (isDealDone(match.deal) && match.deal.clock >= CARDS.doneTime) {
+      resumeCombat(match);
+      events.push({ type: 'phase', phase: 'combat' });
+    }
   }
   return events;
 }
+
+/** @typedef {import('../entities/crab.js').GameEvent | import('./trial.js').TrialEvent | import('./cards.js').CardEvent | PhaseEvent} MatchEvent */
+
+/**
+ * Apply the cards just taken to their crabs.
+ * @param {Match} match
+ * @param {import('./cards.js').CardEvent[]} events
+ */
+function takeCards(match, events) {
+  for (const e of events) {
+    const crab = match.world.crabs[e.crab];
+    if (crab && match.deal) applyCard(crab, match.deal.cards[e.card]);
+  }
+  return events;
+}
+
+/**
+ * A crab picks a card (its own click, or the host's pick on a guest). Invalid picks do nothing.
+ * @param {Match} match
+ * @param {number} crab
+ * @param {number} card Index in the deal.
+ */
+export const pickMatchCard = (match, crab, card) => (match.phase === 'cards' && match.deal ? takeCards(match, pickCard(match.deal, crab, card)) : []);
 
 /**
  * Guests: the clocks move on between the host's messages (combat time left, the trial's swing).
@@ -73,6 +105,7 @@ export function stepMatch(match, intents, dt, rng) {
 export function followMatch(match, dt) {
   match.clock += dt;
   if (match.phase === 'trial' && match.trial) stepTrial(match.trial, dt, null);
+  if (match.phase === 'cards' && match.deal) stepDeal(match.deal, dt, null, () => false);
 }
 
 /**
@@ -99,6 +132,7 @@ export function nextTrialKind(match, rng) {
  * @param {{id: number, bot: import('./bot.js').BotLevel | null}[]} [entrants]
  */
 export function startTrial(match, kind, seed, entrants = trialEntrants(match)) {
+  for (const c of match.world.crabs) endRoundCards(c); // the round is over: one-round cards wear off
   match.trial = createTrial(kind, entrants, seed);
   match.lastKind = kind;
   match.phase = 'trial';
@@ -116,9 +150,23 @@ export function endTrial(match, ranking) {
   match.clock = 0;
 }
 
+/**
+ * Deal the cards: players pick in this order.
+ * @param {Match} match
+ * @param {import('./cards.js').Card[]} cards
+ * @param {number[]} order Crab ids.
+ */
+export function startCards(match, cards, order) {
+  match.deal = createDeal(cards, order);
+  match.trial = null;
+  match.phase = 'cards';
+  match.clock = 0;
+}
+
 /** @param {Match} match */
 export function resumeCombat(match) {
   match.trial = null;
+  match.deal = null;
   match.phase = 'combat';
   match.clock = 0;
 }
@@ -148,6 +196,7 @@ export function matchSummary(match, selfId) {
       players: trial.players.map((p) => ({ id: p.id, score: p.score, done: p.doneAt !== null })),
       seed: trial.seed,
       me: me ? (trialRules(trial.kind).peek?.(trial, me) ?? null) : null
-    }
+    },
+    deal: match.deal && { cards: match.deal.cards, takenBy: match.deal.takenBy, turn: cardTurn(match.deal) }
   };
 }

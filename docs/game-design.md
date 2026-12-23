@@ -26,13 +26,14 @@ Move, aim, stab, slash, spin. In a trial: click (current: move).
 | Slash          | Hold right button to aim, release to slash | -       | -     |
 | Spin           | Keep turning the mouse wheel (its direction sets the turn) | -       | -     |
 | Trial (click; current: move) | Left click; WASD / arrows | -       | -     |
+| Card pick      | Click; or left/right (A/D) and Enter/Space | D-pad, A | -     |
 | Pause          | Esc / P                  | Start   | -     |
 
 ## Core loop
 
 Phase A combat (20 s) → Phase B trial → Phase C card pick → back to combat with the new effects. The match ends when one crab is left.
 
-**Built so far:** Phase A combat and Phase B with all six trials, in online rooms (people plus bots the room admin adds); the last crab standing wins. In the room the admin picks which trials the match plays (all by default, remembered for the next room; none means combat only); each Phase B draws one of them, never the same one twice in a row. After each trial its ranking shows for a few seconds and combat resumes (Phase C, the card pick, is next).
+**Built so far:** Phase A combat and Phase B with all six trials, in online rooms (people plus bots the room admin adds); the last crab standing wins. In the room the admin picks which trials the match plays (all by default, remembered for the next room; none means combat only); each Phase B draws one of them, never the same one twice in a row. After each trial its ranking shows for a few seconds, then Phase C: everyone picks a card in ranking order, and combat resumes with the new effects.
 
 ## Players
 
@@ -46,7 +47,7 @@ Bots fill matches so one person can playtest. They are meant to be simple, not s
 
 - **Combat:** chase the nearest crab, circle around it, stab or slash in reach, spin now and then, go for heals when hurt.
 - **Difficulty:** easy, normal or hard, set per bot in the room. Two practice levels have no knife: **static** (stays put) and **unarmed** (walks around, never attacks) (`BOT_LEVELS` in `config.js`: reaction time, aim error, attack and spin chances).
-- **Trials:** bots act at random with a fixed success chance per trial and difficulty (`TRIALS.<trial>` in `config.js`), e.g. in the aim trial a bot throws 0.3-0.9 s after its knife comes back and hits 30% (easy), 40% (normal) or 55% (hard) of the time. Solo bot finish times (sim, normal): fishing ~6 s, aim ~9 s, reflex ~9 s, pairs ~11 s, current ~13 s, simon ~14 s. Card pick (to build): a random card.
+- **Trials:** bots act at random with a fixed success chance per trial and difficulty (`TRIALS.<trial>` in `config.js`), e.g. in the aim trial a bot throws 0.3-0.9 s after its knife comes back and hits 30% (easy), 40% (normal) or 55% (hard) of the time. Solo bot finish times (sim, normal): fishing ~6 s, aim ~9 s, reflex ~9 s, pairs ~11 s, current ~13 s, simon ~14 s. Card pick: a random card, 0.7-1.6 s after their turn starts.
 
 ## Signals
 
@@ -56,7 +57,7 @@ Bots fill matches so one person can playtest. They are meant to be simple, not s
 
 ## Cut list (for now)
 
-Phase C cards, bombs, art, sound for gameplay.
+Bombs, art, sound for gameplay.
 
 ## Tuning
 
@@ -94,11 +95,15 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 - Online: each person plays their own trial locally (it answers at once) and sends each action with its trial time; the host replays it with the same rules and timing, runs the bots and sends everyone's progress. Boards, sequences, waits, urchins and swimming krill come from a seed the host draws for each trial, so every machine sees the same. Fishing is shared: only the host decides catches (a guest's click that lands first on a krill the host already gave to someone else still misses). Current: each machine moves its own crab and reports crossings; the host ignores impossibly fast ones.
 - Local shortcut for checks: `?scene=play&trials=pairs,simon` plays only those trials.
 
-## Phase C: Upgrade / punishment pick
+## Phase C: Upgrade / punishment pick (built)
 
-- As many cards as players appear, random and with no duplicates.
+- As many cards as players appear, random and with no duplicates (two cards are alike when they have the same kind and the same number of items).
 - Players pick one each, in the order of the last trial's ranking. The last one gets what nobody wanted.
-- Card odds: 40% upgrade, 30% food, 30% punishment.
+- Card odds: 40% upgrade, 30% food, 30% punishment (per card; a group with no cards left gives its chance to the others).
+- 10 s per turn; then a random card is picked for that player (also for someone who left). The picked cards stay on screen 2.5 s, then combat resumes.
+- The cards show over the dimmed arena: group, a picture with one item per item on the card, name and effect; the panel on the right shows whose turn it is, its time and who took what. Each pick sounds by group (upgrade, food, punishment).
+- Online: the host deals and sends the cards; guests send the card they want, the host checks it (their turn, a free card) and sends every pick to everyone, who apply the same effects. Health comes with the snapshots; chains show on every machine.
+- In combat, a chained crab has a grey ring of links (it can still aim) and the bubble card a thin cyan ring.
 
 ## Annex: Trials
 
@@ -110,22 +115,22 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 
 4. **Current:** a stream pushes each crab sideways while it crosses a strip of sand (WASD) to grab a golden krill; touching a sea urchin sends you back to the start of that crossing. Each crossing goes the other way, with its own urchins (the same for everyone); the stream turns over time and each row of sand turns a bit later. 4 crossings to rank.
 5. **Simon:** a sequence of colored shells lights up; repeat it with clicks. Each correct sequence gives a golden krill and the next one is longer (2, 3, 4 and 5 shells; the same for everyone); a wrong click shows the same sequence again. 4 to rank.
-6. **Reflex:** a golden krill shows up at a random moment (0.7-2 s, the same waits for everyone); the first click after it appears scores and shows your reaction time, a click before it is a penalty (1 s lockout, then a new wait). 4 to rank.
+6. **Reflex:** "Wait..." (grey) until a random moment (0.7-2 s, the same waits for everyone), then "Click!" (golden); the first click after it shows scores and shows your reaction time, a click before it is a penalty (1 s lockout, then a new wait). 4 to rank.
 
 ## Annex: Cards
 
 ### Punishments (grey border)
 
-- **1-3 rotten krill (grey):** lose 10% health per krill on the card. Instant.
+- **1-3 rotten krill (grey):** lose 10% of max health per krill on the card. Instant. Never kills: at least 1 health is left.
 - **Grey chains:** immobilized (no move, no attack) during the first 5 s of the next round. Lasts one round.
 
 ### Food (green border)
 
-- **2-5 green krill:** heal 10% health per krill on the card. Instant.
+- **2-5 green krill:** heal 10% of max health per krill on the card. Instant.
 
 ### Upgrades (gold border)
 
-- **Golden krill:** +30% max health. Permanent.
+- **Golden krill:** +30% max health (of the base 200: +60), which also comes filled. Permanent.
 - **Bubble shield (cyan):** take 50% less damage (was 80%: matches the slash bubble; the two do not stack). Lasts one round.
 - **1-3 red knives:** +10% damage each. Permanent.
 - **1-3 red crab claws:** +7% reload speed each. Permanent.
@@ -133,7 +138,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 - **1-3 golden crab claws:** +7% move speed each. Permanent.
 - **1-3 green knives:** heal 5% of the damage you deal, per knife. Permanent.
 
-The crab stats in code (`stats` in `entities/crab.js`) already have one multiplier per upgrade, so cards only need to change them.
+Upgrades of the same kind add up (two cards of 2 red knives: +40% damage). Every value is in `CARDS` in `config.js`; the effects are in `systems/cards.js`.
 
 ## Pending ideas
 
@@ -170,3 +175,4 @@ The crab stats in code (`stats` in `entities/crab.js`) already have one multipli
 | 2026-12-23 | Spin damage 0.8 -> 1.4 per turn: 0.35 per ammo, like the slash (up close, the spin gives speed and the slash gives a shield) | - |
 | 2026-12-23 | Phase B: a trial every 20 s of combat (aim trial), ranking panel, back to combat; online sync (guests send click times, the host judges); bots throw every 0.3-0.9 s | to playtest: bot finish times (sim) easy ~13 s, normal ~9 s, hard ~7 s |
 | 2026-12-23 | All six trials (fishing, aim, pairs, current, simon, reflex); the room admin picks which ones play; trial seeds shared online; fishing shows everyone's knife; retuned so solo bots finish in ~6-14 s (current: strip 250 -> 210, speed 85 -> 95; simon: first sequence 3 -> 2 shells, faster lights) | to playtest: which trials to keep |
+| 2026-12-23 | Phase C: card pick in ranking order (10 s per turn, bots pick at random), all the annex cards; reflex trial shows "Wait..." and "Click!" instead of a krill | to playtest: whether 10 s per turn is too long, and the downtime between fights (trial + 3.5 s ranking + cards) |

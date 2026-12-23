@@ -123,6 +123,38 @@ export const BOT_LEVELS = {
   unarmed: { aimError: 0, armed: false, attackChance: 0, moves: true, order: 5, spinChance: 0, thinkMax: 0.5, thinkMin: 0.25 }
 };
 
+/**
+ * Phase C: after each trial ranking, one card per player is dealt (never two alike); players
+ * pick one each in ranking order and the last one gets the card nobody took. Bots pick at random.
+ * kinds: each card's group, how many items it can show (min-max, drawn per card), what one item
+ * does (per) and its color. Upgrades are permanent, except the bubble (one round).
+ */
+export const CARDS = {
+  artHeight: 46, // card picture size, in pixels
+  artWidth: 84,
+  botWaitMax: 1.6, // bots pick a random card after a random wait, in seconds
+  botWaitMin: 0.7,
+  doneTime: 2.5, // seconds the picked cards stay on screen before combat resumes
+  groups: {
+    food: { border: '#6ee07a', chance: 0.3 }, // border color, and chance of each card being of this group
+    punishment: { border: '#9aa0ab', chance: 0.3 },
+    upgrade: { border: '#ffd166', chance: 0.4 }
+  },
+  kinds: {
+    bubble: { color: '#5ce1ff', group: 'upgrade', max: 1, min: 1, per: 0.5 }, // share of damage not taken until the next trial (the slash bubble does not stack: the stronger counts)
+    chains: { color: '#9aa0ab', group: 'punishment', max: 1, min: 1, per: 5 }, // seconds without moving nor attacking at the start of the next combat
+    'cyan-knife': { color: '#5ce1ff', group: 'upgrade', max: 3, min: 1, per: 0.15 }, // knife size (and reach) per knife
+    'golden-claw': { color: '#ffd166', group: 'upgrade', max: 3, min: 1, per: 0.07 }, // move speed per claw
+    'golden-krill': { color: '#ffd166', group: 'upgrade', max: 1, min: 1, per: 0.3 }, // max health (share of the base one), also healed
+    'green-knife': { color: '#6ee07a', group: 'upgrade', max: 3, min: 1, per: 0.05 }, // share of the damage dealt healed, per knife
+    'green-krill': { color: '#6ee07a', group: 'food', max: 5, min: 2, per: 0.1 }, // share of max health healed per krill
+    'red-claw': { color: '#ff5c5c', group: 'upgrade', max: 3, min: 1, per: 0.07 }, // reload speed per claw
+    'red-knife': { color: '#ff5c5c', group: 'upgrade', max: 3, min: 1, per: 0.1 }, // damage per knife
+    'rotten-krill': { color: '#8a8f6a', group: 'punishment', max: 3, min: 1, per: 0.1 } // share of max health lost per krill (never kills: 1 health is left)
+  },
+  pickTime: 10 // seconds each player has to pick; then a random card is picked for them
+};
+
 /** Mouse controls that are not plain buttons. */
 export const CONTROLS = {
   wheelSpinHold: 0.25 // seconds of spin each mouse wheel movement gives: keep turning the wheel to keep spinning
@@ -252,6 +284,9 @@ export const SHIELD = {
  * @type {Record<string, import('./core/audio.js').SoundRef>}
  */
 export const SOUND_EVENTS = {
+  'card:food': 'powerup', // anyone picks a card (everyone hears it)
+  'card:punishment': 'lose',
+  'card:upgrade': 'coin',
   'crab:attack': { name: 'jump', volume: 0.4 },
   'crab:death': 'explosion',
   'crab:hit': 'hit',
@@ -346,8 +381,8 @@ export const TRIALS = {
     show: 0.7 // a wrong pair stays face up this long (the next flip closes it at once)
   },
   reflex: {
-    // A golden krill shows up at a random moment: click as soon as it does. Clicking before it
-    // shows locks you out for a while and the wait starts again.
+    // "Wait..." until a random moment, then "Click!": click as soon as it shows. Clicking before
+    // it shows locks you out for a while and the wait starts again.
     bots: {
       easy: { early: 0.2, reactMax: 0.75, reactMin: 0.45 }, // chance of clicking too soon, and reaction time
       hard: { early: 0.05, reactMax: 0.36, reactMin: 0.22 },
@@ -358,9 +393,11 @@ export const TRIALS = {
     delayMax: 2.0, // the krill shows up this long after each wait starts, between min and max (the same for everyone)
     delayMin: 0.7,
     early: 1, // a click before it shows: locked out this long, then a new wait
+    font: '800 30px system-ui, sans-serif', // "Wait...", "Click!" and the reaction time
     goal: 4, // krill to finish
     next: 0.5, // after a catch, the next wait starts after this
-    spot: { radius: 70, x: 225, y: 190 } // the krill shows up somewhere inside this circle
+    spot: { radius: 70, x: 225, y: 190 }, // the patch of sand where "Wait..." and "Click!" show
+    waitColor: '#9aa0ab' // "Wait..." (grey); "Click!" is golden
   },
   simon: {
     // A sequence of colored shells lights up; repeat it with clicks. A right sequence gives a

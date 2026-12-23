@@ -28,13 +28,15 @@
 
       <!-- Texts come from src/i18n/locales/<language>.json through data-i18n attributes. The game name is not translated. -->
       <div id="ui">
-        <!-- Round HUD (ui/round-hud.js): time before the next trial, and the trial panel. -->
+        <!-- Round HUD (ui/round-hud.js): time before the next trial, and the trial (or card pick) panel. -->
         <div class="hud hud-round" data-round-hud hidden><span data-bind="round-timer"></span></div>
         <aside class="trial-panel" data-trial-panel hidden>
           <h2 data-bind="trial-title"></h2>
           <p class="hint" data-bind="trial-help"></p>
           <ol class="players" data-trial-list></ol>
         </aside>
+        <!-- Phase C cards (ui/card-picker.js). -->
+        <div class="card-picker" data-card-picker hidden></div>
 
         <section class="screen" data-screen="title" hidden>
           <h1>Knife Fight</h1>

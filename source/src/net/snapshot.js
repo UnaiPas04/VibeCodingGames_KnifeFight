@@ -12,6 +12,7 @@ const FLAG_SPIN_WANTED = 4;
 const FLAG_COUNTERCLOCKWISE = 8;
 const FLAG_FURY = 16; // fury on (guests only draw it)
 const FLAG_SHIELD = 32; // slash bubble on (guests only draw it)
+const FLAG_CHAINED = 64; // grey chains card on (guests only draw it)
 const CRAB_FIELDS = 16;
 const HEADER = 4;
 
@@ -22,6 +23,7 @@ const HEADER = 4;
  * @property {boolean} alive @property {boolean} spinning @property {boolean} spinWanted @property {number} spinDir
  * @property {number} fury Above 0 while fury is on (1 on guests: only drawn).
  * @property {number} shield Above 0 while the slash bubble is on (1 on guests: only drawn).
+ * @property {number} chains Above 0 while chained (1 on guests: only drawn).
  * @property {number} stun @property {number} stunTotal @property {number} spinAngle
  * @property {{kind: 'stab' | 'slash', t: number, extend: number, arc: number} | null} attack
  * @property {number} cooldown @property {number} deadTime
@@ -48,7 +50,7 @@ export function encodeSnapshot(world, tick) {
     out[i++] = c.hp;
     out[i++] = c.maxHp;
     out[i++] = c.ammo;
-    out[i++] = (c.alive ? FLAG_ALIVE : 0) | (c.spinning ? FLAG_SPINNING : 0) | (c.spinWanted ? FLAG_SPIN_WANTED : 0) | (c.spinDir < 0 ? FLAG_COUNTERCLOCKWISE : 0) | (c.fury > 0 ? FLAG_FURY : 0) | (c.shield > 0 ? FLAG_SHIELD : 0);
+    out[i++] = (c.alive ? FLAG_ALIVE : 0) | (c.spinning ? FLAG_SPINNING : 0) | (c.spinWanted ? FLAG_SPIN_WANTED : 0) | (c.spinDir < 0 ? FLAG_COUNTERCLOCKWISE : 0) | (c.fury > 0 ? FLAG_FURY : 0) | (c.shield > 0 ? FLAG_SHIELD : 0) | (c.chains > 0 ? FLAG_CHAINED : 0);
     out[i++] = c.stun;
     out[i++] = c.stunTotal;
     out[i++] = c.spinAngle;
@@ -106,6 +108,7 @@ export function decodeSnapshot(data) {
       spinDir: flags & FLAG_COUNTERCLOCKWISE ? -1 : 1,
       fury: flags & FLAG_FURY ? 1 : 0,
       shield: flags & FLAG_SHIELD ? 1 : 0,
+      chains: flags & FLAG_CHAINED ? 1 : 0,
       attack: kind ? { kind, t, extend, arc } : null
     });
   }
