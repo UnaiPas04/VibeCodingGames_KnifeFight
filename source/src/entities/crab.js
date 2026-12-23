@@ -50,6 +50,7 @@ export const baseStats = () => ({ damageMul: 1, reloadMul: 1, speedMul: 1, knife
  * @param {number} options.y
  * @param {number} [options.aim]
  * @param {boolean} [options.bot]
+ * @param {boolean} [options.armed] Has a knife (knifeless practice bots: false).
  */
 export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, armed = true }) {
   return {

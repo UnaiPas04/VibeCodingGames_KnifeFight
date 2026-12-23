@@ -1,24 +1,35 @@
-// Online combat, host-authoritative:
-// - the host runs systems/world.js with its own input, the guests' inputs and the bots, and
-//   broadcasts binary snapshots (net/snapshot.js) at NET.sendHz plus the step events (sounds, sparks);
-// - guests send their intent and draw the snapshots smoothly.
+// Online match, host-authoritative:
+// - the host runs systems/match.js (combat and trials) with its own input, the guests' inputs and
+//   the bots. During combat it broadcasts binary snapshots (net/snapshot.js) at NET.sendHz plus the
+//   step events (sounds, sparks); phase changes and trial progress go as messages (net/match-sync.js).
+// - guests send their intent (combat) or their trial actions (each with its trial time), draw the
+//   snapshots smoothly and play their own trial locally, so it answers at once.
 // Everyone builds the same world from the host's lineup, so crab ids match. Esc leaves the room.
 
 import { MATCH } from '../config.js';
 import { clamp, damp } from '../core/math.js';
 import { createRng } from '../core/rng.js';
 import { aimAttack, idleIntent } from '../entities/crab.js';
+import { emitMatchEvents } from '../scenes/bus-events.js';
 import { createEffects, drawWorld } from '../scenes/play-render.js';
+import { drawPhase } from '../scenes/trial-render.js';
 import { botIntent, createBrain } from '../systems/bot.js';
-import { createHumanControls, readHumanIntent } from '../systems/controls.js';
-import { createWorld, isOver, ranking, stepWorld } from '../systems/world.js';
+import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
+import { createMatch, followMatch, matchSummary, stepMatch } from '../systems/match.js';
+import { applyTrialCursors, applyTrialProgress, trialAct, trialControl, trialCursors, trialPlayer, trialProgress, trialRules } from '../systems/trial.js';
+import { isOver, ranking } from '../systems/world.js';
+import { createRoundHud } from '../ui/round-hud.js';
+import { applyPhaseMessage, phaseMessage } from './match-sync.js';
 import { NET, leaveRoom, session } from './session.js';
 import { applySnapshot, decodeSnapshot, encodeSnapshot, extrapolate } from './snapshot.js';
 
-/** @typedef {{seed: number, lineup: import('../systems/lineup.js').Entry[]}} StartData */
+/** @typedef {{seed: number, lineup: import('../systems/lineup.js').Entry[], trials: string[]}} StartData  trials: the room admin's choice. */
 
-/** World event type -> event bus name (SOUND_EVENTS in config.js maps these to sounds). */
-const BUS_EVENTS = { attack: 'crab:attack', hit: 'crab:hit', pickup: 'pickup:collected', death: 'crab:death' };
+/** Most trial actions one guest message may carry (more are dropped). */
+const MAX_ACTIONS = 8;
+
+/** Combat events the host forwards to guests (sounds, sparks). */
+const WORLD_EVENTS = new Set(['attack', 'hit', 'pickup', 'death']);
 
 /**
  * Host: a guest's intent message, cleaned (never trust guests).
@@ -41,9 +52,10 @@ export function readGuestIntent(d, into) {
 /** @param {import('../main.js').Game} game */
 export function createOnlinePlayScene(game) {
   const hint = /** @type {HTMLElement} */ (document.querySelector('[data-net-hud]'));
+  const hud = createRoundHud(game);
 
   /** @type {import('./room.js').Room} */ let room;
-  /** @type {import('../systems/world.js').World} */ let world;
+  /** @type {import('../systems/match.js').Match} */ let match;
   /** @type {import('../core/rng.js').Rng} */ let rng;
   let effects = createEffects();
   let controls = createHumanControls();
@@ -66,16 +78,18 @@ export function createOnlinePlayScene(game) {
   let sendTimer = 0;
   let inputTimer = 0;
   let sentKey = '';
+  /** Host: the trial progress guests last got (sent again only when it changes). */
+  let sentProgress = '';
+  /** Pointer updates (trials that show them): seconds to the next one, and the last one sent. */
+  let cursorTimer = 0;
+  let sentCursor = '';
   let overTime = 0;
   let finished = false;
 
-  /** @param {import('../entities/crab.js').GameEvent[]} events */
+  /** @param {{type: string, crab?: number}[]} events */
   function play(events) {
-    for (const e of events) {
-      const name = BUS_EVENTS[/** @type {keyof typeof BUS_EVENTS} */ (e.type)];
-      if (name) game.events.emit(name, e);
-    }
-    effects.add(events);
+    emitMatchEvents(game.events, events, selfId);
+    effects.add(/** @type {import('../entities/crab.js').GameEvent[]} */ (events));
   }
 
   /** @param {ReturnType<typeof ranking>} results */
@@ -85,27 +99,51 @@ export function createOnlinePlayScene(game) {
     game.scenes.switch(game.sceneList.results, { ranking: results, selfId });
   }
 
-  /** Host: one simulation step with every crab's intent. @param {number} dt */
+  /** Host: one match step with every crab's intent (combat) or the own click (trial). @param {number} dt */
   function hostStep(dt) {
+    const { world } = match;
     intents.clear();
-    for (const crab of world.crabs) {
-      if (!crab.alive) continue;
-      const brain = brains.get(crab.id);
-      if (brain) intents.set(crab.id, botIntent(brain, crab, world.crabs, world.pickups.items, dt, rng));
-      else if (crab.id === selfId) intents.set(crab.id, readHumanIntent(controls, game.input, crab, dt));
-      else intents.set(crab.id, guestIntents.get(crab.id) ?? { ...idleIntent(), aim: crab.aim });
+    if (match.phase === 'combat') {
+      for (const crab of world.crabs) {
+        if (!crab.alive) continue;
+        const brain = brains.get(crab.id);
+        if (brain) intents.set(crab.id, botIntent(brain, crab, world.crabs, world.pickups.items, dt, rng));
+        else if (crab.id === selfId) intents.set(crab.id, readHumanIntent(controls, game.input, crab, dt));
+        else intents.set(crab.id, guestIntents.get(crab.id) ?? { ...idleIntent(), aim: crab.aim });
+      }
+    } else if (match.phase === 'trial' && match.trial) {
+      play(trialControl(match.trial, selfId, readTrialInput(game.input, dt), true).events);
     }
-    const events = stepWorld(world, intents, dt, rng);
-    for (const intent of guestIntents.values()) intent.stab = intent.slash = false; // used once
+    const wasCombat = match.phase === 'combat';
+    const events = stepMatch(match, intents, dt, rng);
+    if (wasCombat) for (const intent of guestIntents.values()) intent.stab = intent.slash = false; // used once
     play(events);
-    pending.push(...events.map(({ type, crab, victim, kind, mode, x, y }) => ({ type, crab, victim, kind, mode, x, y })));
+    for (const e of events) {
+      if (WORLD_EVENTS.has(e.type)) {
+        const { type, crab, victim, kind, mode, x, y } = /** @type {import('../entities/crab.js').GameEvent} */ (e);
+        pending.push({ type, crab, victim, kind, mode, x, y });
+      }
+    }
 
     sendTimer -= dt;
-    if (sendTimer <= 0) {
+    if (wasCombat && sendTimer <= 0) {
       sendTimer = 1 / NET.sendHz;
       room.sendBinary(encodeSnapshot(world, ++tick));
       if (pending.length) room.send('events', pending);
       pending = [];
+    }
+    if (events.some((e) => e.type === 'phase')) {
+      sentProgress = '';
+      room.send('phase', phaseMessage(match));
+    }
+    if (match.phase === 'trial' && match.trial) {
+      const progress = trialProgress(match.trial);
+      const key = JSON.stringify(progress);
+      if (key !== sentProgress) {
+        sentProgress = key;
+        room.send('trial', progress);
+      }
+      if (trialRules(match.trial.kind).cursors && cursorTick(dt)) room.send('cursors', trialCursors(match.trial));
     }
     if (isOver(world)) {
       overTime += dt;
@@ -118,7 +156,8 @@ export function createOnlinePlayScene(game) {
   }
 
   /** Guest: send the own intent when it changes (rate-limited; attacks are sent at once). @param {number} dt */
-  function guestStep(dt) {
+  function guestCombat(dt) {
+    const { world } = match;
     const me = world.crabs[selfId];
     const intent = readHumanIntent(controls, game.input, me, dt);
     me.preview = intent.preview; // drawn locally, with the charge counted locally too
@@ -141,6 +180,33 @@ export function createOnlinePlayScene(game) {
     });
   }
 
+  /** Pointer updates go out NET.cursorHz times per second. @param {number} dt */
+  function cursorTick(dt) {
+    cursorTimer -= dt;
+    if (cursorTimer > 0) return false;
+    cursorTimer = 1 / NET.cursorHz;
+    return true;
+  }
+
+  /** Guest: combat input, or the own trial played locally (its actions go to the host). @param {number} dt */
+  function guestStep(dt) {
+    if (match.phase === 'combat') guestCombat(dt);
+    else if (match.phase === 'trial' && match.trial) {
+      const { events, actions } = trialControl(match.trial, selfId, readTrialInput(game.input, dt), false);
+      if (actions.length) room.send('trial-act', actions, room.hostId);
+      play(events);
+      const cursor = trialPlayer(match.trial, selfId)?.cursor;
+      if (trialRules(match.trial.kind).cursors && cursor && cursorTick(dt)) {
+        const key = `${Math.round(cursor.x)},${Math.round(cursor.y)}`;
+        if (key !== sentCursor) {
+          sentCursor = key;
+          room.send('trial-cursor', { x: Math.round(cursor.x), y: Math.round(cursor.y) }, room.hostId);
+        }
+      }
+    }
+    followMatch(match, dt);
+  }
+
   return {
     name: 'online',
     /** @param {StartData} data */
@@ -157,13 +223,16 @@ export function createOnlinePlayScene(game) {
       sendTimer = 0;
       inputTimer = 0;
       sentKey = '';
+      sentProgress = '';
+      cursorTimer = 0;
+      sentCursor = '';
       overTime = 0;
       pending = [];
       effects = createEffects();
       controls = createHumanControls();
       rng = createRng(data.seed);
-      world = createWorld(data.lineup);
-      targets = world.crabs.map((c) => ({ x: c.x, y: c.y }));
+      match = createMatch(data.lineup, data.trials);
+      targets = match.world.crabs.map((c) => ({ x: c.x, y: c.y }));
       brains.clear();
       crabOf.clear();
       guestIntents.clear();
@@ -179,6 +248,16 @@ export function createOnlinePlayScene(game) {
             const id = crabOf.get(from);
             if (id === undefined || id === selfId) return;
             guestIntents.set(id, readGuestIntent(d, guestIntents.get(id) ?? idleIntent()));
+          }),
+          room.on('trial-act', (d, from) => {
+            const id = crabOf.get(from);
+            if (id === undefined || id === selfId || match.phase !== 'trial' || !match.trial || !Array.isArray(d)) return;
+            // Its sounds play on the guest's machine.
+            for (const action of d.slice(0, MAX_ACTIONS)) trialAct(match.trial, id, action, NET.trialSlack);
+          }),
+          room.on('trial-cursor', (d, from) => {
+            const id = crabOf.get(from);
+            if (id !== undefined && id !== selfId && match.trial) applyTrialCursors(match.trial, [[id, d?.x, d?.y]], selfId);
           })
         );
       } else {
@@ -188,9 +267,12 @@ export function createOnlinePlayScene(game) {
             const snap = decodeSnapshot(bytes);
             if (snap.tick <= lastTick) return; // out of date
             lastTick = snap.tick;
-            targets = applySnapshot(world, snap);
+            targets = applySnapshot(match.world, snap);
           }),
           room.on('events', (d, from) => from === room.hostId && Array.isArray(d) && play(d)),
+          room.on('phase', (d, from) => from === room.hostId && applyPhaseMessage(match, d)),
+          room.on('trial', (d, from) => from === room.hostId && match.trial && play(applyTrialProgress(match.trial, d))),
+          room.on('cursors', (d, from) => from === room.hostId && match.trial && applyTrialCursors(match.trial, d, selfId)),
           room.on('end', (d, from) => from === room.hostId && finish(d?.ranking ?? []))
         );
       }
@@ -201,6 +283,7 @@ export function createOnlinePlayScene(game) {
       unsubscribe.forEach((off) => off());
       unsubscribe = [];
       hint.hidden = true;
+      hud.hide();
     },
     update(/** @type {number} */ dt) {
       if (game.input.pressed('pause')) {
@@ -210,18 +293,21 @@ export function createOnlinePlayScene(game) {
       }
       if (room.isHost) hostStep(dt);
       else guestStep(dt);
-      effects.update(dt, world.crabs);
+      effects.update(dt, match.world.crabs);
+      if (!finished) hud.update(match, selfId);
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      drawWorld(ctx, world, effects, selfId);
-      game.debug.setEntityCount(world.crabs.length + world.pickups.items.length);
+      drawWorld(ctx, match.world, effects, selfId);
+      drawPhase(ctx, match, selfId);
+      game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState: () => ({
       room: session.room?.code ?? null,
       isHost: session.room?.isHost ?? false,
       self: selfId,
-      time: world ? Number(world.time.toFixed(2)) : null,
-      crabs: world?.crabs.map((c) => ({ id: c.id, name: c.name, x: Math.round(c.x), y: Math.round(c.y), hp: Math.round(c.hp), alive: c.alive, spinning: c.spinning })) ?? []
+      time: match ? Number(match.world.time.toFixed(2)) : null,
+      ...(match ? matchSummary(match, selfId) : {}),
+      crabs: match?.world.crabs.map((c) => ({ id: c.id, name: c.name, x: Math.round(c.x), y: Math.round(c.y), hp: Math.round(c.hp), alive: c.alive, spinning: c.spinning })) ?? []
     })
   };
 }

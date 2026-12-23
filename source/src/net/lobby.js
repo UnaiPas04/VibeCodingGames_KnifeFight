@@ -1,11 +1,13 @@
 // Room lobby: create or join a room, pick your name and color (the color list opens from the
 // "Change color" button; colors other people took are crossed out), mark ready; the host (admin) adds and removes bots, sets their difficulty (one by
-// one or all at once) and starts the match. Bots are grey with a fixed name.
+// one or all at once), picks which trials (Phase B) the match plays and starts it. Bots are grey
+// with a fixed name.
 // Lineup rules (unique colors, the 10-crab limit) live in systems/lineup.js; this file is the UI.
 // The room stays open between matches; it is left only through leaveRoom().
 
 import { CRAB, CRAB_COLORS, MATCH, VIEW } from '../config.js';
 import { BOT_LEVEL_NAMES } from '../systems/bot.js';
+import { TRIAL_KINDS, cleanTrialKinds, toggleTrialKind } from '../systems/trial.js';
 import {
   addBot,
   buildLineup,
@@ -43,6 +45,7 @@ export function createLobbyScene(game) {
   });
   const allLevels = /** @type {HTMLSelectElement} */ ($('[data-field="all-levels"]'));
   const lineupList = $('[data-lineup]');
+  const trialPicks = $('[data-trial-picks]');
   const palette = $('[data-palette]');
   const colorToggle = $('[data-action="color-toggle"]');
   const statusLine = $('[data-bind="lobby-status"]');
@@ -99,6 +102,38 @@ export function createLobbyScene(game) {
     render();
   }
 
+  // ---- Host: trials ----
+
+  /** Host: set the trials of the next match, remember them and tell everyone. @param {string[]} next */
+  function setTrials(next) {
+    const room = session.room;
+    if (!room?.isHost) return;
+    session.trials = cleanTrialKinds(next);
+    game.storage.set('trials', session.trials); // the admin's choice is kept for the next room
+    room.send('trials', session.trials);
+    render();
+  }
+
+  /** One toggle per trial: the admin turns them on and off; guests only see the choice. */
+  function renderTrials() {
+    const room = /** @type {import('./room.js').Room} */ (session.room);
+    keepFocus(trialPicks, () =>
+      trialPicks.replaceChildren(
+        ...TRIAL_KINDS.map((kind) => {
+          const button = document.createElement('button');
+          button.className = 'small trial-pick';
+          button.textContent = t(`trial.${kind}.name`);
+          button.dataset.key = `trial-${kind}`;
+          button.setAttribute('aria-pressed', String(session.trials.includes(kind)));
+          button.disabled = !room.isHost;
+          button.addEventListener('click', () => setTrials(toggleTrialKind(session.trials, kind)));
+          return button;
+        })
+      )
+    );
+    ui.set('trials-note', session.trials.length ? '' : t('lobby.no-trials'));
+  }
+
   // ---- Drawing ----
 
   function render() {
@@ -111,6 +146,7 @@ export function createLobbyScene(game) {
     ui.set('room-code', room.code);
     keepFocus(lineupList, () => lineupList.replaceChildren(...room.players.map(humanRow), ...session.bots.map(botRow)));
     renderPalette();
+    renderTrials();
     $('[data-host-tools]').hidden = !room.isHost;
     const total = room.players.length + session.bots.length;
     /** @type {HTMLButtonElement} */ ($('[data-action="bot-add"]')).disabled = total >= MATCH.maxCrabs;
@@ -233,6 +269,7 @@ export function createLobbyScene(game) {
   function attach(room) {
     session.room = room;
     session.bots = [];
+    session.trials = room.isHost ? cleanTrialKinds(game.storage.get('trials', TRIAL_KINDS)) : [];
     showPalette(false);
     const onRoster = () => {
       const fix = humanColorFix(humans(), room.selfId);
@@ -243,11 +280,17 @@ export function createLobbyScene(game) {
         const fixed = fixBots(humans(), session.bots);
         session.bots = fixed;
         room.send('bots', fixed); // also brings new guests up to date
+        room.send('trials', session.trials);
       }
       if (game.scenes.current === lobby) render();
     };
     room.onRoster(onRoster);
     room.on('bots', (list, from) => from === room.hostId && receiveBots(list));
+    room.on('trials', (list, from) => {
+      if (from !== room.hostId) return;
+      session.trials = cleanTrialKinds(list);
+      if (game.scenes.current === lobby) render();
+    });
     room.onClosed((reason) => {
       if (session.room === room) session.room = null;
       if (reason === 'left') return; // we left on purpose: the caller already changed the screen
@@ -361,7 +404,8 @@ export function createLobbyScene(game) {
       room: session.room?.code ?? null,
       isHost: session.room?.isHost ?? false,
       players: session.room?.players.map((p) => ({ name: p.name, color: p.color, ready: p.ready })) ?? [],
-      bots: session.bots.map((b) => ({ name: b.name, color: b.color, level: b.level }))
+      bots: session.bots.map((b) => ({ name: b.name, level: b.level })),
+      trials: session.trials
     }),
     /** UI actions, merged into game.actions by install.js. */
     actions: {
@@ -395,7 +439,7 @@ export function createLobbyScene(game) {
           return;
         }
         // The lineup fixes every crab's id on every machine.
-        const data = { seed: Math.floor(Math.random() * 2 ** 31), lineup: buildLineup(humans(), session.bots) };
+        const data = { seed: Math.floor(Math.random() * 2 ** 31), lineup: buildLineup(humans(), session.bots), trials: session.trials };
         room.send('start', data);
         game.scenes.switch(game.sceneList.online, data);
       },

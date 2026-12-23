@@ -1,0 +1,82 @@
+// Round HUD, HTML over the canvas: the time left before the next trial during combat, and the
+// trial panel (its name, how to play, everyone's progress) during a trial and its ranking.
+// Shared by the local and the online match scenes. Its elements are in index.html.
+
+import { ROUNDS } from '../config.js';
+import { combatTimeLeft } from '../systems/match.js';
+import { trialPlayer, trialRanking } from '../systems/trial.js';
+
+/** @param {import('../main.js').Game} game */
+export function createRoundHud(game) {
+  const timer = /** @type {HTMLElement} */ (document.querySelector('[data-round-hud]'));
+  const panel = /** @type {HTMLElement} */ (document.querySelector('[data-trial-panel]'));
+  const list = /** @type {HTMLElement} */ (panel.querySelector('[data-trial-list]'));
+  /** What is on screen now: redrawn only when it changes. */
+  let shown = '';
+
+  /**
+   * One row of the panel: the crab's color, its name and its progress (or place).
+   * @param {import('../systems/match.js').Match} match
+   * @param {number} id
+   * @param {number} selfId
+   * @param {string} status
+   */
+  function row(match, id, selfId, status) {
+    const crab = match.world.crabs[id];
+    const li = document.createElement('li');
+    li.style.setProperty('--player', crab.color);
+    li.classList.toggle('me', id === selfId);
+    const who = document.createElement('span');
+    who.className = 'who';
+    who.textContent = id === selfId ? game.t('net.player-you', { name: crab.name }) : crab.name;
+    const score = document.createElement('span');
+    score.className = 'score';
+    score.textContent = status;
+    li.append(who, score);
+    return li;
+  }
+
+  return {
+    /**
+     * @param {import('../systems/match.js').Match} match
+     * @param {number} selfId
+     */
+    update(match, selfId) {
+      const trial = match.trial;
+      const order = match.phase === 'ranking' ? match.ranking : trial ? trialRanking(trial) : [];
+      const left = match.phase === 'combat' ? combatTimeLeft(match) : ROUNDS.rankingTime - match.clock;
+      const progress = trial ? trial.players.map((p) => `${p.id}:${p.score}:${p.doneAt !== null}`).join(',') : '';
+      const key = `${game.i18n.language}|${match.phase}|${Math.ceil(left)}|${order.join(',')}|${progress}`;
+      if (key === shown) return;
+      shown = key;
+
+      timer.hidden = match.phase !== 'combat' || !match.kinds.length;
+      game.ui.set('round-timer', game.t('round.next-trial', { s: Math.ceil(left) }));
+      panel.hidden = match.phase === 'combat' || !trial;
+      if (panel.hidden || !trial) return;
+      if (match.phase === 'ranking') {
+        game.ui.set('trial-title', game.t('trial.ranking'));
+        game.ui.set('trial-help', game.t('round.back-to-combat', { s: Math.ceil(left) }));
+      } else {
+        game.ui.set('trial-title', game.t(`trial.${trial.kind}.name`));
+        game.ui.set('trial-help', game.t(`trial.${trial.kind}.help`, { goal: trial.goal }));
+      }
+      // Finished players show their place; the others, their score.
+      const done = order.filter((id) => trialPlayer(trial, id)?.doneAt !== null);
+      list.replaceChildren(
+        ...order.map((id, i) => {
+          const p = trialPlayer(trial, id);
+          const placed = match.phase === 'ranking' || done.includes(id);
+          return row(match, id, selfId, placed ? game.t('trial.place', { n: i + 1 }) : game.t('trial.score', { score: p?.score ?? 0, goal: trial.goal }));
+        })
+      );
+    },
+    hide() {
+      timer.hidden = true;
+      panel.hidden = true;
+      shown = '';
+    }
+  };
+}
+
+/** @typedef {ReturnType<typeof createRoundHud>} RoundHud */

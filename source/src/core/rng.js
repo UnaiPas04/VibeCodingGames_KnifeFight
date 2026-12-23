@@ -27,3 +27,17 @@ export function createRng(seed = Date.now()) {
 }
 
 /** @typedef {ReturnType<typeof createRng>} Rng */
+
+/**
+ * Mix integers into one seed (FNV-1a style): the same parts give the same seed on every machine,
+ * e.g. createRng(mixSeed(trialSeed, playerId, board)) deals the same board everywhere.
+ * @param {...number} parts
+ */
+export function mixSeed(...parts) {
+  let h = 2166136261;
+  for (const part of parts) {
+    h = Math.imul(h ^ (part >>> 0), 16777619);
+    h ^= h >>> 13;
+  }
+  return h >>> 0;
+}

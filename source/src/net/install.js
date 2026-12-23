@@ -38,6 +38,11 @@ const NET_HTML = `
       <button data-action="bot-add" data-i18n="lobby.add-bot"></button>
       <label class="inline"><span data-i18n="lobby.all-bots"></span> <select data-field="all-levels"></select></label>
     </div>
+    <div class="trial-picks">
+      <span class="hint" data-i18n="lobby.trials"></span>
+      <div class="row" data-trial-picks></div>
+      <p class="hint" data-bind="trials-note"></p>
+    </div>
     <div class="row">
       <button data-action="room-ready" aria-pressed="false" data-i18n="net.ready"></button>
       <button data-action="room-start" data-i18n="net.start"></button>

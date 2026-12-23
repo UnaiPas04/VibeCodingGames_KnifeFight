@@ -1,6 +1,6 @@
 {
   "game.canvas": "Juego",
-  "title.hint": "WASD para moverte, ratón para apuntar. Mantén y suelta el botón izquierdo: puñalada. Botón derecho: tajo. Girar: sigue moviendo la rueda del ratón. El anillo exterior te hace más rápido.",
+  "title.hint": "WASD para moverte, ratón para apuntar. Mantén y suelta el botón izquierdo: puñalada. Botón derecho: tajo. Girar: sigue moviendo la rueda del ratón. El anillo exterior te hace más rápido. De vez en cuando el combate se para para una prueba.",
   "menu.sound": "Sonido sí/no",
   "menu.fullscreen": "Pantalla completa",
   "menu.language": "Idioma",
@@ -57,5 +57,24 @@
   "lobby.creating": "Creando sala...",
   "lobby.joining": "Uniéndose a la sala...",
   "bots.static": "Estático",
-  "bots.unarmed": "Desarmado"
+  "bots.unarmed": "Desarmado",
+  "round.next-trial": "Prueba en {s}",
+  "round.back-to-combat": "Vuelta al combate en {s}",
+  "trial.ranking": "Clasificación",
+  "trial.place": "#{n}",
+  "trial.score": "{score}/{goal}",
+  "trial.aim.name": "Puntería",
+  "trial.aim.help": "Haz clic cuando el cuchillo esté sobre el krill dorado. {goal} aciertos para terminar.",
+  "lobby.trials": "Pruebas (se sortea una cada ronda):",
+  "lobby.no-trials": "Ninguna prueba elegida: solo combate.",
+  "trial.fishing.name": "Pesca",
+  "trial.fishing.help": "Haz clic en un krill que nada para atraparlo antes que los demás. Tus clics se recargan. {goal} krill para terminar.",
+  "trial.pairs.name": "Parejas",
+  "trial.pairs.help": "Gira dos cartas; los krill iguales desaparecen. Cada tablero limpio da krill dorados. {goal} para terminar.",
+  "trial.current.name": "Corriente",
+  "trial.current.help": "Cruza la arena con WASD para coger el krill. La corriente te empuja de lado; los erizos te devuelven al inicio. {goal} cruces para terminar.",
+  "trial.simon.name": "Simón",
+  "trial.simon.help": "Mira cómo se encienden las conchas y pulsa en el mismo orden. Cada secuencia es más larga. {goal} para terminar.",
+  "trial.reflex.name": "Reflejos",
+  "trial.reflex.help": "Haz clic en cuanto aparezca el krill dorado. Si te adelantas, quedas bloqueado. {goal} krill para terminar."
 }

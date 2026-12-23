@@ -1,18 +1,21 @@
-// Local play scene: Phase A combat, the player against MATCH.bots bots, without a room.
-// Development shortcut only (?scene=play, used by automated checks); players use rooms.
-// Rules live in systems/world.js; this scene turns input into an intent, runs the bots,
-// re-emits world events on the event bus (sounds) and draws.
+// Local play scene: the match (combat, trials) with the player against MATCH.bots bots, without a
+// room. Development shortcut only (?scene=play, used by automated checks); players use rooms.
+// ?trials=pairs,simon plays only those trials (default: all).
+// Rules live in systems/match.js; this scene turns input into intents and clicks, runs the combat
+// bots, re-emits match events on the event bus (sounds) and draws.
 
 import { MATCH } from '../config.js';
 import { spinBlockReason } from '../entities/crab.js';
 import { botIntent, createBrain } from '../systems/bot.js';
 import { practiceLineup } from '../systems/lineup.js';
-import { createHumanControls, readHumanIntent } from '../systems/controls.js';
-import { aliveCrabs, createWorld, isOver, stepWorld } from '../systems/world.js';
+import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
+import { createMatch, matchSummary, stepMatch } from '../systems/match.js';
+import { TRIAL_KINDS, trialControl } from '../systems/trial.js';
+import { aliveCrabs, isOver } from '../systems/world.js';
+import { createRoundHud } from '../ui/round-hud.js';
+import { emitMatchEvents } from './bus-events.js';
 import { createEffects, drawWorld } from './play-render.js';
-
-/** World event type -> event bus name (SOUND_EVENTS in config.js maps these to sounds). */
-const BUS_EVENTS = { attack: 'crab:attack', hit: 'crab:hit', pickup: 'pickup:collected', death: 'crab:death' };
+import { drawPhase } from './trial-render.js';
 
 /** Id of the local player's crab. */
 const HUMAN_ID = 0;
@@ -25,56 +28,70 @@ export function createPlayScene(game) {
       game.t('lobby.bot-name', { n })
     );
   let lineup = newLineup();
-  let world = createWorld(lineup);
+  const kinds = game.params.get('trials')?.split(',') ?? TRIAL_KINDS;
+  let match = createMatch(lineup, kinds);
   let effects = createEffects();
   /** @type {Map<number, import('../systems/bot.js').Brain>} */
   let brains = new Map();
   let controls = createHumanControls();
   /** @type {Map<number, import('../entities/crab.js').Intent>} */
   const intents = new Map();
+  const hud = createRoundHud(game);
   let overTime = 0;
 
   return {
     name: 'play',
     enter() {
       lineup = newLineup();
-      world = createWorld(lineup);
+      match = createMatch(lineup, kinds);
       effects = createEffects();
       brains = new Map(lineup.flatMap((e, i) => (e.bot && e.level ? [/** @type {[number, import('../systems/bot.js').Brain]} */ ([i, createBrain(e.level)])] : [])));
       overTime = 0;
       controls = createHumanControls();
       game.ui.show(null);
     },
+    exit() {
+      hud.hide();
+    },
     update(/** @type {number} */ dt) {
       if (game.input.pressed('pause')) {
         game.scenes.push(game.sceneList.pause);
         return;
       }
+      const { world } = match;
       intents.clear();
-      for (const crab of world.crabs) {
-        if (!crab.alive) continue;
-        const brain = brains.get(crab.id);
-        intents.set(crab.id, brain ? botIntent(brain, crab, world.crabs, world.pickups.items, dt, game.rng) : readHumanIntent(controls, game.input, crab, dt));
+      if (match.phase === 'combat') {
+        for (const crab of world.crabs) {
+          if (!crab.alive) continue;
+          const brain = brains.get(crab.id);
+          intents.set(crab.id, brain ? botIntent(brain, crab, world.crabs, world.pickups.items, dt, game.rng) : readHumanIntent(controls, game.input, crab, dt));
+        }
+      } else if (match.phase === 'trial' && match.trial) {
+        emitMatchEvents(game.events, trialControl(match.trial, HUMAN_ID, readTrialInput(game.input, dt), true).events, HUMAN_ID);
       }
-      const events = stepWorld(world, intents, dt, game.rng);
-      for (const e of events) game.events.emit(BUS_EVENTS[/** @type {keyof typeof BUS_EVENTS} */ (e.type)], e);
-      effects.add(events);
+      const events = stepMatch(match, intents, dt, game.rng);
+      emitMatchEvents(game.events, events, HUMAN_ID);
+      effects.add(/** @type {import('../entities/crab.js').GameEvent[]} */ (events));
       effects.update(dt, world.crabs);
+      hud.update(match, HUMAN_ID);
 
       const human = world.crabs[HUMAN_ID];
       if (isOver(world) || !human.alive) {
         overTime += dt;
         if (overTime >= MATCH.endDelay) {
+          hud.hide();
           game.ui.set('result', game.t(human.alive ? 'result.win' : 'result.lose'));
           game.scenes.push(game.sceneList.result);
         }
       }
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      drawWorld(ctx, world, effects, HUMAN_ID);
-      game.debug.setEntityCount(world.crabs.length + world.pickups.items.length);
+      drawWorld(ctx, match.world, effects, HUMAN_ID);
+      drawPhase(ctx, match, HUMAN_ID);
+      game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState() {
+      const { world } = match;
       const h = world.crabs[HUMAN_ID];
       const ptr = game.input.pointer;
       return {
@@ -85,6 +102,7 @@ export function createPlayScene(game) {
         ],
         time: Number(world.time.toFixed(2)),
         alive: aliveCrabs(world).length,
+        ...matchSummary(match, HUMAN_ID),
         player: {
           x: Math.round(h.x),
           y: Math.round(h.y),
@@ -101,3 +119,4 @@ export function createPlayScene(game) {
     }
   };
 }
+

@@ -8,11 +8,13 @@ Crabs with knives fight in a circular arena. Every 20 seconds the fight pauses f
 
 ## Question this prototype answers
 
-**Step 1 (current):** is Phase A combat (stab, slash, spin, shared cooldown, ammo) fun and readable against bots, and is a kill properly hard before upgrades?
+**Step 1:** is Phase A combat (stab, slash, spin, shared cooldown, ammo) fun and readable against bots, and is a kill properly hard before upgrades?
+
+**Step 2 (current):** does a short trial every 20 seconds break the fight in a good way (a breather with its own skill)? Which of the six trials are fun, fair and quick enough to keep (the room admin can play any mix of them)?
 
 ## Core verbs
 
-Move, aim, stab, slash, spin.
+Move, aim, stab, slash, spin. In a trial: click (current: move).
 
 ## Controls
 
@@ -23,13 +25,14 @@ Move, aim, stab, slash, spin.
 | Stab           | Hold left button to aim, release to stab   | -       | -     |
 | Slash          | Hold right button to aim, release to slash | -       | -     |
 | Spin           | Keep turning the mouse wheel (its direction sets the turn) | -       | -     |
+| Trial (click; current: move) | Left click; WASD / arrows | -       | -     |
 | Pause          | Esc / P                  | Start   | -     |
 
 ## Core loop
 
 Phase A combat (20 s) → Phase B trial → Phase C card pick → back to combat with the new effects. The match ends when one crab is left.
 
-**Built so far:** Phase A only, in online rooms (people plus bots the room admin adds); the last crab standing wins.
+**Built so far:** Phase A combat and Phase B with all six trials, in online rooms (people plus bots the room admin adds); the last crab standing wins. In the room the admin picks which trials the match plays (all by default, remembered for the next room; none means combat only); each Phase B draws one of them, never the same one twice in a row. After each trial its ranking shows for a few seconds and combat resumes (Phase C, the card pick, is next).
 
 ## Players
 
@@ -43,7 +46,7 @@ Bots fill matches so one person can playtest. They are meant to be simple, not s
 
 - **Combat:** chase the nearest crab, circle around it, stab or slash in reach, spin now and then, go for heals when hurt.
 - **Difficulty:** easy, normal or hard, set per bot in the room. Two practice levels have no knife: **static** (stays put) and **unarmed** (walks around, never attacks) (`BOT_LEVELS` in `config.js`: reaction time, aim error, attack and spin chances).
-- **Trials (to build):** bots act at random with a fixed success chance per trial and difficulty, e.g. in the aim trial a bot releases at a random moment and hits the center 40% of the time. Card pick: a random card.
+- **Trials:** bots act at random with a fixed success chance per trial and difficulty (`TRIALS.<trial>` in `config.js`), e.g. in the aim trial a bot throws 0.3-0.9 s after its knife comes back and hits 30% (easy), 40% (normal) or 55% (hard) of the time. Solo bot finish times (sim, normal): fishing ~6 s, aim ~9 s, reflex ~9 s, pairs ~11 s, current ~13 s, simon ~14 s. Card pick (to build): a random card.
 
 ## Signals
 
@@ -53,11 +56,11 @@ Bots fill matches so one person can playtest. They are meant to be simple, not s
 
 ## Cut list (for now)
 
-Phase B trials, Phase C cards, bombs, art, sound for gameplay.
+Phase C cards, bombs, art, sound for gameplay.
 
 ## Tuning
 
-Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `AMMO`, `PICKUPS`, `BOT`, `MATCH`.
+Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `AMMO`, `PICKUPS`, `BOT`, `MATCH`, `ROUNDS` (combat and ranking times), `TRIALS` (each trial, its bots and its look).
 
 ---
 
@@ -84,8 +87,12 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 
 ## Phase B: Trial
 
-- Starts every 20 seconds and pauses the combat.
+- Starts every 20 seconds of combat and pauses it (only the living crabs play; dead people watch).
 - Everyone plays the same trial at the same time; players enter a ranking table as they finish.
+- A 1.5 s countdown first; the trial ends when every player but one finished (the last one is last anyway), or after 30 s. Players who did not finish rank by score, then by who scored first.
+- A panel on the right shows the trial, how to play and everyone's progress; then the final ranking for 3.5 s, then combat resumes.
+- Online: each person plays their own trial locally (it answers at once) and sends each action with its trial time; the host replays it with the same rules and timing, runs the bots and sends everyone's progress. Boards, sequences, waits, urchins and swimming krill come from a seed the host draws for each trial, so every machine sees the same. Fishing is shared: only the host decides catches (a guest's click that lands first on a krill the host already gave to someone else still misses). Current: each machine moves its own crab and reports crossings; the host ignores impossibly fast ones.
+- Local shortcut for checks: `?scene=play&trials=pairs,simon` plays only those trials.
 
 ## Phase C: Upgrade / punishment pick
 
@@ -95,15 +102,15 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 
 ## Annex: Trials
 
-1. **Fishing:** golden krill move fast along the sides of a circle. The first to click one takes it (a knife in that player's color sticks into it). Catch 4 to enter the ranking. Every player sees the other players' knives floating where their mouse is; a click makes the knife shrink or play an animation of going into the water (ripples). Clicks have a cooldown.
-2. **Aim:** a target with a golden krill in the center. Each player's knife swings along a radius, fast at first and slower over time; a click releases it. Hitting the center scores one; a miss leaves the knife stuck in the target and you cannot swing for half a second. 4 hits to enter the ranking.
-3. **Pairs:** each player has a different random board of 8 cards: 4 krill colors, two of each. Flip two; equal pairs disappear, otherwise they flip back. Clearing the 8 cards gives 2 golden krill; 4 to enter the ranking. No flip cooldown.
+1. **Fishing (built):** golden krill move fast along the sides of a circle (5 at once, each at its own speed and way; a caught one is replaced 0.9 s later). The first to click one takes it (a knife in that player's color sticks into it). Catch 4 to enter the ranking. Every player sees the other players' knives floating where their mouse is; a click makes the knife shrink or play an animation of going into the water (ripples). Clicks have a cooldown (0.45 s).
+2. **Aim (built):** a target with a golden krill in the center. Each player's knife swings across the target, edge to edge, fast at first and slower over time (1.3 down to 0.45 swings per second); a click throws it. Hitting the krill (18% of the radius around the center) scores one and the next knife comes after 0.4 s; a miss leaves the knife stuck in the target (red) and you cannot throw for half a second. Each new knife starts from the right edge. 4 hits to enter the ranking.
+3. **Pairs (built):** each player has a different random board of 8 cards: 4 krill colors, two of each. Flip two; equal pairs disappear, otherwise they flip back after 0.7 s (or at once on the next flip). Clearing the 8 cards gives 2 golden krill and deals a new board; 4 to enter the ranking. No flip cooldown.
 
-### Trial ideas to evaluate
+### Trial ideas to evaluate (built, to playtest)
 
-4. **Current:** a stream pushes each crab sideways while it crosses a strip of sand to grab a golden krill; touching a sea urchin sends you back. 4 crossings to rank.
-5. **Simon:** a sequence of colored shells lights up; repeat it with clicks. Each correct sequence gives a golden krill and the next one is longer.
-6. **Reflex:** a golden krill shows up at a random moment; the first click after it appears scores, a click before it is a penalty (short lockout).
+4. **Current:** a stream pushes each crab sideways while it crosses a strip of sand (WASD) to grab a golden krill; touching a sea urchin sends you back to the start of that crossing. Each crossing goes the other way, with its own urchins (the same for everyone); the stream turns over time and each row of sand turns a bit later. 4 crossings to rank.
+5. **Simon:** a sequence of colored shells lights up; repeat it with clicks. Each correct sequence gives a golden krill and the next one is longer (2, 3, 4 and 5 shells; the same for everyone); a wrong click shows the same sequence again. 4 to rank.
+6. **Reflex:** a golden krill shows up at a random moment (0.7-2 s, the same waits for everyone); the first click after it appears scores and shows your reaction time, a click before it is a penalty (1 s lockout, then a new wait). 4 to rank.
 
 ## Annex: Cards
 
@@ -161,3 +168,5 @@ The crab stats in code (`stats` in `entities/crab.js`) already have one multipli
 | 2026-12-23 | Slash rework: a hit gives +50% speed (was +40%) and a bubble shield (-50% damage) for 0.3 s | - |
 | 2026-12-23 | Shield card 80% -> 50%; the charge also lengthens the slash hit bonus and shield, up to 0.6 s; slash hits count along the whole line from the claw to the tip (a charged slash skipped close crabs) | - |
 | 2026-12-23 | Spin damage 0.8 -> 1.4 per turn: 0.35 per ammo, like the slash (up close, the spin gives speed and the slash gives a shield) | - |
+| 2026-12-23 | Phase B: a trial every 20 s of combat (aim trial), ranking panel, back to combat; online sync (guests send click times, the host judges); bots throw every 0.3-0.9 s | to playtest: bot finish times (sim) easy ~13 s, normal ~9 s, hard ~7 s |
+| 2026-12-23 | All six trials (fishing, aim, pairs, current, simon, reflex); the room admin picks which ones play; trial seeds shared online; fishing shows everyone's knife; retuned so solo bots finish in ~6-14 s (current: strip 250 -> 210, speed 85 -> 95; simon: first sequence 3 -> 2 shells, faster lights) | to playtest: which trials to keep |

@@ -9,7 +9,7 @@ import { idleIntent } from '../entities/crab.js';
  * @typedef {object} ControlInput
  * @property {(negative: string, positive: string, stick?: 'x' | 'y') => number} axis
  * @property {(action: string) => boolean} down
- * @property {{x: number, y: number, down: boolean, released: boolean, altDown: boolean, altReleased: boolean, wheel: number}} pointer
+ * @property {{x: number, y: number, down: boolean, pressed?: boolean, released: boolean, altDown: boolean, altReleased: boolean, wheel: number}} pointer
  */
 
 export function createHumanControls() {
@@ -51,4 +51,15 @@ export function readHumanIntent(controls, input, crab, dt) {
   intent.spin = controls.wheelSpin > 0;
   intent.spinDir = controls.wheelDir;
   return intent;
+}
+
+/**
+ * The input of a Phase B trial: the pointer, its click this step and the movement keys.
+ * @param {ControlInput} input
+ * @param {number} dt
+ * @returns {import('./trial.js').TrialInput}
+ */
+export function readTrialInput(input, dt) {
+  const p = input.pointer;
+  return { x: p.x, y: p.y, pressed: p.pressed === true, moveX: input.axis('left', 'right', 'x'), moveY: input.axis('up', 'down', 'y'), dt };
 }

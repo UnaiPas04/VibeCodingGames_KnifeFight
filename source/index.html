@@ -28,6 +28,14 @@
 
       <!-- Texts come from src/i18n/locales/<language>.json through data-i18n attributes. The game name is not translated. -->
       <div id="ui">
+        <!-- Round HUD (ui/round-hud.js): time before the next trial, and the trial panel. -->
+        <div class="hud hud-round" data-round-hud hidden><span data-bind="round-timer"></span></div>
+        <aside class="trial-panel" data-trial-panel hidden>
+          <h2 data-bind="trial-title"></h2>
+          <p class="hint" data-bind="trial-help"></p>
+          <ol class="players" data-trial-list></ol>
+        </aside>
+
         <section class="screen" data-screen="title" hidden>
           <h1>Knife Fight</h1>
           <p class="hint" data-i18n="title.hint"></p>

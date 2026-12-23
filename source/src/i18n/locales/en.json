@@ -1,6 +1,6 @@
 {
   "game.canvas": "Game",
-  "title.hint": "WASD to move, mouse to aim. Hold and release left button: stab. Right button: slash. Spin: keep turning the mouse wheel. The outer ring makes you faster.",
+  "title.hint": "WASD to move, mouse to aim. Hold and release left button: stab. Right button: slash. Spin: keep turning the mouse wheel. The outer ring makes you faster. Now and then the fight stops for a trial.",
   "menu.sound": "Sound on/off",
   "menu.fullscreen": "Fullscreen",
   "menu.language": "Language",
@@ -57,5 +57,24 @@
   "lobby.creating": "Creating room...",
   "lobby.joining": "Joining room...",
   "bots.static": "Static",
-  "bots.unarmed": "Unarmed"
+  "bots.unarmed": "Unarmed",
+  "round.next-trial": "Trial in {s}",
+  "round.back-to-combat": "Back to the fight in {s}",
+  "trial.ranking": "Trial ranking",
+  "trial.place": "#{n}",
+  "trial.score": "{score}/{goal}",
+  "trial.aim.name": "Aim",
+  "trial.aim.help": "Click when the knife is over the golden krill. {goal} hits to finish.",
+  "lobby.trials": "Trials (one is drawn every round):",
+  "lobby.no-trials": "No trials picked: combat only.",
+  "trial.fishing.name": "Fishing",
+  "trial.fishing.help": "Click a swimming krill to catch it before the others. Your clicks cool down. {goal} krill to finish.",
+  "trial.pairs.name": "Pairs",
+  "trial.pairs.help": "Flip two cards; equal krill go away. Each cleared board gives golden krill. {goal} to finish.",
+  "trial.current.name": "Current",
+  "trial.current.help": "Cross the sand with WASD to grab the krill. The stream pushes you sideways; urchins send you back. {goal} crossings to finish.",
+  "trial.simon.name": "Simon",
+  "trial.simon.help": "Watch the shells light up, then click them in the same order. Each one is longer. {goal} to finish.",
+  "trial.reflex.name": "Reflex",
+  "trial.reflex.help": "Click the moment the golden krill shows up. Too soon locks you out. {goal} krill to finish."
 }

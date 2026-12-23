@@ -5,10 +5,12 @@ import { test } from 'node:test';
 import { CRAB_COLORS } from '../source/src/config.js';
 import { createRng } from '../source/src/core/rng.js';
 import { idleIntent, stunCrab } from '../source/src/entities/crab.js';
+import { applyPhaseMessage, phaseMessage } from '../source/src/net/match-sync.js';
 import { readGuestIntent } from '../source/src/net/online-play.js';
 import { normalizeCode, randomCode } from '../source/src/net/room.js';
 import { applySnapshot, decodeSnapshot, encodeSnapshot, extrapolate } from '../source/src/net/snapshot.js';
 import { practiceLineup } from '../source/src/systems/lineup.js';
+import { createMatch, endTrial, startTrial } from '../source/src/systems/match.js';
 import { createWorld, stepWorld } from '../source/src/systems/world.js';
 
 const lineup = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: CRAB_COLORS[i], bot: false }));
@@ -85,4 +87,32 @@ test('snapshots tell guests when a crab has the slash bubble on', () => {
   world.crabs[1].shield = 0.2;
   const snap = decodeSnapshot(encodeSnapshot(world, 1));
   assert.deepEqual(snap.crabs.map((c) => c.shield), [0, 1]);
+});
+
+test('phase messages: guests follow the host into a trial, its ranking and back to combat', () => {
+  const host = createMatch(lineup(3));
+  const guest = createMatch(lineup(3));
+  host.world.crabs[2].alive = false;
+  startTrial(host, 'pairs', 1234);
+  assert.equal(applyPhaseMessage(guest, JSON.parse(JSON.stringify(phaseMessage(host)))), true);
+  assert.equal(guest.phase, 'trial');
+  assert.deepEqual(guest.trial?.players.map((p) => p.id), [0, 1]);
+  assert.equal(guest.trial?.kind, 'pairs');
+  assert.deepEqual(guest.trial?.players.map((p) => p.state.board), host.trial?.players.map((p) => p.state.board), 'the same boards: same seed');
+
+  endTrial(host, [1, 0]);
+  applyPhaseMessage(guest, phaseMessage(host));
+  assert.equal(guest.phase, 'ranking');
+  assert.deepEqual(guest.ranking, [1, 0]);
+  applyPhaseMessage(guest, { phase: 'combat' });
+  assert.equal(guest.phase, 'combat');
+  assert.equal(guest.trial, null);
+
+  // Junk is ignored.
+  for (const junk of [null, { phase: 'trial', kind: 'nope', players: [{ id: 0 }] }, { phase: 'trial', kind: 'aim', seed: 1, players: [{ id: 99 }] }, { phase: 'trial', kind: 'aim', players: [{ id: 0 }] }, { phase: 'party' }]) {
+    assert.equal(applyPhaseMessage(guest, junk), false);
+  }
+  assert.equal(guest.phase, 'combat');
+  applyPhaseMessage(guest, { phase: 'ranking', ranking: [0, 'x', 42, 1] });
+  assert.deepEqual(guest.ranking, [0, 1]);
 });

@@ -320,6 +320,100 @@ button[aria-disabled='true'] {
   bottom: 8px;
 }
 
+/* Time before the next trial, small at the top. */
+.hud-round {
+  top: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* Trial panel: on the right, so the trial on the canvas stays visible. Clicks pass through. */
+.trial-panel {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  width: min(260px, 34vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  background: var(--panel);
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+
+.trial-panel h2 {
+  margin: 0;
+  color: var(--accent);
+}
+
+.trial-panel .players li {
+  font-size: 14px;
+}
+
+.trial-panel .who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trial-panel .score {
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
+.trial-panel .me {
+  background: rgba(255, 255, 255, 0.08);
+  font-weight: 700;
+}
+
+/* Room: the trials the admin picks for the match (on: accent; off: outlined). */
+.trial-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trial-picks .row {
+  gap: 6px;
+}
+
+.trial-picks .row > button {
+  flex: 0 1 auto;
+}
+
+.trial-pick {
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--muted);
+}
+
+.trial-pick[aria-pressed='true'] {
+  opacity: 1; /* pressed buttons are dimmed elsewhere; a picked trial stands out */
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+
+/* Hovering an off trial must not look picked. */
+.trial-pick:not([aria-pressed='true']):hover,
+.trial-pick:not([aria-pressed='true']):focus-visible {
+  background: rgba(244, 211, 94, 0.15);
+  color: var(--text);
+}
+
+/* Guests only see the admin's choice. */
+.trial-pick:disabled {
+  cursor: default;
+}
+
+.trial-pick:disabled:not([aria-pressed='true']) {
+  opacity: 0.45;
+}
+
 #debug-overlay {
   position: fixed;
   top: 8px;
