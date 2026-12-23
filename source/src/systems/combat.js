@@ -57,7 +57,7 @@ export function knifeDamage(mode) {
  */
 export function resolveKnifeHits(crabs, events) {
   for (const attacker of crabs) {
-    if (!attacker.alive) {
+    if (!attacker.alive || !attacker.armed) {
       attacker.touching.clear();
       continue;
     }

@@ -10,6 +10,7 @@ const FLAG_ALIVE = 1;
 const FLAG_SPINNING = 2;
 const FLAG_SPIN_WANTED = 4;
 const FLAG_COUNTERCLOCKWISE = 8;
+const FLAG_FURY = 16; // fury on (guests only draw it)
 const CRAB_FIELDS = 14;
 const HEADER = 4;
 
@@ -18,6 +19,7 @@ const HEADER = 4;
  * @property {number} x @property {number} y @property {number} aim
  * @property {number} hp @property {number} maxHp @property {number} ammo
  * @property {boolean} alive @property {boolean} spinning @property {boolean} spinWanted @property {number} spinDir
+ * @property {number} fury Above 0 while fury is on (1 on guests: only drawn).
  * @property {number} stun @property {number} stunTotal @property {number} spinAngle
  * @property {{kind: 'stab' | 'slash', t: number} | null} attack
  * @property {number} cooldown @property {number} deadTime
@@ -44,7 +46,7 @@ export function encodeSnapshot(world, tick) {
     out[i++] = c.hp;
     out[i++] = c.maxHp;
     out[i++] = c.ammo;
-    out[i++] = (c.alive ? FLAG_ALIVE : 0) | (c.spinning ? FLAG_SPINNING : 0) | (c.spinWanted ? FLAG_SPIN_WANTED : 0) | (c.spinDir < 0 ? FLAG_COUNTERCLOCKWISE : 0);
+    out[i++] = (c.alive ? FLAG_ALIVE : 0) | (c.spinning ? FLAG_SPINNING : 0) | (c.spinWanted ? FLAG_SPIN_WANTED : 0) | (c.spinDir < 0 ? FLAG_COUNTERCLOCKWISE : 0) | (c.fury > 0 ? FLAG_FURY : 0);
     out[i++] = c.stun;
     out[i++] = c.stunTotal;
     out[i++] = c.spinAngle;
@@ -96,6 +98,7 @@ export function decodeSnapshot(data) {
       spinning: (flags & FLAG_SPINNING) !== 0,
       spinWanted: (flags & FLAG_SPIN_WANTED) !== 0,
       spinDir: flags & FLAG_COUNTERCLOCKWISE ? -1 : 1,
+      fury: flags & FLAG_FURY ? 1 : 0,
       attack: kind ? { kind, t } : null
     });
   }

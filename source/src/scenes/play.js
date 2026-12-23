@@ -59,7 +59,7 @@ export function createPlayScene(game) {
       const events = stepWorld(world, intents, dt, game.rng);
       for (const e of events) game.events.emit(BUS_EVENTS[/** @type {keyof typeof BUS_EVENTS} */ (e.type)], e);
       effects.add(events);
-      effects.update(dt);
+      effects.update(dt, world.crabs);
 
       const human = world.crabs[HUMAN_ID];
       if (isOver(world) || !human.alive) {

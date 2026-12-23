@@ -1,16 +1,20 @@
 // Draws the Phase A combat world on the canvas (greybox shapes). Reads world data, never changes it.
 
-import { AMMO, ARENA, ATTACKS, BARS, CRAB, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, VIEW } from '../config.js';
+import { AMMO, ARENA, ATTACKS, BARS, CRAB, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, VIEW } from '../config.js';
+import { mixHex } from '../core/color.js';
 import { attackReach, canAttack, knifePose, knifeSegment, liftHeight } from '../entities/crab.js';
+import { createHealTrail, updateHealTrail } from './heal-trail.js';
 
 const TAU = Math.PI * 2;
 /** Seconds a hit spark stays on screen. */
 const SPARK_TIME = 0.25;
 
-/** Visual-only effects (hit sparks), fed from world events. */
+/** Visual-only effects (hit sparks, heal animation on the health bars), fed from world events. */
 export function createEffects() {
   /** @type {{x: number, y: number, t: number, color: string}[]} */
   const sparks = [];
+  /** @type {Map<number, import('./heal-trail.js').HealTrail>} One per crab id. */
+  const heals = new Map();
   return {
     /** @param {import('../entities/crab.js').GameEvent[]} events */
     add(events) {
@@ -19,11 +23,18 @@ export function createEffects() {
         if (e.type === 'pickup') sparks.push({ x: e.x, y: e.y, t: 0, color: PICKUPS[/** @type {'heal'} */ (e.kind)].color });
       }
     },
-    /** @param {number} dt */
-    update(dt) {
+    /** @param {number} dt @param {import('../entities/crab.js').Crab[]} crabs */
+    update(dt, crabs) {
       for (const s of sparks) s.t += dt;
       while (sparks.length && sparks[0].t > SPARK_TIME) sparks.shift();
+      for (const c of crabs) {
+        const trail = heals.get(c.id);
+        if (trail) updateHealTrail(trail, c.hp, c.maxHp, dt);
+        else heals.set(c.id, createHealTrail(c.hp));
+      }
     },
+    /** @param {number} id */
+    heal: (id) => heals.get(id),
     sparks
   };
 }
@@ -40,12 +51,12 @@ export function drawWorld(ctx, world, effects, humanId) {
   ctx.fillStyle = VIEW.background;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   drawArena(ctx);
-  for (const p of world.pickups.items) drawPickup(ctx, p);
+  for (const p of world.pickups.items) drawPickup(ctx, p, world.time);
   const human = world.crabs.find((c) => c.id === humanId);
   if (human?.alive && human.preview) drawPreview(ctx, human, human.preview);
   for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false);
   for (const c of world.crabs) if (c.alive) drawCrab(ctx, c, c.id === humanId);
-  for (const c of world.crabs) if (c.alive) drawBars(ctx, c, world.time);
+  for (const c of world.crabs) if (c.alive) drawBars(ctx, c, world.time, effects.heal(c.id));
   for (const s of effects.sparks) {
     const k = s.t / SPARK_TIME;
     ctx.strokeStyle = s.color;
@@ -93,7 +104,7 @@ function drawArena(ctx) {
 function drawPreview(ctx, c, kind) {
   const inner = c.r + KNIFE.gap;
   const outer = attackReach(c, kind);
-  ctx.fillStyle = canAttack(c, kind) ? PREVIEW.color : PREVIEW.blocked;
+  ctx.fillStyle = c.ammo < ATTACKS[kind].cost ? PREVIEW.noAmmo : canAttack(c, kind) ? PREVIEW.color : PREVIEW.blocked;
   ctx.beginPath();
   if (kind === 'stab') {
     const half = KNIFE.width + c.r * 0.3;
@@ -116,8 +127,13 @@ function drawPreview(ctx, c, kind) {
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('../systems/pickups.js').Pickup} p
+ * @param {number} time
  */
-function drawPickup(ctx, p) {
+function drawPickup(ctx, p, time) {
+  // A soft glow that pulses (each item on its own beat, from its id).
+  ctx.save();
+  ctx.shadowColor = PICKUPS[p.kind].color;
+  ctx.shadowBlur = PICKUPS.glowBlur[p.kind] * (0.55 + 0.45 * Math.sin((time * PICKUPS.glowHz + p.id * 0.37) * TAU));
   ctx.fillStyle = PICKUPS[p.kind].color;
   if (p.kind === 'heal') {
     // Krill: a small curved body.
@@ -133,6 +149,7 @@ function drawPickup(ctx, p) {
     ctx.lineTo(p.x, p.y);
     ctx.fill();
   }
+  ctx.restore();
 }
 
 /**
@@ -169,7 +186,7 @@ function drawCrab(ctx, c, isHuman) {
   ctx.translate(c.x, c.y - lift);
   ctx.scale(scale, scale);
   ctx.translate(-c.x, -c.y);
-  if (c.spinning) {
+  if (c.spinning && c.armed) {
     const pose = knifePose(c);
     ctx.strokeStyle = 'rgba(217,221,230,0.25)';
     ctx.lineWidth = pose.length;
@@ -198,7 +215,7 @@ function drawCrab(ctx, c, isHuman) {
     ctx.fill();
   }
 
-  if (c.alive) {
+  if (c.alive && c.armed) {
     const s = knifeSegment(c, knifePose(c));
     ctx.strokeStyle = KNIFE.color;
     ctx.lineWidth = KNIFE.width;
@@ -219,12 +236,14 @@ function drawCrab(ctx, c, isHuman) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('../entities/crab.js').Crab} c
  * @param {number} time World time, for the blink.
+ * @param {import('./heal-trail.js').HealTrail} [heal] Heal animation of this crab.
  */
-function drawBars(ctx, c, time) {
+function drawBars(ctx, c, time, heal) {
   const x = c.x - BARS.width / 2;
   const lift = liftHeight(c, LIFT.height); // the bars rise with a lifted crab
   const top = c.y - lift - c.r * (1 + (lift / LIFT.height) * LIFT.scale) - BARS.offset - BARS.height * 2 - BARS.gap;
-  bar(ctx, x, top, c.hp / c.maxHp, BARS.hp);
+  bar(ctx, x, top, (heal?.settled ?? c.hp) / c.maxHp, BARS.hp);
+  if (heal && heal.grown > heal.settled) drawHealed(ctx, x, top, heal, c.maxHp, time);
   if (c.name) {
     ctx.font = NAMES.font;
     ctx.fillStyle = NAMES.color;
@@ -238,7 +257,39 @@ function drawBars(ctx, c, time) {
   }
   const cannotSpin = c.spinWanted && !c.spinning && c.stun <= 0 && !c.attack;
   const hidden = cannotSpin && Math.floor(time * BARS.blinkHz) % 2 === 0;
-  bar(ctx, x, top + BARS.height + BARS.gap, c.ammo / AMMO.max, hidden ? BARS.back : BARS.ammo);
+  // Fury: a smooth pulse between two blends of the red with white, with a halo that grows towards white.
+  const ammoY = top + BARS.height + BARS.gap;
+  if (c.fury > 0 && !hidden) {
+    const k = 0.5 - 0.5 * Math.cos(time * BARS.furyPulseHz * TAU);
+    const [low, high] = BARS.furyWhite;
+    const color = mixHex(BARS.ammo, '#ffffff', low + (high - low) * k);
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = BARS.furyHalo * k;
+    bar(ctx, x, ammoY, c.ammo / AMMO.max, color);
+    ctx.restore();
+  } else {
+    bar(ctx, x, ammoY, c.ammo / AMMO.max, hidden ? BARS.back : BARS.ammo);
+  }
+}
+
+/**
+ * The light green part a heal just added, with a highlight sweeping along it.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x
+ * @param {number} y
+ * @param {import('./heal-trail.js').HealTrail} heal
+ * @param {number} maxHp
+ * @param {number} time
+ */
+function drawHealed(ctx, x, y, heal, maxHp, time) {
+  const from = x + (BARS.width * heal.settled) / maxHp;
+  const width = (BARS.width * (heal.grown - heal.settled)) / maxHp;
+  ctx.fillStyle = HEAL_FX.color;
+  ctx.fillRect(from, y, width, BARS.height);
+  const shine = Math.min(width, 2);
+  ctx.fillStyle = HEAL_FX.shine;
+  ctx.fillRect(from + ((time * HEAL_FX.shineHz) % 1) * (width - shine), y, shine, BARS.height);
 }
 
 /**

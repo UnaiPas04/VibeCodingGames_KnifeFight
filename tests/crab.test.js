@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AMMO, ARENA, ATTACKS, CRAB, KNIFE, PICKUPS } from '../source/src/config.js';
-import { attackReach, canAttack, crabSpeed, createCrab, damageCrab, healCrab, idleIntent, knifePose, knifeSegment, liftHeight, reloadRate, spinBlockReason, stunCrab, updateCrab } from '../source/src/entities/crab.js';
+import { attackReach, canAttack, cooldownLeft, crabSpeed, createCrab, damageCrab, healCrab, idleIntent, knifeLength, knifePose, knifeSegment, liftHeight, reloadRate, spinBlockReason, stunCrab, updateCrab } from '../source/src/entities/crab.js';
 
 const DT = 1 / 60;
 const crab = () => createCrab({ id: 0, color: '#fff', x: 0, y: 0 });
@@ -22,21 +22,43 @@ test('crab moves with the input and diagonals are not faster', () => {
   assert.ok(Math.hypot(c.vx, c.vy) <= CRAB.speed + 1e-9);
 });
 
-test('stab costs ammo, starts the shared cooldown and freezes movement', () => {
+test('stab costs ammo, starts the cooldown and freezes movement', () => {
   const c = crab();
   const events = run(c, { stab: true, moveX: 1 }, 1);
   assert.equal(c.attack?.kind, 'stab');
   assert.equal(events[0].type, 'attack');
   assert.equal(c.vx, 0);
   assert.ok(Math.abs(c.ammo - (AMMO.max - ATTACKS.stab.cost)) < 1);
-  // The shared cooldown blocks a slash right after the stab ends.
+  // When the stab ends, the cooldown still blocks the next attack; a slash comes once it allows.
   run(c, {}, Math.ceil(ATTACKS.stab.duration / DT) + 1);
   assert.equal(c.attack, null);
-  run(c, { slash: true }, 1);
-  assert.equal(c.attack, null);
-  run(c, {}, Math.ceil(ATTACKS.cooldown / DT));
+  assert.equal(canAttack(c, 'slash'), false);
+  while (!canAttack(c, 'slash')) run(c, {}, 1);
   run(c, { slash: true }, 1);
   assert.equal(c.attack?.kind, 'slash');
+});
+
+test('each attack waits its own cooldown after any attack: the slash is the quicker one', () => {
+  assert.ok(Math.abs(ATTACKS.slash.cooldown / ATTACKS.stab.cooldown - 0.6) < 0.01);
+  /** Frames from a first attack until a second one can start. */
+  const wait = (/** @type {'stab' | 'slash'} */ first, /** @type {'stab' | 'slash'} */ second) => {
+    const c = crab();
+    run(c, { [first]: true }, 1);
+    let frames = 1;
+    while (!canAttack(c, second) || c.attack) {
+      run(c, {}, 1);
+      frames++;
+    }
+    return frames * DT;
+  };
+  const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= 2 * DT;
+  assert.ok(near(wait('stab', 'slash'), ATTACKS.slash.cooldown), 'stab -> slash: slash cooldown');
+  assert.ok(near(wait('slash', 'stab'), ATTACKS.stab.cooldown), 'slash -> stab: stab cooldown');
+  assert.ok(near(wait('slash', 'slash'), ATTACKS.slash.cooldown), 'slash -> slash');
+  assert.ok(near(wait('stab', 'stab'), ATTACKS.stab.cooldown), 'stab -> stab');
+  const c = crab();
+  run(c, { stab: true }, 1);
+  assert.ok(cooldownLeft(c, 'slash') < cooldownLeft(c, 'stab'));
 });
 
 test('no attack without enough ammo', () => {
@@ -166,8 +188,8 @@ test('a stab lift peaks mid-stun and lands when the stun ends', () => {
 test('an attack released just before the cooldown ends still fires; one released long before is dropped', () => {
   const c = crab();
   run(c, { stab: true }, 1);
-  // Release again shortly before the cooldown is over.
-  run(c, {}, Math.round((ATTACKS.cooldown - ATTACKS.buffer / 2) / DT));
+  // Release again shortly before the slash cooldown is over.
+  run(c, {}, Math.round((ATTACKS.slash.cooldown - ATTACKS.buffer / 2) / DT));
   run(c, { slash: true }, 1);
   assert.equal(c.attack, null, 'still cooling down');
   run(c, {}, Math.ceil(ATTACKS.buffer / DT));
@@ -176,7 +198,7 @@ test('an attack released just before the cooldown ends still fires; one released
   const d = crab();
   run(d, { stab: true }, 1);
   run(d, { slash: true }, 2); // far too early
-  run(d, {}, Math.ceil(ATTACKS.cooldown / DT) + 1);
+  run(d, {}, Math.ceil(ATTACKS.stab.cooldown / DT) + 1);
   assert.equal(d.attack, null);
 });
 
@@ -199,4 +221,29 @@ test('spinDir sets the turn direction', () => {
   run(ccw, { spin: true, spinDir: -1 }, 3);
   assert.ok(Math.abs(cw.spinAngle + ccw.spinAngle) < 1e-9, 'same turn, opposite directions');
   assert.ok(cw.spinAngle > 0);
+});
+
+test('the slash holds the knife far out across most of its 120 degree cone, short of the stab', () => {
+  const c = createCrab({ id: 0, x: 0, y: 0 });
+  const full = ATTACKS.slash.extend * knifeLength(c);
+  for (const p of [0.2, 0.5, 0.8]) {
+    c.attack = { kind: 'slash', t: p * ATTACKS.slash.duration };
+    assert.ok(knifePose(c).offset >= 0.75 * full, `out at ${p}`);
+  }
+  assert.ok(Math.abs(ATTACKS.slash.arc - (2 * Math.PI) / 3) < 1e-9);
+  assert.ok(attackReach(c, 'slash') < attackReach(c, 'stab'));
+});
+
+test('a crab lifted by a stab cannot be stunned again until it lands', () => {
+  const c = crab();
+  stunCrab(c, ATTACKS.stab.stun);
+  run(c, {}, Math.round(ATTACKS.stab.stun / 2 / DT));
+  const left = c.stun;
+  stunCrab(c, ATTACKS.stab.stun); // stabbed again in the air
+  assert.equal(c.stun, left, 'the stun is not restarted nor made longer');
+  assert.equal(c.stunTotal, ATTACKS.stab.stun, 'the lift keeps its arc');
+  run(c, {}, Math.ceil(left / DT) + 1);
+  assert.equal(c.stun, 0, 'landed');
+  stunCrab(c, ATTACKS.stab.stun);
+  assert.equal(c.stun, ATTACKS.stab.stun, 'on the ground a stab stuns again');
 });

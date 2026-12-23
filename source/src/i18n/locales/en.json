@@ -54,5 +54,7 @@
   "lobby.status.wait-ready": "Waiting for everyone to be ready.",
   "lobby.color-taken": "taken",
   "lobby.creating": "Creating room...",
-  "lobby.joining": "Joining room..."
+  "lobby.joining": "Joining room...",
+  "bots.static": "Static",
+  "bots.unarmed": "Unarmed"
 }

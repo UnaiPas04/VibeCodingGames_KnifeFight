@@ -53,6 +53,19 @@ export function hsvToHex({ h, s, v }) {
 }
 
 /**
+ * Blend two colors: t = 0 gives `a`, t = 1 gives `b` (clamped).
+ * @param {string} a '#rrggbb'
+ * @param {string} b '#rrggbb'
+ * @param {number} t
+ * @returns {string} '#rrggbb'
+ */
+export function mixHex(a, b, t) {
+  const k = Math.min(1, Math.max(0, t));
+  const [x, y] = [hexToRgb(a), hexToRgb(b)];
+  return rgbToHex({ r: x.r + (y.r - x.r) * k, g: x.g + (y.g - x.g) * k, b: x.b + (y.b - x.b) * k });
+}
+
+/**
  * @param {string} hex '#rrggbb'
  * @param {number} [decimals] Rounding of the result (whole numbers by default).
  * @returns {Hsv}

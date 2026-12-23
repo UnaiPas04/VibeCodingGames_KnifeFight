@@ -80,8 +80,9 @@ export function botIntent(brain, self, crabs, pickups, dt, rng) {
     my = ny * toward + nx * brain.strafe * 0.7;
   }
   const len = Math.hypot(mx, my) || 1;
-  intent.moveX = mx / len;
-  intent.moveY = my / len;
+  intent.moveX = brain.skill.moves ? mx / len : 0;
+  intent.moveY = brain.skill.moves ? my / len : 0;
+  if (!self.armed) return intent; // knifeless practice bots never attack nor spin
 
   const stabReach = attackReach(self, 'stab') - self.r;
   const slashReach = attackReach(self, 'slash') - self.r;

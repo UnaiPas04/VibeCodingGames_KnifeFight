@@ -51,12 +51,13 @@ export const baseStats = () => ({ damageMul: 1, reloadMul: 1, speedMul: 1, knife
  * @param {number} [options.aim]
  * @param {boolean} [options.bot]
  */
-export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false }) {
+export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, armed = true }) {
   return {
     id,
     name,
     color,
     bot,
+    armed, // has a knife (practice bots may not): without it the crab cannot hurt, attack nor spin
     x,
     y,
     vx: 0,
@@ -68,7 +69,7 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false })
     ammo: AMMO.max,
     alive: true,
     deadTime: 0, // seconds since death, for the fade out
-    cooldown: 0, // shared mouse attack cooldown
+    cooldown: 0, // counts down from the longest attack cooldown after each mouse attack (see cooldownLeft)
     stun: 0, // cannot move nor attack while > 0 (lifted off the ground)
     stunTotal: 0, // length of the current stun, for the lift animation
     slashBonus: 0, // speed bonus time after a slash hit
@@ -137,7 +138,18 @@ export const attackReach = (c, kind) => c.r + KNIFE.gap + knifeLength(c) * (1 + 
  * @param {Crab} c
  * @param {'stab' | 'slash'} kind
  */
-export const canAttack = (c, kind) => c.alive && c.stun <= 0 && !c.spinning && !c.attack && c.cooldown <= 0 && c.ammo >= ATTACKS[kind].cost;
+export const canAttack = (c, kind) => c.alive && c.armed && c.stun <= 0 && !c.spinning && !c.attack && cooldownLeft(c, kind) <= 0 && c.ammo >= ATTACKS[kind].cost;
+
+/** The longest mouse attack cooldown: what c.cooldown restarts from after each attack. */
+const LONGEST_COOLDOWN = Math.max(ATTACKS.stab.cooldown, ATTACKS.slash.cooldown);
+
+/**
+ * Seconds until this kind of attack is allowed again (0 or less: allowed). One timer serves both
+ * kinds: each one is ready when the time since the last attack reaches its own cooldown.
+ * @param {Crab} c
+ * @param {'stab' | 'slash'} kind
+ */
+export const cooldownLeft = (c, kind) => c.cooldown - (LONGEST_COOLDOWN - ATTACKS[kind].cooldown);
 
 /**
  * Where the knife is now: angle, how far it is pushed out, and which move it belongs to.
@@ -155,7 +167,8 @@ export function knifePose(c) {
   if (c.attack?.kind === 'slash') {
     const p = c.attack.t / ATTACKS.slash.duration;
     const angle = c.aim - ATTACKS.slash.arc / 2 + ATTACKS.slash.arc * p;
-    return { angle, offset: ATTACKS.slash.extend * length * Math.sin(Math.PI * p), length, mode: 'slash' };
+    // Out fast, held out across the cone, back fast (sqrt flattens the sine's top).
+    return { angle, offset: ATTACKS.slash.extend * length * Math.sqrt(Math.sin(Math.PI * p)), length, mode: 'slash' };
   }
   return { angle: c.aim, offset: 0, length, mode: 'rest' };
 }
@@ -214,7 +227,7 @@ export function updateCrab(c, intent, dt, events) {
       c.queued = null;
       c.ammo -= ATTACKS[kind].cost;
       c.attack = { kind, t: 0 };
-      c.cooldown = ATTACKS.cooldown;
+      c.cooldown = LONGEST_COOLDOWN;
       c.touching.clear(); // a new attack is a new contact
       events.push({ type: 'attack', crab: c.id, kind });
     } else {
@@ -249,7 +262,7 @@ export function updateCrab(c, intent, dt, events) {
  */
 function updateSpin(c, wanted, dt) {
   const spin = ATTACKS.spin;
-  if (!wanted) {
+  if (!wanted || !c.armed) {
     c.spinning = false;
     return;
   }
@@ -314,13 +327,15 @@ export function healCrab(c, amount) {
 }
 
 /**
- * Stop moving and attacking for a while (stab hit). Drawn as a lift off the ground.
+ * Stop moving and attacking for a while (stab hit). Drawn as a lift off the ground. A crab already
+ * in the air is not stunned again: only a stab on the ground stuns.
  * @param {Crab} c
  * @param {number} time
  */
 export function stunCrab(c, time) {
-  c.stun = Math.max(c.stun, time);
-  c.stunTotal = c.stun;
+  if (c.stun > 0) return; // already lifted in the air: a new stun only lands on the ground
+  c.stun = time;
+  c.stunTotal = time;
   c.spinning = false;
   c.attack = null;
   c.vx = 0;

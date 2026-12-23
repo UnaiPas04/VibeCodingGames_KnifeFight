@@ -1,7 +1,7 @@
 // Phase A combat world: crabs, pickups and the order of one simulation step. Pure logic.
 // The play scene gives it intents (input or bots) and turns its events into sounds and effects.
 
-import { ARENA, MATCH } from '../config.js';
+import { ARENA, BOT_LEVELS, MATCH } from '../config.js';
 import { createCrab, idleIntent, updateCrab } from '../entities/crab.js';
 import { isInRing, keepInArena, spawnPoints } from './arena.js';
 import { resolveKnifeHits, separateBodies } from './combat.js';
@@ -15,7 +15,7 @@ import { createPickups, updatePickups } from './pickups.js';
 export function createWorld(lineup) {
   if (lineup.length < 1 || lineup.length > MATCH.maxCrabs) throw new Error(`createWorld: 1-${MATCH.maxCrabs} crabs, got ${lineup.length}`);
   const crabs = spawnPoints(lineup.length, ARENA.radius * MATCH.spawnRadius).map((p, i) =>
-    createCrab({ id: i, name: lineup[i].name, color: lineup[i].color, x: p.x, y: p.y, aim: p.aim, bot: lineup[i].bot })
+    createCrab({ id: i, name: lineup[i].name, color: lineup[i].color, x: p.x, y: p.y, aim: p.aim, bot: lineup[i].bot, armed: isArmed(lineup[i]) })
   );
   return {
     crabs,
@@ -27,6 +27,9 @@ export function createWorld(lineup) {
 }
 
 /** @typedef {ReturnType<typeof createWorld>} World */
+
+/** People always carry a knife; bots unless their level is a knifeless practice one. @param {import('./lineup.js').Entry} entry */
+const isArmed = (entry) => !entry.bot || !entry.level || BOT_LEVELS[entry.level].armed;
 
 /**
  * Advance the world by one fixed step.

@@ -198,3 +198,53 @@ test('harder bots win more fights than easier ones', () => {
   }
   assert.ok(hardWins >= 5, `hard won ${hardWins} of 6`);
 });
+
+test('damage per ammo: stab 0.5, slash 0.35, spin 0.2', () => {
+  const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) < 1e-9;
+  assert.ok(near(ATTACKS.stab.damage / ATTACKS.stab.cost, 0.5));
+  assert.ok(near(ATTACKS.slash.damage / ATTACKS.slash.cost, 0.35));
+  assert.ok(near(ATTACKS.spin.damage / ATTACKS.spin.costPerTurn, 0.2));
+});
+
+test('static and unarmed bots have no knife; people and fighting bots do', () => {
+  const lineup = [
+    { id: 'p', name: 'P', color: CRAB_COLORS[0], bot: false },
+    { id: 'a', name: 'A', color: '#888', bot: true, level: /** @type {const} */ ('normal') },
+    { id: 's', name: 'S', color: '#888', bot: true, level: /** @type {const} */ ('static') },
+    { id: 'u', name: 'U', color: '#888', bot: true, level: /** @type {const} */ ('unarmed') }
+  ];
+  assert.deepEqual(createWorld(lineup).crabs.map((c) => c.armed), [true, true, false, false]);
+});
+
+test('a crab without a knife never hurts, attacks nor spins', () => {
+  const [a, v] = pair(TOUCH);
+  a.armed = false;
+  /** @type {import('../source/src/entities/crab.js').GameEvent[]} */
+  const events = [];
+  resolveKnifeHits([a, v], events);
+  assert.equal(v.hp, v.maxHp);
+  updateCrab(a, { ...idleIntent(), stab: true }, DT, events);
+  assert.equal(a.attack, null);
+  updateCrab(a, { ...idleIntent(), spin: true }, DT, events);
+  assert.equal(a.spinning, false);
+});
+
+test('a static bot stays put; an unarmed bot walks around but never attacks', () => {
+  const lineup = ['static', 'unarmed', 'normal'].map((level, i) => ({ id: `b${i}`, name: `B${i}`, color: '#888', bot: true, level: /** @type {any} */ (level) }));
+  const world = createWorld(lineup);
+  const rng = createRng(2);
+  const brains = world.crabs.map((c) => createBrain(lineup[c.id].level));
+  const walked = [0, 0, 0];
+  const attacks = new Set();
+  for (let i = 0; i < 60 * 10; i++) {
+    const intents = new Map(world.crabs.map((c) => [c.id, botIntent(brains[c.id], c, world.crabs, world.pickups.items, DT, rng)]));
+    const before = world.crabs.map((c) => ({ x: c.x, y: c.y }));
+    for (const e of stepWorld(world, intents, DT, rng)) if (e.type === 'attack') attacks.add(e.crab);
+    world.crabs.forEach((c, id) => (walked[id] += Math.hypot(c.x - before[id].x, c.y - before[id].y)));
+  }
+  const [still, walker] = world.crabs;
+  assert.ok(walked[0] < 5, `the static bot only gets pushed a little (${walked[0]})`);
+  assert.ok(walked[1] > 100, `the unarmed bot walks (${walked[1]})`);
+  assert.ok(!attacks.has(still.id) && !attacks.has(walker.id), 'neither attacks');
+  assert.ok(attacks.has(2), 'the normal bot does attack');
+});

@@ -208,7 +208,7 @@ export function createOnlinePlayScene(game) {
       }
       if (room.isHost) hostStep(dt);
       else guestStep(dt);
-      effects.update(dt);
+      effects.update(dt, world.crabs);
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
       drawWorld(ctx, world, effects, selfId);

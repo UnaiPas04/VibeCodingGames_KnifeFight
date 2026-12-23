@@ -54,5 +54,7 @@
   "lobby.status.wait-ready": "Esperando a que todos estén listos.",
   "lobby.color-taken": "ocupado",
   "lobby.creating": "Creando sala...",
-  "lobby.joining": "Uniéndose a la sala..."
+  "lobby.joining": "Uniéndose a la sala...",
+  "bots.static": "Estático",
+  "bots.unarmed": "Desarmado"
 }

@@ -42,7 +42,7 @@ The color palette is data (`source/assets/data/palette.json`, HSV with one decim
 Bots fill matches so one person can playtest. They are meant to be simple, not smart.
 
 - **Combat:** chase the nearest crab, circle around it, stab or slash in reach, spin now and then, go for heals when hurt.
-- **Difficulty:** easy, normal or hard, set per bot in the room (`BOT_LEVELS` in `config.js`: reaction time, aim error, attack and spin chances).
+- **Difficulty:** easy, normal or hard, set per bot in the room. Two practice levels have no knife: **static** (stays put) and **unarmed** (walks around, never attacks) (`BOT_LEVELS` in `config.js`: reaction time, aim error, attack and spin chances).
 - **Trials (to build):** bots act at random with a fixed success chance per trial and difficulty, e.g. in the aim trial a bot releases at a random moment and hits the center 40% of the time. Card pick: a random card.
 
 ## Signals
@@ -67,7 +67,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 
 - Each person controls a crab of a different color, chosen in the lobby. Lobby of at most 10 people, 14 colors to choose from.
 - Circular map. Heals and furies drop in the center. Being inside the outer ring gives +50% of base speed (marked by a dashed lane).
-- **Heal:** green shrimp/krill, restores 10% of health.
+- **Heal:** green shrimp/krill, restores 15% of health (was 10% in the original brief).
 - **Fury:** red crab claw, +100% ammo reload for 3 seconds.
 - Two bars above each player: health in green and ammo in red (the same colors as the items).
 - Move with WASD (with two opposite keys held, the last one pressed wins). The crab aims at the mouse.
@@ -147,3 +147,8 @@ The crab stats in code (`stats` in `entities/crab.js`) already have one multipli
 | 2026-12-23 | Online rooms with bots; palette editor; grey bots with fixed names; taken colors crossed out; bigger names | - |
 | 2026-12-23 | Room codes are 4 digits (few players expected); a new room skips a code another host already uses (listens 0.3 s local, 2.5 s online); a guest that still hears two hosts stays with the first | - |
 | 2026-12-23 | Palette editor: HSV or RGB sliders; palette.json keeps one decimal so RGB picks are exact | - |
+| 2026-12-23 | Stab reach +30% (extend 2.2 -> 3.37); lighter glowing pickups; fury pulses the ammo bar (smooth sine, always lighter than the normal red; items glow at half that pace); heals fill a light green part that settles 0.5 s later | 4-bot sims: deaths at 23-40 s (were 33-48 s) |
+| 2026-12-23 | Calmer base: speed 85 -> 59.5 (-30%), stab and slash cost +30% (32.5, 19.5); slash cone 120 degrees, knife held out further (extend 0.8 -> 1.4); item glow +20% heal, +50% fury | 4-bot sims: deaths at 26-44 s; slash hits now outnumber stabs |
+| 2026-12-23 | Heal krill +10% -> +15%; fury ammo pulse reaches almost white with a small halo | - |
+| 2026-12-23 | Separate cooldowns: after any mouse attack a stab waits 0.8 s and a slash 0.48 s (0.6x); preview turns pink without ammo; a crab in the air (stunned) cannot be stunned again | 4-bot sims: deaths at 28-37 s; bots slash far more than they stab |
+| 2026-12-23 | Damage per ammo: stab 0.5 (8 -> 16.25), slash 0.35 (5 -> 6.825), spin 0.2 (1 -> 0.8 per turn): stabs are harder to land, the spin is for moving. Practice bots: static and unarmed (no knife) | 4-bot sims: deaths at 15-38 s |
