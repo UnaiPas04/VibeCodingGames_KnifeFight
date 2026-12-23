@@ -28,9 +28,12 @@ const NET_HTML = `
       <span data-i18n="net.room"></span> <b class="code" data-bind="room-code"></b>
       <button class="small" data-action="room-copy" data-i18n="net.copy-link"></button>
     </p>
-    <input data-field="name" autocomplete="off" data-i18n-attr="aria-label:net.your-name" />
+    <div class="row name-row">
+      <input data-field="name" autocomplete="off" data-i18n-attr="aria-label:net.your-name" />
+      <button class="color-toggle" data-action="color-toggle" aria-expanded="false"><span class="swatch" data-my-color></span><span data-i18n="lobby.change-color"></span></button>
+    </div>
+    <div class="palette" data-palette hidden></div>
     <ul class="players lineup" data-lineup></ul>
-    <div class="palette" data-palette></div>
     <div class="row" data-host-tools>
       <button data-action="bot-add" data-i18n="lobby.add-bot"></button>
       <label class="inline"><span data-i18n="lobby.all-bots"></span> <select data-field="all-levels"></select></label>

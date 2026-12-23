@@ -5,8 +5,8 @@ import { attackReach, idleIntent, knifeLength } from '../entities/crab.js';
 
 /** @typedef {keyof typeof BOT_LEVELS} BotLevel */
 
-/** Difficulty names, in menu order. */
-export const BOT_LEVEL_NAMES = /** @type {BotLevel[]} */ (Object.keys(BOT_LEVELS));
+/** Difficulty names, in menu order (BOT_LEVELS[level].order: config keys are alphabetical). */
+export const BOT_LEVEL_NAMES = /** @type {BotLevel[]} */ (Object.keys(BOT_LEVELS)).sort((a, b) => BOT_LEVELS[a].order - BOT_LEVELS[b].order);
 
 
 /** @param {BotLevel} level */

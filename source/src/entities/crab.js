@@ -14,7 +14,7 @@ const TAU = Math.PI * 2;
  * @property {number} aim Radians, where the crab points.
  * @property {boolean} stab Start a stab (left button released).
  * @property {boolean} slash Start a slash (right button released).
- * @property {boolean} spin Spin while held (Space / Shift / mouse wheel).
+ * @property {boolean} spin Spin while wanted (the mouse wheel keeps turning).
  * @property {number} spinDir 1 clockwise, -1 counterclockwise.
  * @property {'stab' | 'slash' | null} preview Attack being aimed (button held): only drawn, no effect on rules.
  */
@@ -62,6 +62,8 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, a
     y,
     vx: 0,
     vy: 0,
+    wantVx: 0, // velocity the controls ask for this step (the arena wall slides the crab where they push)
+    wantVy: 0,
     r: CRAB.radius,
     aim,
     hp: CRAB.maxHp,
@@ -82,7 +84,7 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, a
     spinTurn: 0, // seconds into the current paid turn
     spinDir: 1, // 1 clockwise, -1 counterclockwise
     spinDry: false, // ran out of ammo while spinning: needs ATTACKS.spin.minAmmo to spin again
-    spinWanted: false, // Space is held (the ammo bar blinks when it cannot spin)
+    spinWanted: false, // the player wants to spin (the ammo bar blinks when it cannot)
     /** @type {'stab' | 'slash' | null} */
     preview: null, // attack being aimed, for the preview drawing
     /** Attack asked for while not allowed yet; fires if it becomes allowed within ATTACKS.buffer. */
@@ -242,12 +244,16 @@ export function updateCrab(c, intent, dt, events) {
   if (!canMove) {
     c.vx = 0;
     c.vy = 0;
+    c.wantVx = 0;
+    c.wantVy = 0;
   } else {
     const len = Math.hypot(intent.moveX, intent.moveY);
     const k = len > 1 ? 1 / len : 1; // diagonals are not faster
     const speed = crabSpeed(c);
-    c.vx = approach(c.vx, intent.moveX * k * speed, CRAB.accel * dt);
-    c.vy = approach(c.vy, intent.moveY * k * speed, CRAB.accel * dt);
+    c.wantVx = intent.moveX * k * speed;
+    c.wantVy = intent.moveY * k * speed;
+    c.vx = approach(c.vx, c.wantVx, CRAB.accel * dt);
+    c.vy = approach(c.vy, c.wantVy, CRAB.accel * dt);
   }
   c.x += c.vx * dt;
   c.y += c.vy * dt;
@@ -290,7 +296,7 @@ function updateSpin(c, wanted, dt) {
 }
 
 /**
- * Why a crab holding Space is not spinning, or null when it is (or Space is not held).
+ * Why a crab that wants to spin is not spinning, or null when it is (or it does not want to).
  * @param {Crab} c
  * @returns {'stunned' | 'attacking' | 'no-ammo' | 'dead' | null}
  */

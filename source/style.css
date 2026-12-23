@@ -259,20 +259,19 @@ button.swatch:focus-visible {
   border-color: var(--text);
 }
 
+/* My color: a halo of the color itself. */
 .swatch[aria-pressed='true'] {
-  opacity: 1;
-  border-color: var(--text);
-  box-shadow: 0 0 0 2px var(--accent);
+  opacity: 1; /* pressed buttons are dimmed elsewhere; my color stays bright */
+  box-shadow: 0 0 8px 3px var(--swatch);
 }
 
 .swatch:disabled {
   cursor: not-allowed;
 }
 
-/* A color another player took: dimmed and crossed out. */
+/* A color another player took: crossed out with an X. */
 .swatch.taken {
   position: relative;
-  opacity: 0.45;
 }
 
 .swatch.taken::after {
@@ -281,7 +280,39 @@ button.swatch:focus-visible {
   inset: 0;
   /* A vector line (smooth on the diagonal) cut out of the panel color. */
   background: var(--panel-solid);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cline x1='0' y1='100' x2='100' y2='0' stroke='%23000' stroke-width='3.5' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cg stroke='%23000' stroke-width='3.5' stroke-linecap='round' vector-effect='non-scaling-stroke'%3E%3Cline x1='0' y1='100' x2='100' y2='0' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='0' x2='100' y2='100' vector-effect='non-scaling-stroke'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+
+/* Name and the button that opens the color list, on one line. */
+.name-row {
+  flex-wrap: nowrap;
+}
+
+.name-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.color-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.color-toggle .swatch {
+  width: 18px;
+  height: 18px;
+}
+
+/* Start pressed too early: still clickable, it explains why. */
+button[aria-disabled='true'] {
+  opacity: 0.55;
+}
+
+/* Errors in the lobby status line, under the buttons. */
+.hint.error {
+  color: var(--danger);
 }
 
 .hud-net {

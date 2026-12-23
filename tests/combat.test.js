@@ -112,6 +112,70 @@ test('bodies are pushed apart and stay inside the arena', () => {
   assert.ok(Math.abs(out.x - (ARENA.x + ARENA.radius - 9)) < 1e-9);
 });
 
+test('the arena wall is slippery: pushing into it turns the whole speed along it', () => {
+  const body = { x: ARENA.x + ARENA.radius + 3, y: ARENA.y, r: 9, vx: 30, vy: -40, wantVx: 30, wantVy: -40 };
+  keepInArena(body);
+  assert.ok(Math.abs(body.vx) < 1e-9, 'no speed left into the wall');
+  assert.ok(Math.abs(body.vy + 50) < 1e-9, 'all 50 of speed now runs along the wall, the same way');
+  const coasting = { x: ARENA.x + ARENA.radius, y: ARENA.y, r: 9, vx: 30, vy: 40 };
+  keepInArena(coasting);
+  assert.ok(Math.abs(coasting.vy - 50) < 1e-9, 'no controls: it slides the way it was going');
+  const leaving = { x: ARENA.x + ARENA.radius, y: ARENA.y, r: 9, vx: -30, vy: 10 };
+  keepInArena(leaving);
+  assert.deepEqual([leaving.vx, leaving.vy], [-30, 10], 'moving away from the wall is untouched');
+});
+
+test('the wall slides the crab where its controls push along the wall', () => {
+  // Still moving up, but the controls now push down and into the wall: it slides down, full speed.
+  const body = { x: ARENA.x + ARENA.radius, y: ARENA.y, r: 9, vx: 30, vy: -40, wantVx: 40, wantVy: 30 };
+  keepInArena(body);
+  assert.ok(Math.abs(body.vx) < 1e-9 && Math.abs(body.vy - 50) < 1e-9);
+});
+
+test('pushing straight into the wall stops the crab', () => {
+  const body = { x: ARENA.x + ARENA.radius, y: ARENA.y, r: 9, vx: 30, vy: 40, wantVx: 60, wantVy: 0 };
+  keepInArena(body, DT);
+  assert.ok(Math.hypot(body.vx, body.vy) < 1e-9);
+});
+
+test('sliding stops on the point where the controls push straight into the wall', () => {
+  const max = ARENA.radius - 9;
+  const at = (/** @type {number} */ deg) => ({ x: ARENA.x + max * Math.cos((deg * Math.PI) / 180), y: ARENA.y + max * Math.sin((deg * Math.PI) / 180) });
+  // Pushing up (towards -90 degrees) from -87 degrees, with a long step that would pass -90.
+  const body = { ...at(-87), r: 9, vx: 0, vy: -60, wantVx: 0, wantVy: -60 };
+  keepInArena(body, 0.2);
+  const angle = (Math.atan2(body.y - ARENA.y, body.x - ARENA.x) * 180) / Math.PI;
+  assert.ok(Math.abs(angle + 90) < 1e-6, `stops on top (${angle.toFixed(2)})`);
+  assert.deepEqual([Math.abs(body.vx), Math.abs(body.vy)], [0, 0]);
+});
+
+test('a crab holding one direction slides along the wall at full speed', () => {
+  const c = createCrab({ id: 0, x: ARENA.x + ARENA.radius - CRAB.radius, y: ARENA.y, color: '#fff' });
+  const up = { ...idleIntent(), moveX: 0.5, moveY: -1 }; // up and a bit into the right side
+  const speeds = [];
+  for (let i = 0; i < 40; i++) {
+    updateCrab(c, up, DT, []);
+    keepInArena(c, DT);
+    speeds.push(Math.hypot(c.vx, c.vy));
+  }
+  const slowest = Math.min(...speeds.slice(10));
+  const want = Math.hypot(c.wantVx, c.wantVy);
+  assert.ok(slowest >= want - 1e-6, `no speed lost (slowest ${slowest.toFixed(1)}, controls ask ${want.toFixed(1)})`);
+});
+
+test('a crab pushing into the wall turns away from it at once', () => {
+  const c = createCrab({ id: 0, x: ARENA.x + ARENA.radius - CRAB.radius, y: ARENA.y, color: '#fff' });
+  const into = { ...idleIntent(), moveX: Math.SQRT1_2, moveY: Math.SQRT1_2 };
+  for (let i = 0; i < 60; i++) {
+    updateCrab(c, into, DT, []);
+    keepInArena(c);
+  }
+  assert.ok(c.vy > CRAB.speed * 0.6, 'slides along the wall');
+  updateCrab(c, { ...idleIntent(), moveX: -1 }, DT, []);
+  keepInArena(c);
+  assert.ok(c.vx < 0, 'already moving away from the wall on the first frame');
+});
+
 test('pickups spawn in their zone and are applied on contact', () => {
   const rng = createRng(3);
   for (let i = 0; i < 50; i++) {

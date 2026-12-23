@@ -47,7 +47,7 @@ export function stepWorld(world, intents, dt, rng) {
     updateCrab(crab, intents.get(crab.id) ?? { ...idleIntent(), aim: crab.aim }, dt, events);
   }
   separateBodies(world.crabs);
-  for (const crab of world.crabs) keepInArena(crab);
+  for (const crab of world.crabs) keepInArena(crab, dt);
   resolveKnifeHits(world.crabs, events);
   for (const e of events) if (e.type === 'death') world.deaths.push(e.crab);
   updatePickups(world.pickups, world.crabs, dt, rng, events);

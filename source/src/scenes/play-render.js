@@ -1,9 +1,9 @@
 // Draws the Phase A combat world on the canvas (greybox shapes). Reads world data, never changes it.
 
-import { AMMO, ARENA, ATTACKS, BARS, CRAB, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, VIEW } from '../config.js';
+import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, VIEW } from '../config.js';
 import { mixHex } from '../core/color.js';
 import { attackReach, canAttack, knifePose, knifeSegment, liftHeight } from '../entities/crab.js';
-import { createHealTrail, updateHealTrail } from './heal-trail.js';
+import { createHpTrail, updateHpTrail } from './hp-trail.js';
 
 const TAU = Math.PI * 2;
 /** Seconds a hit spark stays on screen. */
@@ -13,7 +13,7 @@ const SPARK_TIME = 0.25;
 export function createEffects() {
   /** @type {{x: number, y: number, t: number, color: string}[]} */
   const sparks = [];
-  /** @type {Map<number, import('./heal-trail.js').HealTrail>} One per crab id. */
+  /** @type {Map<number, import('./hp-trail.js').HpTrail>} One per crab id. */
   const heals = new Map();
   return {
     /** @param {import('../entities/crab.js').GameEvent[]} events */
@@ -29,8 +29,8 @@ export function createEffects() {
       while (sparks.length && sparks[0].t > SPARK_TIME) sparks.shift();
       for (const c of crabs) {
         const trail = heals.get(c.id);
-        if (trail) updateHealTrail(trail, c.hp, c.maxHp, dt);
-        else heals.set(c.id, createHealTrail(c.hp));
+        if (trail) updateHpTrail(trail, c.hp, c.maxHp, dt);
+        else heals.set(c.id, createHpTrail(c.hp));
       }
     },
     /** @param {number} id */
@@ -231,12 +231,12 @@ function drawCrab(ctx, c, isHuman) {
 }
 
 /**
- * Health (green) and ammo (red) bars above the crab. The ammo bar blinks while Space is held
+ * Health (green) and ammo (red) bars above the crab. The ammo bar blinks while the spin is wanted
  * but there is not enough ammo to spin.
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('../entities/crab.js').Crab} c
  * @param {number} time World time, for the blink.
- * @param {import('./heal-trail.js').HealTrail} [heal] Heal animation of this crab.
+ * @param {import('./hp-trail.js').HpTrail} [heal] Health bar animation (heal and damage) of this crab.
  */
 function drawBars(ctx, c, time, heal) {
   const x = c.x - BARS.width / 2;
@@ -244,6 +244,10 @@ function drawBars(ctx, c, time, heal) {
   const top = c.y - lift - c.r * (1 + (lift / LIFT.height) * LIFT.scale) - BARS.offset - BARS.height * 2 - BARS.gap;
   bar(ctx, x, top, (heal?.settled ?? c.hp) / c.maxHp, BARS.hp);
   if (heal && heal.grown > heal.settled) drawHealed(ctx, x, top, heal, c.maxHp, time);
+  if (heal && heal.lost > heal.grown) {
+    ctx.fillStyle = DAMAGE_FX.color; // what the last hits took, before it drains
+    ctx.fillRect(x + (BARS.width * heal.grown) / c.maxHp, top, (BARS.width * (heal.lost - heal.grown)) / c.maxHp, BARS.height);
+  }
   if (c.name) {
     ctx.font = NAMES.font;
     ctx.fillStyle = NAMES.color;
@@ -278,7 +282,7 @@ function drawBars(ctx, c, time, heal) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} x
  * @param {number} y
- * @param {import('./heal-trail.js').HealTrail} heal
+ * @param {import('./hp-trail.js').HpTrail} heal
  * @param {number} maxHp
  * @param {number} time
  */

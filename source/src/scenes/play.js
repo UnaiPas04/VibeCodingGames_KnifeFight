@@ -78,7 +78,7 @@ export function createPlayScene(game) {
       const h = world.crabs[HUMAN_ID];
       const ptr = game.input.pointer;
       return {
-        // Extra overlay lines (?debug): what the browser really receives, and why Space does not spin.
+        // Extra overlay lines (?debug): what the browser really receives, and why the crab does not spin.
         overlay: [
           `keys ${game.input.heldCodes().join(' ') || '-'}${ptr.down ? ' MouseL' : ''}${ptr.altDown ? ' MouseR' : ''}${controls.wheelSpin > 0 ? ' Wheel' : ''}`,
           `spin ${h.spinning ? 'yes' : h.spinWanted ? `blocked: ${spinBlockReason(h)}` : '-'}  ammo ${Math.round(h.ammo)}`

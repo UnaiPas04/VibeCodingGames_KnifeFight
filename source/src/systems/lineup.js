@@ -129,6 +129,20 @@ export function setAllBotLevels(bots, level) {
 export const removeBot = (bots, id) => bots.filter((b) => b.id !== id);
 
 /**
+ * Why the host cannot start the match yet, or null when it can: alone in the room (no other
+ * person and no bot), or guests that are not ready (named, in room order).
+ * @param {{id: string, name: string, ready?: boolean}[]} people Everyone in the room, host included.
+ * @param {string} hostId
+ * @param {number} botCount
+ * @returns {{code: 'alone'} | {code: 'not-ready', names: string[]} | null}
+ */
+export function startProblem(people, hostId, botCount) {
+  if (people.length + botCount < 2) return { code: 'alone' };
+  const names = people.filter((p) => p.id !== hostId && !p.ready).map((p) => p.name);
+  return names.length ? { code: 'not-ready', names } : null;
+}
+
+/**
  * Clean a person's or a bot's name: trimmed, at most MATCH.nameLength characters.
  * @param {unknown} name
  * @param {string} fallback

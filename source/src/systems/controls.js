@@ -40,16 +40,15 @@ export function readHumanIntent(controls, input, crab, dt) {
   intent.slash = p.altReleased;
   intent.preview = p.down ? 'stab' : p.altDown ? 'slash' : null;
 
-  // Spin: held with a key, or kept alive by turning the mouse wheel (its direction sets the turn).
+  // Spin: only the mouse wheel, kept alive while it turns (its direction sets the turn). No key:
+  // keyboards drop Space or Shift together with the movement keys (ghosting).
   if (p.wheel !== 0) {
     controls.wheelSpin = CONTROLS.wheelSpinHold;
     controls.wheelDir = Math.sign(p.wheel);
   } else {
     controls.wheelSpin = Math.max(0, controls.wheelSpin - dt);
   }
-  const keySpin = input.down('spin');
-  const wheelSpin = controls.wheelSpin > 0;
-  intent.spin = keySpin || wheelSpin;
-  intent.spinDir = !keySpin && wheelSpin ? controls.wheelDir : 1;
+  intent.spin = controls.wheelSpin > 0;
+  intent.spinDir = controls.wheelDir;
   return intent;
 }

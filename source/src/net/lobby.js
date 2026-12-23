@@ -1,5 +1,5 @@
-// Room lobby: create or join a room, pick your name and color (colors other people took are
-// crossed out), mark ready; the host (admin) adds and removes bots, sets their difficulty (one by
+// Room lobby: create or join a room, pick your name and color (the color list opens from the
+// "Change color" button; colors other people took are crossed out), mark ready; the host (admin) adds and removes bots, sets their difficulty (one by
 // one or all at once) and starts the match. Bots are grey with a fixed name.
 // Lineup rules (unique colors, the 10-crab limit) live in systems/lineup.js; this file is the UI.
 // The room stays open between matches; it is left only through leaveRoom().
@@ -18,6 +18,7 @@ import {
   removeBot,
   setAllBotLevels,
   setBotLevel,
+  startProblem,
   takenColors
 } from '../systems/lineup.js';
 import { createRoom, joinRoom, normalizeCode } from './room.js';
@@ -43,15 +44,35 @@ export function createLobbyScene(game) {
   const allLevels = /** @type {HTMLSelectElement} */ ($('[data-field="all-levels"]'));
   const lineupList = $('[data-lineup]');
   const palette = $('[data-palette]');
+  const colorToggle = $('[data-action="color-toggle"]');
+  const statusLine = $('[data-bind="lobby-status"]');
   const readyButton = $('[data-action="room-ready"]');
   const startButton = /** @type {HTMLButtonElement} */ ($('[data-action="room-start"]'));
   /** What the waiting screen shows while a room opens: '' (not waiting), 'create' or 'join'. */
   let waiting = '';
   /** Counts connection attempts: a room that opens after its attempt was dropped is left. */
   let attempt = 0;
+  /** True while the status line explains why the match cannot start (kept up to date, cleared when solved). */
+  let showsStartProblem = false;
 
-  /** @param {string} text */
-  const status = (text) => ui.set('lobby-status', text);
+  /**
+   * The line under the buttons: notices, and errors in the error color.
+   * @param {string} text
+   * @param {boolean} [error]
+   */
+  const status = (text, error = false) => {
+    ui.set('lobby-status', text);
+    statusLine.classList.toggle('error', error && !!text);
+    showsStartProblem = false;
+  };
+  /** Why the host cannot start yet, as a translated text ('' when it can). */
+  function startProblemText() {
+    const room = session.room;
+    if (!room) return '';
+    const problem = startProblem(room.players, room.hostId, session.bots.length);
+    if (!problem) return '';
+    return problem.code === 'alone' ? t('lobby.status.need-two') : t('lobby.status.wait-ready', { names: problem.names.join(', ') });
+  }
   /** Translated message for an error code, or the raw message. @param {{code?: string, message?: string}} err */
   const errorText = (err) => (err.code && KNOWN_ERRORS.includes(err.code) ? t(`net.error.${err.code}`) : err.message ?? '');
   const botName = (/** @type {number} */ n) => t('lobby.bot-name', { n });
@@ -93,13 +114,17 @@ export function createLobbyScene(game) {
     $('[data-host-tools]').hidden = !room.isHost;
     const total = room.players.length + session.bots.length;
     /** @type {HTMLButtonElement} */ ($('[data-action="bot-add"]')).disabled = total >= MATCH.maxCrabs;
-    const guests = room.players.filter((p) => p.id !== room.hostId);
-    const notReady = guests.some((p) => !p.ready);
+    // Start stays clickable: pressing it too early explains why under the buttons.
+    const problem = startProblemText();
     startButton.hidden = !room.isHost;
-    startButton.disabled = notReady || total < 2;
-    startButton.title = total < 2 ? t('lobby.status.need-two') : notReady ? t('lobby.status.wait-ready') : '';
+    startButton.setAttribute('aria-disabled', String(!!problem));
+    if (showsStartProblem) {
+      status(problem, true);
+      showsStartProblem = !!problem;
+    }
     readyButton.hidden = room.isHost;
     const me = room.players.find((p) => p.id === room.selfId);
+    /** @type {HTMLElement} */ ($('[data-my-color]')).style.background = me?.color ?? '';
     readyButton.setAttribute('aria-pressed', String(!!me?.ready));
     if (document.activeElement !== nameInput && me) nameInput.value = me.name;
   }
@@ -167,6 +192,7 @@ export function createLobbyScene(game) {
           const isTaken = taken.includes(color);
           button.className = `swatch${isTaken ? ' taken' : ''}`;
           button.style.background = color;
+          button.style.setProperty('--swatch', color); // the halo of the picked color
           button.dataset.key = `color-${i}`;
           button.setAttribute('aria-label', `${t('lobby.color')} ${i + 1}${isTaken ? ` (${t('lobby.color-taken')})` : ''}`);
           button.setAttribute('aria-pressed', String(color === mine));
@@ -184,6 +210,14 @@ export function createLobbyScene(game) {
     if (!room || !canPickColor(humans(), room.selfId, color)) return;
     room.setProfile({ color });
     game.storage.set('color', color); // remembered for the next room
+    showPalette(false);
+    colorToggle.focus();
+  }
+
+  /** Open or close the color list. @param {boolean} open */
+  function showPalette(open) {
+    palette.hidden = !open;
+    colorToggle.setAttribute('aria-expanded', String(open));
   }
 
   /** @param {string} value */
@@ -199,6 +233,7 @@ export function createLobbyScene(game) {
   function attach(room) {
     session.room = room;
     session.bots = [];
+    showPalette(false);
     const onRoster = () => {
       const fix = humanColorFix(humans(), room.selfId);
       if (fix) room.setProfile({ color: fix });
@@ -217,9 +252,9 @@ export function createLobbyScene(game) {
       if (session.room === room) session.room = null;
       if (reason === 'left') return; // we left on purpose: the caller already changed the screen
       game.scenes.switch(lobby);
-      status(KNOWN_ERRORS.includes(reason) ? errorText({ code: reason }) : t('net.status.room-closed', { reason }));
+      status(KNOWN_ERRORS.includes(reason) ? errorText({ code: reason }) : t('net.status.room-closed', { reason }), true);
     });
-    room.onError((err) => status(errorText(err)));
+    room.onError((err) => status(errorText(err), true));
     // Guests follow the host into the match from any screen (lobby or results).
     room.on('start', (data, from) => {
       if (from === room.hostId) game.scenes.switch(game.sceneList.online, data);
@@ -248,7 +283,7 @@ export function createLobbyScene(game) {
       if (id !== attempt) return void room.leave(); // the player went back meanwhile
       attach(room);
     } catch (err) {
-      if (id === attempt) status(errorText(/** @type {{code?: string, message: string}} */ (err)));
+      if (id === attempt) status(errorText(/** @type {{code?: string, message: string}} */ (err)), true);
     } finally {
       if (id === attempt) {
         waiting = '';
@@ -331,7 +366,7 @@ export function createLobbyScene(game) {
     /** UI actions, merged into game.actions by install.js. */
     actions: {
       'room-join': () => {
-        if (!codeInput.value.trim()) return status(t('net.status.type-code'));
+        if (!codeInput.value.trim()) return status(t('net.status.type-code'), true);
         connect('join', () => joinRoom(codeInput.value, options()));
       },
       'room-copy': async () => {
@@ -348,10 +383,17 @@ export function createLobbyScene(game) {
         const me = room?.players.find((p) => p.id === room.selfId);
         if (room && me) room.setProfile({ ready: !me.ready });
       },
+      'color-toggle': () => showPalette(palette.hidden),
       'bot-add': () => setBots(addBot(humans(), session.bots, botName)),
       'room-start': () => {
         const room = session.room;
-        if (!room?.isHost || startButton.disabled) return;
+        if (!room?.isHost) return;
+        const problem = startProblemText();
+        if (problem) {
+          status(problem, true);
+          showsStartProblem = true; // follows the room until solved
+          return;
+        }
         // The lineup fixes every crab's id on every machine.
         const data = { seed: Math.floor(Math.random() * 2 ** 31), lineup: buildLineup(humans(), session.bots) };
         room.send('start', data);

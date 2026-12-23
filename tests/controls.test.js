@@ -29,10 +29,11 @@ test('turning the wheel spins for a while, in the wheel direction, then stops', 
   assert.equal(intent.spin, false);
 });
 
-test('keys and wheel combine: the key keeps the spin, clockwise', () => {
+test('no key spins: only the mouse wheel does', () => {
   const c = createHumanControls();
-  const intent = readHumanIntent(c, fakeInput(['spin'], { wheel: -50 }), crab, DT);
-  assert.deepEqual([intent.spin, intent.spinDir], [true, 1]);
+  const held = ['spin', 'Space', 'ShiftLeft'];
+  const fake = { ...fakeInput(held), down: () => true }; // every key action held
+  assert.equal(readHumanIntent(c, fake, crab, DT).spin, false);
 });
 
 test('movement, aim and mouse buttons map to the intent', () => {

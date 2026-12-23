@@ -22,7 +22,7 @@ Move, aim, stab, slash, spin.
 | Aim            | Mouse position           | -       | -     |
 | Stab           | Hold left button to aim, release to stab   | -       | -     |
 | Slash          | Hold right button to aim, release to slash | -       | -     |
-| Spin           | Hold Space or Shift, or keep turning the mouse wheel (its direction sets the turn) | -       | -     |
+| Spin           | Keep turning the mouse wheel (its direction sets the turn) | -       | -     |
 | Pause          | Esc / P                  | Start   | -     |
 
 ## Core loop
@@ -66,7 +66,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 ## Phase A: Combat
 
 - Each person controls a crab of a different color, chosen in the lobby. Lobby of at most 10 people, 14 colors to choose from.
-- Circular map. Heals and furies drop in the center. Being inside the outer ring gives +50% of base speed (marked by a dashed lane).
+- Circular map. Heals and furies drop in the center. Being inside the outer ring gives +70% of base speed (marked by a dashed lane; was +50%, then +100%).
 - **Heal:** green shrimp/krill, restores 15% of health (was 10% in the original brief).
 - **Fury:** red crab claw, +100% ammo reload for 3 seconds.
 - Two bars above each player: health in green and ammo in red (the same colors as the items).
@@ -77,7 +77,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 - **Stab (left click):** straight line forward. Costs ammo. You cannot move while the knife travels. The enemy that is hit is lifted off the ground and cannot move nor attack until it lands (0.3 s).
 - **Slash (right click):** an arc, less reach and damage than the stab. Costs ammo. Hitting a rival gives +40% speed for 0.3 s.
 - Both mouse attacks share a cooldown of about 0.8 s.
-- **Spin (hold Space or Shift, or keep turning the mouse wheel):** +100% speed and no mouse attacks while held. The crab spins fast with the knife straight forward, hitting everyone the knife touches (the knife turns with the crab). Every full turn (0.1 s for now) costs some ammo. With no ammo, Space does nothing until enough ammo has been reloaded (the ammo bar blinks meanwhile). A stun or a mouse attack only pauses the spin: it resumes while Space is held.
+- **Spin (keep turning the mouse wheel; Space and Shift were dropped because of keyboard ghosting):** +100% speed and no mouse attacks while held. The crab spins fast with the knife straight forward, hitting everyone the knife touches (the knife turns with the crab). Every full turn (0.1 s for now) costs some ammo. With no ammo, the wheel does nothing until enough ammo has been reloaded (the ammo bar blinks meanwhile). A stun or a mouse attack only pauses the spin: it resumes while the wheel keeps turning.
 - Health is much larger than damage: killing someone should be hard until upgrades stack up.
 - **Knife contact rule:** whenever your body touches another player's knife you take damage once; the same knife hurts you again only after the contact ends and starts again. A knife hurts even when it is not attacking (walking into a claw); attacking moves the knife, so hitting is easier.
 - **Knife size:** the stab travel distance is proportional to the knife size.
@@ -152,3 +152,7 @@ The crab stats in code (`stats` in `entities/crab.js`) already have one multipli
 | 2026-12-23 | Heal krill +10% -> +15%; fury ammo pulse reaches almost white with a small halo | - |
 | 2026-12-23 | Separate cooldowns: after any mouse attack a stab waits 0.8 s and a slash 0.48 s (0.6x); preview turns pink without ammo; a crab in the air (stunned) cannot be stunned again | 4-bot sims: deaths at 28-37 s; bots slash far more than they stab |
 | 2026-12-23 | Damage per ammo: stab 0.5 (8 -> 16.25), slash 0.35 (5 -> 6.825), spin 0.2 (1 -> 0.8 per turn): stabs are harder to land, the spin is for moving. Practice bots: static and unarmed (no knife) | 4-bot sims: deaths at 15-38 s |
+| 2026-12-23 | Hits show the lost health red for 0.5 s, then it drains (hits in a row join); the arena wall has no friction (only the outward speed is lost); room: color list opens from "Change color", Start explains why it cannot start (alone, who is not ready), taken colors crossed with an X, my color glows in its own color | - |
+| 2026-12-23 | Spin only on the mouse wheel (Space and Shift removed) | - |
+| 2026-12-23 | Slippery arena wall: pushing into it turns the whole speed along it, never slower than the controls ask; it slides the way the controls push along the wall (where friction would have dragged it) and stops where they push straight into it | - |
+| 2026-12-23 | Outer ring speed bonus +50% -> +100% -> +70% (to playtest) | - |

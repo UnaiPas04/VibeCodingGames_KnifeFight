@@ -16,6 +16,7 @@ import {
   removeBot,
   setAllBotLevels,
   setBotLevel,
+  startProblem,
   takenColors
 } from '../source/src/systems/lineup.js';
 
@@ -104,4 +105,18 @@ test('repeated names get the next free number; the earlier person keeps theirs',
   humans[1].name = 'Player 2';
   assert.equal(humanNameFix(humans, 'c'), 'Player 3');
   assert.equal(humanNameFix([{ id: 'a', name: 'Ana', color: A }], 'a'), null);
+});
+
+test('startProblem: alone, guests not ready (named), or ready to start', () => {
+  const host = { id: 'h', name: 'Ana' };
+  assert.deepEqual(startProblem([host], 'h', 0), { code: 'alone' });
+  assert.equal(startProblem([host], 'h', 1), null, 'one bot is enough company');
+  const guests = [
+    { id: 'a', name: 'Leo', ready: false },
+    { id: 'b', name: 'Mar', ready: true },
+    { id: 'c', name: 'Sol' }
+  ];
+  assert.deepEqual(startProblem([host, ...guests], 'h', 0), { code: 'not-ready', names: ['Leo', 'Sol'] });
+  assert.equal(startProblem([host, ...guests.map((g) => ({ ...g, ready: true }))], 'h', 2), null);
+  assert.equal(startProblem([{ ...host, ready: false }, { id: 'a', name: 'Leo', ready: true }], 'h', 0), null, 'the host needs no ready');
 });
