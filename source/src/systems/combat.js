@@ -39,7 +39,10 @@ export function knifeTouches(attacker, victim) {
   const reach = victim.r + KNIFE.width / 2;
   for (let i = 1; i <= samples; i++) {
     const t = i / samples;
-    const pose = { ...now, angle: prev.angle + turn * t, offset: prev.offset + (now.offset - prev.offset) * t };
+    const offset = prev.offset + (now.offset - prev.offset) * t;
+    // A slash hits along the whole line from the claw to the tip (the arm carries the knife out),
+    // so it covers the full sector of its preview: far out, a charged slash would skip close crabs.
+    const pose = now.mode === 'slash' ? { ...now, angle: prev.angle + turn * t, offset: 0, length: now.length + offset } : { ...now, angle: prev.angle + turn * t, offset };
     if (pointSegmentDist2(victim.x, victim.y, knifeSegment(attacker, pose)) < reach * reach) return true;
   }
   return false;
@@ -83,7 +86,12 @@ function applyHit(attacker, victim, mode, events) {
   const damage = damageCrab(victim, knifeDamage(mode) * attacker.stats.damageMul);
   healCrab(attacker, damage * attacker.stats.lifesteal);
   if (mode === 'stab' && victim.alive) stunCrab(victim, ATTACKS.stab.stun);
-  if (mode === 'slash') attacker.slashBonus = ATTACKS.slash.bonusTime;
+  if (mode === 'slash') {
+    // A more charged slash makes its speed bonus and shield last longer.
+    const time = ATTACKS.slash.bonusTime * (1 + ATTACKS.slash.chargeBonusTime * (attacker.attack?.charge ?? 0));
+    attacker.slashBonus = time;
+    attacker.shield = time;
+  }
   events.push({ type: 'hit', attacker: attacker.id, victim: victim.id, mode, damage, x: victim.x, y: victim.y });
   if (!victim.alive) events.push({ type: 'death', crab: victim.id, by: attacker.id });
 }

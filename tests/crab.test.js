@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AMMO, ARENA, ATTACKS, CRAB, KNIFE, PICKUPS } from '../source/src/config.js';
-import { attackReach, canAttack, cooldownLeft, crabSpeed, createCrab, damageCrab, healCrab, idleIntent, knifeLength, knifePose, knifeSegment, liftHeight, reloadRate, spinBlockReason, stunCrab, updateCrab } from '../source/src/entities/crab.js';
+import { aimedFor, attackReach, canAttack, cooldownLeft, crabSpeed, createCrab, damageCrab, healCrab, idleIntent, knifeLength, knifePose, knifeSegment, liftHeight, reloadRate, spinBlockReason, stunCrab, updateCrab } from '../source/src/entities/crab.js';
 
 const DT = 1 / 60;
 const crab = () => createCrab({ id: 0, color: '#fff', x: 0, y: 0 });
@@ -72,7 +72,7 @@ test('the stab pushes the knife out in proportion to the knife size', () => {
   const small = crab();
   const big = crab();
   big.stats.knifeScale = 2;
-  for (const c of [small, big]) c.attack = { kind: 'stab', t: ATTACKS.stab.duration / 2 };
+  for (const c of [small, big]) c.attack = { kind: 'stab', t: ATTACKS.stab.duration / 2, extend: ATTACKS.stab.extend, arc: 0 };
   assert.ok(Math.abs(knifePose(big).offset - 2 * knifePose(small).offset) < 1e-9);
   const tip = knifeSegment(small, knifePose(small)).x2;
   assert.ok(Math.abs(tip - (CRAB.radius + KNIFE.gap + KNIFE.length * (1 + ATTACKS.stab.extend))) < 1e-9);
@@ -119,6 +119,20 @@ test('a stunned crab cannot move nor attack', () => {
   run(c, { moveX: 1, stab: true }, 5);
   assert.equal(c.x, 0);
   assert.equal(c.attack, null);
+});
+
+test('the slash bubble halves damage for its time; shields do not stack', () => {
+  const c = crab();
+  c.shield = ATTACKS.slash.bonusTime;
+  assert.equal(damageCrab(c, 10), 10 * (1 - ATTACKS.slash.shield));
+  c.stats.damageTakenMul = 0.2; // a stronger card shield: only the card counts
+  assert.equal(damageCrab(c, 10), 2);
+  c.stats.damageTakenMul = 0.8; // a weaker one: only the bubble counts
+  assert.equal(damageCrab(c, 10), 10 * (1 - ATTACKS.slash.shield));
+  c.stats.damageTakenMul = 1;
+  run(c, {}, Math.ceil(ATTACKS.slash.bonusTime / DT) + 1);
+  assert.equal(c.shield, 0);
+  assert.equal(damageCrab(c, 10), 10, 'gone after its time');
 });
 
 test('damage kills at zero health; heal is capped; shield reduces damage', () => {
@@ -227,7 +241,7 @@ test('the slash holds the knife far out across most of its 120 degree cone, shor
   const c = createCrab({ id: 0, x: 0, y: 0 });
   const full = ATTACKS.slash.extend * knifeLength(c);
   for (const p of [0.2, 0.5, 0.8]) {
-    c.attack = { kind: 'slash', t: p * ATTACKS.slash.duration };
+    c.attack = { kind: 'slash', t: p * ATTACKS.slash.duration, extend: ATTACKS.slash.extend, arc: ATTACKS.slash.arc };
     assert.ok(knifePose(c).offset >= 0.75 * full, `out at ${p}`);
   }
   assert.ok(Math.abs(ATTACKS.slash.arc - (2 * Math.PI) / 3) < 1e-9);
@@ -246,4 +260,59 @@ test('a crab lifted by a stab cannot be stunned again until it lands', () => {
   assert.equal(c.stun, 0, 'landed');
   stunCrab(c, ATTACKS.stab.stun);
   assert.equal(c.stun, ATTACKS.stab.stun, 'on the ground a stab stuns again');
+});
+
+test('aiming a stab longer adds up to +75% reach, reached after the charge time', () => {
+  const tipAt = (/** @type {number} */ aimed) => {
+    const c = crab();
+    run(c, { preview: 'stab' }, Math.round(aimed / DT));
+    run(c, { stab: true }, 1);
+    // The tip at mid stab, when the knife is furthest out.
+    const attack = /** @type {NonNullable<typeof c.attack>} */ (c.attack);
+    return c.r + KNIFE.gap + knifeLength(c) * (1 + attack.extend);
+  };
+  const base = attackReach(crab(), 'stab');
+  const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) < 0.5;
+  assert.ok(near(tipAt(0), base), 'a quick click: normal reach');
+  assert.ok(near(tipAt(ATTACKS.stab.chargeTime / 2), base * (1 + ATTACKS.stab.chargeReach / 2)), 'half the charge time: half the bonus');
+  const full = base * (1 + ATTACKS.stab.chargeReach);
+  assert.ok(near(tipAt(ATTACKS.stab.chargeTime), full), 'full charge: +75%');
+  assert.ok(near(tipAt(ATTACKS.stab.chargeTime * 2), full), 'never more than +75%');
+});
+
+test('the charge resets after the release and when switching to the other attack', () => {
+  const c = crab();
+  run(c, { preview: 'stab' }, 60);
+  assert.ok(aimedFor(c, 'stab') > 0.9);
+  assert.equal(aimedFor(c, 'slash'), 0);
+  run(c, { preview: 'slash' }, 1);
+  assert.ok(aimedFor(c, 'slash') < 0.02, 'switching starts again');
+  run(c, { slash: true }, 1);
+  assert.equal(aimedFor(c, 'slash'), 0, 'the release ends the aiming');
+});
+
+test('aiming a slash longer adds up to chargeReach reach and chargeArc cone', () => {
+  const slashAfter = (/** @type {number} */ aimed) => {
+    const c = crab();
+    run(c, { preview: 'slash' }, Math.round(aimed / DT));
+    run(c, { slash: true }, 1);
+    const attack = /** @type {NonNullable<typeof c.attack>} */ (c.attack);
+    return { reach: c.r + KNIFE.gap + knifeLength(c) * (1 + attack.extend), arc: attack.arc };
+  };
+  const base = attackReach(crab(), 'slash');
+  const quick = slashAfter(0);
+  assert.ok(Math.abs(quick.reach - base) < 0.5 && Math.abs(quick.arc - ATTACKS.slash.arc) < 1e-9, 'a quick click: normal slash');
+  const full = slashAfter(ATTACKS.slash.chargeTime + 1);
+  assert.ok(Math.abs(full.reach - base * (1 + ATTACKS.slash.chargeReach)) < 0.5, 'full charge: +75% reach');
+  assert.ok(Math.abs(full.arc - ATTACKS.slash.arc * (1 + ATTACKS.slash.chargeArc)) < 1e-9, 'full charge: wider cone');
+});
+
+test('a charged slash sweeps its whole wider cone', () => {
+  const c = crab();
+  run(c, { preview: 'slash' }, Math.round(ATTACKS.slash.chargeTime / DT));
+  run(c, { slash: true }, 1);
+  const arc = /** @type {NonNullable<typeof c.attack>} */ (c.attack).arc;
+  const first = knifePose(c).angle;
+  run(c, {}, Math.round(ATTACKS.slash.duration / DT) - 2);
+  assert.ok(Math.abs(knifePose(c).angle - first) > arc * 0.8, 'swept most of the cone');
 });

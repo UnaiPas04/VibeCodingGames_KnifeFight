@@ -74,8 +74,8 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 - An attack released up to 0.25 s before it is allowed (cooldown, attack under way, spin) still fires as soon as it is.
 - Mouse attacks are aimed: holding a button shows where the attack will land (dimmed if releasing would do nothing), releasing it attacks.
 - Temporary speed bonuses (spin, slash hit, outer ring) add up as shares of the base speed.
-- **Stab (left click):** straight line forward. Costs ammo. You cannot move while the knife travels. The enemy that is hit is lifted off the ground and cannot move nor attack until it lands (0.3 s).
-- **Slash (right click):** an arc, less reach and damage than the stab. Costs ammo. Hitting a rival gives +40% speed for 0.3 s.
+- **Stab (left click):** straight line forward. Costs ammo. You cannot move while the knife travels. The enemy that is hit is lifted off the ground and cannot move nor attack until it lands (0.3 s). Aiming longer charges it: the reach grows evenly up to +75% after 2 s of holding the button (the preview grows with it).
+- **Slash (right click):** an arc, less reach and damage than the stab. Costs ammo. Hitting a rival gives +50% speed and a cyan bubble shield (50% less damage, does not stack with the shield card: the stronger one counts) for 0.3 s. Aiming longer charges it like the stab: up to +50% reach, +50% cone (120 to 180 degrees) and twice the time of the speed bonus and shield (0.6 s) after 2 s.
 - Both mouse attacks share a cooldown of about 0.8 s.
 - **Spin (keep turning the mouse wheel; Space and Shift were dropped because of keyboard ghosting):** +100% speed and no mouse attacks while held. The crab spins fast with the knife straight forward, hitting everyone the knife touches (the knife turns with the crab). Every full turn (0.1 s for now) costs some ammo. With no ammo, the wheel does nothing until enough ammo has been reloaded (the ammo bar blinks meanwhile). A stun or a mouse attack only pauses the spin: it resumes while the wheel keeps turning.
 - Health is much larger than damage: killing someone should be hard until upgrades stack up.
@@ -119,7 +119,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 ### Upgrades (gold border)
 
 - **Golden krill:** +30% max health. Permanent.
-- **Bubble shield (cyan):** take 80% less damage. Lasts one round.
+- **Bubble shield (cyan):** take 50% less damage (was 80%: matches the slash bubble; the two do not stack). Lasts one round.
 - **1-3 red knives:** +10% damage each. Permanent.
 - **1-3 red crab claws:** +7% reload speed each. Permanent.
 - **1-3 cyan knives:** +15% knife size each. Permanent. Increases the reach of every attack (mouse and spin).
@@ -156,3 +156,8 @@ The crab stats in code (`stats` in `entities/crab.js`) already have one multipli
 | 2026-12-23 | Spin only on the mouse wheel (Space and Shift removed) | - |
 | 2026-12-23 | Slippery arena wall: pushing into it turns the whole speed along it, never slower than the controls ask; it slides the way the controls push along the wall (where friction would have dragged it) and stops where they push straight into it | - |
 | 2026-12-23 | Outer ring speed bonus +50% -> +100% -> +70% (to playtest) | - |
+| 2026-12-23 | Charged stab: reach up to +75% after aiming 2 s (online, the host times the aiming) | - |
+| 2026-12-23 | Charged slash too: up to +50% reach and +50% cone (120 -> 180 degrees) after aiming 2 s | - |
+| 2026-12-23 | Slash rework: a hit gives +50% speed (was +40%) and a bubble shield (-50% damage) for 0.3 s | - |
+| 2026-12-23 | Shield card 80% -> 50%; the charge also lengthens the slash hit bonus and shield, up to 0.6 s; slash hits count along the whole line from the claw to the tip (a charged slash skipped close crabs) | - |
+| 2026-12-23 | Spin damage 0.8 -> 1.4 per turn: 0.35 per ammo, like the slash (up close, the spin gives speed and the slash gives a shield) | - |

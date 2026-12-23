@@ -7,7 +7,7 @@
 import { MATCH } from '../config.js';
 import { clamp, damp } from '../core/math.js';
 import { createRng } from '../core/rng.js';
-import { idleIntent } from '../entities/crab.js';
+import { aimAttack, idleIntent } from '../entities/crab.js';
 import { createEffects, drawWorld } from '../scenes/play-render.js';
 import { botIntent, createBrain } from '../systems/bot.js';
 import { createHumanControls, readHumanIntent } from '../systems/controls.js';
@@ -31,6 +31,7 @@ export function readGuestIntent(d, into) {
   into.aim = Number.isFinite(Number(d?.aim)) ? Number(d.aim) : into.aim;
   into.spin = d?.spin === true;
   into.spinDir = d?.dir === -1 ? -1 : 1;
+  into.preview = d?.pv === 'stab' || d?.pv === 'slash' ? d.pv : null; // the host times the aiming (charge) from it
   // Attacks are latched until the host's next step uses them.
   into.stab = into.stab || d?.stab === true;
   into.slash = into.slash || d?.slash === true;
@@ -120,8 +121,9 @@ export function createOnlinePlayScene(game) {
   function guestStep(dt) {
     const me = world.crabs[selfId];
     const intent = readHumanIntent(controls, game.input, me, dt);
-    me.preview = intent.preview; // drawn locally: the host does not need it
-    const msg = { mx: intent.moveX, my: intent.moveY, aim: Number(intent.aim.toFixed(3)), spin: intent.spin, dir: intent.spinDir, stab: intent.stab, slash: intent.slash };
+    me.preview = intent.preview; // drawn locally, with the charge counted locally too
+    aimAttack(me, intent.preview, dt);
+    const msg = { mx: intent.moveX, my: intent.moveY, aim: Number(intent.aim.toFixed(3)), spin: intent.spin, dir: intent.spinDir, stab: intent.stab, slash: intent.slash, pv: intent.preview };
     const key = JSON.stringify(msg);
     inputTimer -= dt;
     // Attack messages always go out (two stabs in a row look the same); the rest only on change.

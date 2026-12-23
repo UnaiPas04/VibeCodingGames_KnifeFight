@@ -16,7 +16,7 @@ const TAU = Math.PI * 2;
  * @property {boolean} slash Start a slash (right button released).
  * @property {boolean} spin Spin while wanted (the mouse wheel keeps turning).
  * @property {number} spinDir 1 clockwise, -1 counterclockwise.
- * @property {'stab' | 'slash' | null} preview Attack being aimed (button held): only drawn, no effect on rules.
+ * @property {'stab' | 'slash' | null} preview Attack being aimed (button held): drawn, and aiming charges the attack.
  */
 
 /**
@@ -32,7 +32,7 @@ const TAU = Math.PI * 2;
 
 /** @typedef {'rest' | 'stab' | 'slash' | 'spin'} KnifeMode */
 /** @typedef {{angle: number, offset: number, length: number, mode: KnifeMode}} KnifePose */
-/** @typedef {{kind: 'stab' | 'slash', t: number}} Attack */
+/** @typedef {{kind: 'stab' | 'slash', t: number, extend: number, arc: number, charge?: number}} Attack  extend: knife travel, in knife lengths; arc: slash cone (radians); charge: 0 to 1. */
 /** @typedef {{type: string, [key: string]: any}} GameEvent  World output, re-emitted on the event bus by the scene. */
 
 /** @returns {Intent} */
@@ -75,6 +75,7 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, a
     stun: 0, // cannot move nor attack while > 0 (lifted off the ground)
     stunTotal: 0, // length of the current stun, for the lift animation
     slashBonus: 0, // speed bonus time after a slash hit
+    shield: 0, // bubble shield time after a slash hit (less damage taken)
     fury: 0, // reload bonus time
     inRing: false, // inside the outer ring (faster); set by the world every step
     /** @type {Attack | null} */
@@ -87,8 +88,11 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, a
     spinWanted: false, // the player wants to spin (the ammo bar blinks when it cannot)
     /** @type {'stab' | 'slash' | null} */
     preview: null, // attack being aimed, for the preview drawing
+    /** @type {'stab' | 'slash' | null} */
+    aimKind: null, // attack being charged (button held)...
+    aimTime: 0, // ...for this many seconds: more reach (and a wider slash), see attackCharge
     /** Attack asked for while not allowed yet; fires if it becomes allowed within ATTACKS.buffer. */
-    /** @type {{kind: 'stab' | 'slash', time: number} | null} */
+    /** @type {{kind: 'stab' | 'slash', time: number, aimed: number} | null} */
     queued: null,
     stats: baseStats(),
     /** Knife pose at the start of the step: hits are swept from it to the current pose. */
@@ -129,11 +133,49 @@ export function liftHeight(c, peak) {
 export const knifeLength = (c) => KNIFE.length * c.stats.knifeScale;
 
 /**
- * Farthest point a mouse attack reaches, measured from the crab's center.
+ * How charged an attack aimed for some seconds is: 0 (a quick click) to 1 (aimed chargeTime or more).
+ * @param {'stab' | 'slash'} kind
+ * @param {number} aimed Seconds.
+ */
+export const attackCharge = (kind, aimed) => Math.min(Math.max(aimed, 0) / ATTACKS[kind].chargeTime, 1);
+
+/**
+ * Farthest point a mouse attack reaches, measured from the crab's center. The longer it was
+ * aimed, the further: up to +chargeReach after chargeTime seconds.
  * @param {Crab} c
  * @param {'stab' | 'slash'} kind
+ * @param {number} [aimed] Seconds the attack was aimed.
  */
-export const attackReach = (c, kind) => c.r + KNIFE.gap + knifeLength(c) * (1 + ATTACKS[kind].extend);
+export function attackReach(c, kind, aimed = 0) {
+  const base = c.r + KNIFE.gap + knifeLength(c) * (1 + ATTACKS[kind].extend);
+  return base * (1 + ATTACKS[kind].chargeReach * attackCharge(kind, aimed));
+}
+
+/** Cone a slash sweeps, in radians: wider the longer it was aimed. @param {number} [aimed] Seconds. */
+export const slashArc = (aimed = 0) => ATTACKS.slash.arc * (1 + ATTACKS.slash.chargeArc * attackCharge('slash', aimed));
+
+/** Seconds the crab has been aiming this kind of attack (0 for any other). @param {Crab} c @param {'stab' | 'slash'} kind */
+export const aimedFor = (c, kind) => (c.aimKind === kind ? c.aimTime : 0);
+
+/**
+ * Knife travel of an attack, in knife lengths, so that it reaches attackReach.
+ * @param {Crab} c
+ * @param {'stab' | 'slash'} kind
+ * @param {number} aimed
+ */
+const attackExtend = (c, kind, aimed) => (attackReach(c, kind, aimed) - c.r - KNIFE.gap) / knifeLength(c) - 1;
+
+/**
+ * Count how long the current attack has been aimed (button held); switching or releasing starts
+ * again from 0. Guests run it for their own crab too, to draw the preview.
+ * @param {Crab} c
+ * @param {'stab' | 'slash' | null} preview
+ * @param {number} dt
+ */
+export function aimAttack(c, preview, dt) {
+  c.aimTime = preview && preview === c.aimKind ? c.aimTime + dt : preview ? dt : 0;
+  c.aimKind = preview;
+}
 
 /**
  * Could a mouse attack start right now (used to dim the preview)?
@@ -164,13 +206,13 @@ export function knifePose(c) {
   if (c.attack?.kind === 'stab') {
     const p = c.attack.t / ATTACKS.stab.duration;
     const outAndBack = p < 0.5 ? p * 2 : (1 - p) * 2;
-    return { angle: c.aim, offset: ATTACKS.stab.extend * length * outAndBack, length, mode: 'stab' };
+    return { angle: c.aim, offset: c.attack.extend * length * outAndBack, length, mode: 'stab' };
   }
   if (c.attack?.kind === 'slash') {
     const p = c.attack.t / ATTACKS.slash.duration;
-    const angle = c.aim - ATTACKS.slash.arc / 2 + ATTACKS.slash.arc * p;
+    const angle = c.aim - c.attack.arc / 2 + c.attack.arc * p;
     // Out fast, held out across the cone, back fast (sqrt flattens the sine's top).
-    return { angle, offset: ATTACKS.slash.extend * length * Math.sqrt(Math.sin(Math.PI * p)), length, mode: 'slash' };
+    return { angle, offset: c.attack.extend * length * Math.sqrt(Math.sin(Math.PI * p)), length, mode: 'slash' };
   }
   return { angle: c.aim, offset: 0, length, mode: 'rest' };
 }
@@ -204,6 +246,7 @@ export function updateCrab(c, intent, dt, events) {
   c.cooldown = Math.max(0, c.cooldown - dt);
   c.stun = Math.max(0, c.stun - dt);
   c.slashBonus = Math.max(0, c.slashBonus - dt);
+  c.shield = Math.max(0, c.shield - dt);
   c.fury = Math.max(0, c.fury - dt);
   c.spinWanted = intent.spin;
   c.spinDir = intent.spinDir < 0 ? -1 : 1;
@@ -222,13 +265,15 @@ export function updateCrab(c, intent, dt, events) {
   if (!stunned && !c.attack) c.aim = intent.aim;
 
   const requested = intent.stab ? 'stab' : intent.slash ? 'slash' : null;
-  if (requested) c.queued = { kind: requested, time: ATTACKS.buffer };
+  // The release ends the aiming: the charge it built goes with the attack.
+  if (requested) c.queued = { kind: requested, time: ATTACKS.buffer, aimed: aimedFor(c, requested) };
+  aimAttack(c, intent.preview, dt);
   if (c.queued) {
-    const { kind } = c.queued;
+    const { kind, aimed } = c.queued;
     if (canAttack(c, kind)) {
       c.queued = null;
       c.ammo -= ATTACKS[kind].cost;
-      c.attack = { kind, t: 0 };
+      c.attack = { kind, t: 0, extend: attackExtend(c, kind, aimed), arc: kind === 'slash' ? slashArc(aimed) : 0, charge: attackCharge(kind, aimed) };
       c.cooldown = LONGEST_COOLDOWN;
       c.touching.clear(); // a new attack is a new contact
       events.push({ type: 'attack', crab: c.id, kind });
@@ -314,7 +359,9 @@ export function spinBlockReason(c) {
  * @param {number} amount Before the victim's own multipliers.
  */
 export function damageCrab(c, amount) {
-  const taken = Math.min(c.hp, amount * c.stats.damageTakenMul);
+  // Shields do not stack: the stronger one (card or slash bubble) counts.
+  const shieldMul = c.shield > 0 ? 1 - ATTACKS.slash.shield : 1;
+  const taken = Math.min(c.hp, amount * Math.min(c.stats.damageTakenMul, shieldMul));
   c.hp -= taken;
   if (c.hp <= 0) {
     c.hp = 0;

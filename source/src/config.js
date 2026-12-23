@@ -29,6 +29,14 @@ export const ARENA = {
   y: 180 // center y
 };
 
+/** The arm and claw that hold the knife (drawing only): the arm stretches as the knife goes out. */
+export const ARM = {
+  mouth: 0.75, // half the opening of the claw around the knife handle, in radians
+  pincer: 3.6, // claw radius
+  root: 0.55, // where the arm leaves the body: radians to the side of the knife
+  width: 2.6
+};
+
 /**
  * Mouse attack cooldowns: after any stab or slash, the next stab waits stab.cooldown and the next
  * slash waits slash.cooldown (both counted from the start of the last attack). Spin: mouse wheel.
@@ -38,27 +46,34 @@ export const ATTACKS = {
   buffer: 0.25, // an attack released this many seconds before it is allowed still fires when it is
   slash: {
     arc: (120 * Math.PI) / 180, // cone swept in front of the crab: 120 degrees
-    bonusTime: 0.3, // seconds the speed bonus of a slash hit lasts
+    bonusTime: 0.3, // seconds the speed bonus and the shield of an uncharged slash hit last
+    chargeArc: 0.5, // aiming longer (holding the button) adds up to +50% cone (120 -> 180 degrees)...
+    chargeBonusTime: 1, // ...up to +100% time for the hit's speed bonus and shield (0.3 -> 0.6 s)...
+    chargeReach: 0.5, // ...and up to +50% reach...
+    chargeTime: 2, // ...both growing evenly until this many seconds of aiming
     cooldown: 0.48, // seconds since the last mouse attack before a slash (0.6 of the stab's)
     cost: 19.5, // ammo
     damage: 6.825, // 0.35 damage per ammo
     duration: 0.18,
     extend: 1.4, // pushes the knife out for most of the sweep: less reach than the stab
-    speedBonus: 0.4 // +40% speed for the attacker on a hit, for bonusTime
+    shield: 0.5, // a hit also wraps the attacker in a bubble that takes 50% less damage, for bonusTime (does not stack with the shield card: the stronger one counts)
+    speedBonus: 0.5 // +50% speed for the attacker on a hit, for bonusTime
   },
   spin: {
     costPerTurn: 4, // ammo
-    damage: 0.8, // per knife contact (about one per turn on a crab in reach): 0.2 damage per ammo, the spin is mostly for moving
+    damage: 1.4, // per knife contact (about one per turn on a crab in reach): 0.35 damage per ammo, the same as the slash
     minAmmo: 20, // after running dry, ammo needed before the spin starts again
     speedBonus: 1.0, // +100% speed while spinning
     turnTime: 0.1 // seconds per full turn; one ammo payment per turn
   },
   stab: {
+    chargeReach: 0.75, // aiming longer (holding the button) adds up to +75% reach...
+    chargeTime: 2, // ...growing evenly until this many seconds of aiming
     cooldown: 0.8, // seconds since the last mouse attack before a stab
     cost: 32.5, // ammo
     damage: 16.25, // 0.5 damage per ammo: the hardest attack to land hits hardest
     duration: 0.28, // knife out and back; the attacker cannot move meanwhile
-    extend: 3.37, // travel distance, in knife lengths (so it grows with knife size); reach ~71 with the base knife
+    extend: 3.37, // travel distance, in knife lengths (so it grows with knife size); reach ~71 with the base knife, uncharged
     stun: 0.3 // the victim cannot move nor attack for this long
   }
 };
@@ -212,6 +227,13 @@ export const PREVIEW = {
   blocked: 'rgba(255,255,255,0.07)', // cooldown or spinning: releasing does nothing
   color: 'rgba(255,255,255,0.22)', // ready: releasing attacks
   noAmmo: 'rgba(255,92,120,0.3)' // not enough ammo for that attack
+};
+
+/** Bubble drawn around a crab while a shield is on (slash hit). */
+export const SHIELD = {
+  edge: 'rgba(150,240,255,0.75)',
+  fill: 'rgba(80,220,255,0.25)', // cyan, see-through
+  pad: 5 // gap between the body and the bubble
 };
 
 /**

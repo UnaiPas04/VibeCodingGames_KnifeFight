@@ -1,8 +1,8 @@
 // Draws the Phase A combat world on the canvas (greybox shapes). Reads world data, never changes it.
 
-import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, VIEW } from '../config.js';
+import { AMMO, ARENA, ARM, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
 import { mixHex } from '../core/color.js';
-import { attackReach, canAttack, knifePose, knifeSegment, liftHeight } from '../entities/crab.js';
+import { aimedFor, attackReach, canAttack, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
 
 const TAU = Math.PI * 2;
@@ -103,7 +103,8 @@ function drawArena(ctx) {
  */
 function drawPreview(ctx, c, kind) {
   const inner = c.r + KNIFE.gap;
-  const outer = attackReach(c, kind);
+  const aimed = aimedFor(c, kind); // the preview grows while the attack charges
+  const outer = attackReach(c, kind, aimed);
   ctx.fillStyle = c.ammo < ATTACKS[kind].cost ? PREVIEW.noAmmo : canAttack(c, kind) ? PREVIEW.color : PREVIEW.blocked;
   ctx.beginPath();
   if (kind === 'stab') {
@@ -115,8 +116,8 @@ function drawPreview(ctx, c, kind) {
     ctx.lineTo(c.x + dx * outer + dy * half, c.y + dy * outer - dx * half);
     ctx.lineTo(c.x + dx * inner + dy * half, c.y + dy * inner - dx * half);
   } else {
-    const from = c.aim - ATTACKS.slash.arc / 2;
-    const to = c.aim + ATTACKS.slash.arc / 2;
+    const from = c.aim - slashArc(aimed) / 2;
+    const to = c.aim + slashArc(aimed) / 2;
     ctx.arc(c.x, c.y, outer, from, to);
     ctx.arc(c.x, c.y, inner, to, from, true);
   }
@@ -150,6 +151,47 @@ function drawPickup(ctx, p, time) {
     ctx.fill();
   }
   ctx.restore();
+}
+
+/**
+ * The knife, held by a claw at its handle, and the arm from the body to that claw. The arm
+ * stretches as far as the knife goes out (stab, slash).
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../entities/crab.js').Crab} c
+ */
+function drawKnifeArm(ctx, c) {
+  const pose = knifePose(c);
+  const s = knifeSegment(c, pose);
+  const root = pose.angle + ARM.root; // the arm leaves the body a little to the side
+  ctx.lineCap = 'round';
+  // Arm: dark edge first, then the crab color.
+  ctx.beginPath();
+  ctx.moveTo(c.x + Math.cos(root) * c.r * 0.8, c.y + Math.sin(root) * c.r * 0.8);
+  ctx.lineTo(s.x1, s.y1);
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  ctx.lineWidth = ARM.width + 1.5;
+  ctx.stroke();
+  ctx.strokeStyle = c.color;
+  ctx.lineWidth = ARM.width;
+  ctx.stroke();
+  // Blade
+  ctx.beginPath();
+  ctx.moveTo(s.x1, s.y1);
+  ctx.lineTo(s.x2, s.y2);
+  ctx.strokeStyle = KNIFE.color;
+  ctx.lineWidth = KNIFE.width;
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  // Claw on the handle: open towards the blade, which comes out of its mouth.
+  ctx.beginPath();
+  ctx.moveTo(s.x1, s.y1);
+  ctx.arc(s.x1, s.y1, ARM.pincer, pose.angle + ARM.mouth, pose.angle + TAU - ARM.mouth);
+  ctx.closePath();
+  ctx.fillStyle = c.color;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
 }
 
 /**
@@ -194,10 +236,10 @@ function drawCrab(ctx, c, isHuman) {
     ctx.stroke();
   }
 
-  // Body with two claws facing the aim.
+  // Body with two claws facing the aim; with a knife, the right claw holds it (drawn with the knife).
   const facing = c.spinning ? c.spinAngle : c.aim;
   ctx.fillStyle = c.color;
-  for (const side of [-1, 1]) {
+  for (const side of c.alive && c.armed ? [-1] : [-1, 1]) {
     const a = facing + side * 0.7;
     circle(ctx, c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r, c.r * 0.4);
     ctx.fill();
@@ -215,16 +257,15 @@ function drawCrab(ctx, c, isHuman) {
     ctx.fill();
   }
 
-  if (c.alive && c.armed) {
-    const s = knifeSegment(c, knifePose(c));
-    ctx.strokeStyle = KNIFE.color;
-    ctx.lineWidth = KNIFE.width;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(s.x1, s.y1);
-    ctx.lineTo(s.x2, s.y2);
+  if (c.alive && c.armed) drawKnifeArm(ctx, c);
+  if (c.alive && c.shield > 0) {
+    // Slash hit: a see-through cyan bubble around the crab.
+    circle(ctx, c.x, c.y, c.r + SHIELD.pad);
+    ctx.fillStyle = SHIELD.fill;
+    ctx.fill();
+    ctx.strokeStyle = SHIELD.edge;
+    ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.lineCap = 'butt';
   }
   ctx.restore();
   ctx.globalAlpha = 1;

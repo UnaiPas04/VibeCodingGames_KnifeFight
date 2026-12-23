@@ -77,6 +77,7 @@ test('a slash hit gives the attacker a speed bonus', () => {
   }
   assert.ok(events.some((e) => e.type === 'hit' && e.mode === 'slash'));
   assert.ok(a.slashBonus > 0);
+  assert.ok(a.shield > 0, 'a slash hit also wraps the attacker in the bubble');
 });
 
 test('a fast spin hits a nearby crab about once per turn, not more', () => {
@@ -263,11 +264,11 @@ test('harder bots win more fights than easier ones', () => {
   assert.ok(hardWins >= 5, `hard won ${hardWins} of 6`);
 });
 
-test('damage per ammo: stab 0.5, slash 0.35, spin 0.2', () => {
+test('damage per ammo: stab 0.5, slash and spin 0.35', () => {
   const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) < 1e-9;
   assert.ok(near(ATTACKS.stab.damage / ATTACKS.stab.cost, 0.5));
   assert.ok(near(ATTACKS.slash.damage / ATTACKS.slash.cost, 0.35));
-  assert.ok(near(ATTACKS.spin.damage / ATTACKS.spin.costPerTurn, 0.2));
+  assert.ok(near(ATTACKS.spin.damage / ATTACKS.spin.costPerTurn, 0.35));
 });
 
 test('static and unarmed bots have no knife; people and fighting bots do', () => {
@@ -311,4 +312,41 @@ test('a static bot stays put; an unarmed bot walks around but never attacks', ()
   assert.ok(walked[1] > 100, `the unarmed bot walks (${walked[1]})`);
   assert.ok(!attacks.has(still.id) && !attacks.has(walker.id), 'neither attacks');
   assert.ok(attacks.has(2), 'the normal bot does attack');
+});
+
+test('a charged slash hit makes the speed bonus and shield last longer', () => {
+  /** Longest shield seen after a slash aimed this many seconds. @param {number} aimed */
+  const shieldAfter = (aimed) => {
+    const [a, v] = pair(TOUCH);
+    v.aim = Math.PI / 2;
+    for (let i = 0; i < Math.round(aimed / DT); i++) updateCrab(a, { ...idleIntent(), preview: 'slash' }, DT, []);
+    a.touching.add(v.id); // already touching: only the new attack counts
+    const events = [];
+    updateCrab(a, { ...idleIntent(), slash: true }, DT, events);
+    let longest = 0;
+    for (let i = 0; i < 12; i++) {
+      resolveKnifeHits([a, v], events);
+      longest = Math.max(longest, a.shield, a.slashBonus);
+      updateCrab(a, idleIntent(), DT, events);
+    }
+    assert.ok(events.some((e) => e.type === 'hit' && e.mode === 'slash'));
+    return longest;
+  };
+  const base = ATTACKS.slash.bonusTime;
+  assert.ok(Math.abs(shieldAfter(0) - base) < 1e-9, 'a quick slash: the base time');
+  assert.ok(Math.abs(shieldAfter(ATTACKS.slash.chargeTime) - base * (1 + ATTACKS.slash.chargeBonusTime)) < 1e-9, 'fully charged: longer');
+});
+
+test('a fully charged slash still hits a crab right next to the attacker', () => {
+  const [a, v] = pair(CRAB.radius * 2 + 1); // bodies almost touching
+  v.aim = Math.PI / 2;
+  for (let i = 0; i < Math.round(ATTACKS.slash.chargeTime / DT); i++) updateCrab(a, { ...idleIntent(), preview: 'slash' }, DT, []);
+  a.touching.add(v.id);
+  const events = [];
+  updateCrab(a, { ...idleIntent(), slash: true }, DT, events);
+  for (let i = 0; i < 12; i++) {
+    resolveKnifeHits([a, v], events);
+    updateCrab(a, idleIntent(), DT, events);
+  }
+  assert.ok(events.some((e) => e.type === 'hit' && e.mode === 'slash'));
 });

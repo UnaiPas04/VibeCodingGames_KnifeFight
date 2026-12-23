@@ -8,6 +8,7 @@ import { idleIntent, stunCrab } from '../source/src/entities/crab.js';
 import { readGuestIntent } from '../source/src/net/online-play.js';
 import { normalizeCode, randomCode } from '../source/src/net/room.js';
 import { applySnapshot, decodeSnapshot, encodeSnapshot, extrapolate } from '../source/src/net/snapshot.js';
+import { practiceLineup } from '../source/src/systems/lineup.js';
 import { createWorld, stepWorld } from '../source/src/systems/world.js';
 
 const lineup = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: CRAB_COLORS[i], bot: false }));
@@ -30,7 +31,7 @@ test('snapshots round-trip every crab and pickup field', () => {
   c.spinWanted = true;
   c.spinDir = -1;
   c.spinAngle = 1.25;
-  c.attack = { kind: 'slash', t: 0.05 };
+  c.attack = { kind: 'slash', t: 0.05, extend: 1.4 };
   stunCrab(host.crabs[2], 0.3);
   host.crabs[0].alive = false;
   const bytes = new Uint8Array(encodeSnapshot(host, 9).buffer);
@@ -43,7 +44,7 @@ test('snapshots round-trip every crab and pickup field', () => {
   const guest = createWorld(lineup(3));
   const targets = applySnapshot(guest, snap);
   const g = guest.crabs[1];
-  assert.deepEqual([g.hp, g.ammo, g.spinning, g.spinWanted, g.spinDir, g.attack?.kind], [77.5, 12, true, true, -1, 'slash']);
+  assert.deepEqual([g.hp, g.ammo, g.spinning, g.spinWanted, g.spinDir, g.attack?.kind, g.attack?.extend.toFixed(3)], [77.5, 12, true, true, -1, 'slash', '1.400']);
   assert.ok(Math.abs(g.spinAngle - 1.25) < 1e-6);
   assert.ok(Math.abs(guest.crabs[2].stunTotal - 0.3) < 1e-6);
   assert.equal(guest.crabs[0].alive, false);
@@ -69,4 +70,19 @@ test('the host cleans guest input and keeps attacks until they are used', () => 
   assert.deepEqual([intent.moveX, intent.moveY, intent.aim, intent.spin, intent.spinDir, intent.stab], [1, -1, 0, false, -1, true]);
   readGuestIntent({ mx: 0, my: 0, aim: 1 }, intent); // a later message without the attack
   assert.equal(intent.stab, true, 'still waiting for the host step');
+});
+
+test('the host reads the aimed attack from guest input, so it can time the stab charge', () => {
+  const intent = idleIntent();
+  readGuestIntent({ pv: 'stab' }, intent);
+  assert.equal(intent.preview, 'stab');
+  readGuestIntent({ pv: 'anything' }, intent);
+  assert.equal(intent.preview, null);
+});
+
+test('snapshots tell guests when a crab has the slash bubble on', () => {
+  const world = createWorld(practiceLineup('Me', 1, 'normal', (n) => `Bot ${n}`));
+  world.crabs[1].shield = 0.2;
+  const snap = decodeSnapshot(encodeSnapshot(world, 1));
+  assert.deepEqual(snap.crabs.map((c) => c.shield), [0, 1]);
 });
