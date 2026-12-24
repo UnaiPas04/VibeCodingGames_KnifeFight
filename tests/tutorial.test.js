@@ -245,3 +245,45 @@ test('aim video: played with the real rules, krill only for the knives that land
   assert.ok(Math.abs(landed[0].x) > 0.5, 'the miss lands well off the krill');
   for (const l of landed.slice(1)) assert.ok(Math.abs(l.x) < 0.1, 'the hits land in the krill');
 });
+
+test('simon video: the pointer clicks each shell of the sequence and waits off the shells while it shows', async () => {
+  const { TRIALS } = await import('../source/src/config.js');
+  const { litShell, shellAt } = await import('../source/src/systems/trials/simon.js');
+  const demo = createDemo(trialStep('simon'), 6);
+  assert.equal(demoFrame(demo).pointer, true);
+  const trial = /** @type {any} */ (demo.match?.trial);
+  const player = () => trial.players[0];
+  assert.equal(player().bot, null, 'a scripted person, not a bot');
+  let lastClick = null;
+  while (!stepDemo(demo, DT).restarted) {
+    const s = player().state;
+    const at = /** @type {any} */ (demo.input).cursor;
+    if (s.last && s.last !== lastClick) {
+      lastClick = s.last;
+      assert.equal(shellAt(at.x, at.y), s.last.shell, 'the click is on the pointed shell');
+    }
+    if (litShell(trial.seed, s, trial.time) >= 0) assert.equal(shellAt(at.x, at.y), -1, 'no shell hidden while the sequence lights');
+  }
+  assert.equal(player().score, TRIALS.simon.goal);
+});
+
+test('reflex video: it clicks after "Click!" shows, with the pointer on the button under the text', async () => {
+  const { TRIALS } = await import('../source/src/config.js');
+  const demo = createDemo(trialStep('reflex'), 6);
+  assert.equal(demoFrame(demo).pointer, true);
+  const trial = /** @type {any} */ (demo.match?.trial); // the video starts over with a new trial at the end
+  const player = () => trial.players[0];
+  assert.equal(player().bot, null, 'a scripted person, not a bot');
+  const spot = TRIALS.reflex.spot;
+  let clicks = 0;
+  while (!stepDemo(demo, DT).restarted) {
+    if (!demo.input?.left) continue;
+    clicks++;
+    const at = demo.input.cursor;
+    assert.ok(Math.hypot(at.x - spot.x, at.y - spot.y) < spot.radius, 'on the button');
+    assert.ok(at.y - spot.y > 20, 'under the text');
+  }
+  assert.ok(clicks > 0);
+  assert.equal(player().score, TRIALS.reflex.goal);
+  assert.equal(player().state.earlyAt, null, 'never too soon');
+});

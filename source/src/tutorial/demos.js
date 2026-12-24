@@ -10,6 +10,8 @@ import { createMatch, startTrial } from '../systems/match.js';
 import { TRIAL_KINDS, stepTrial, trialAct, trialPlayer } from '../systems/trial.js';
 import { createAimPlayer, knifeAt, throwKnife } from '../systems/trials/aim.js';
 import { GOLD_PAIR, cardRect as pairsCardRect } from '../systems/trials/pairs.js';
+import { nextKrill, snap } from '../systems/trials/reflex.js';
+import { clickShell, sequence, shellCenter, showTime } from '../systems/trials/simon.js';
 import { createWorld, stepWorld } from '../systems/world.js';
 
 /** Step id of a trial's video. @param {string} kind */
@@ -205,7 +207,7 @@ export const TRIAL_DEMO = {
   camera: { x: TRIALS.layout.x, y: CY, zoom: 1 },
   level: /** @type {const} */ ('hard'),
   keyTrials: ['current'], // played with WASD (the others with clicks)
-  pointerTrials: ['fishing', 'pairs'] // the pointer is shown where the player aims
+  pointerTrials: ['fishing', 'pairs', 'simon', 'reflex'] // the pointer is shown where the player aims
 };
 
 /**
@@ -304,20 +306,71 @@ export function aimTimeline(player) {
 }
 
 /**
+ * The simon video's clicks: each sequence repeated right, a moment after it was shown, one shell
+ * after another; between sequences the pointer goes back to the middle, off the shells, so it
+ * hides none while they light. Clicked by the real rules on a copy of the player.
+ * @param {import('../systems/trial.js').Trial} trial
+ * @param {import('../systems/trials/simon.js').SimonPlayer} player The player's state at the start.
+ * @returns {ScriptedAction[]}
+ */
+export function simonTimeline(trial, player) {
+  const { clickGap, firstWait } = TUTORIAL.simon;
+  const me = { state: structuredClone(player) };
+  const rest = { x: TRIALS.simon.shell.x, y: TRIALS.simon.shell.y };
+  /** @type {ScriptedAction[]} */
+  const clicks = [];
+  while (me.state.level < TRIALS.simon.goal) {
+    const seq = sequence(trial.seed, me.state.level);
+    let t = me.state.showFrom + showTime(seq.length) + firstWait;
+    seq.forEach((shell, k) => {
+      if (!clickShell(trial, /** @type {any} */ (me), shell, t)) throw new Error('simonTimeline: a click went wrong');
+      clicks.push({ at: t, act: { shell }, point: shellCenter(shell), ...(k === seq.length - 1 ? { rest } : {}) });
+      t += clickGap;
+    });
+  }
+  return clicks;
+}
+
+/**
+ * The reflex video's clicks: each a short reaction after "Click!" shows. The pointer stays on the
+ * button, under its text. Clicked by the real rules on a copy of the player.
+ * @param {import('../systems/trial.js').Trial} trial
+ * @param {import('../systems/trials/reflex.js').ReflexPlayer} player The player's state at the start.
+ * @param {import('../core/rng.js').Rng} rng Reaction times.
+ * @returns {ScriptedAction[]}
+ */
+export function reflexTimeline(trial, player, rng) {
+  const { pointer, reactMax, reactMin } = TUTORIAL.reflex;
+  const me = { state: structuredClone(player) };
+  const point = { x: TRIALS.reflex.spot.x + pointer.x, y: TRIALS.reflex.spot.y + pointer.y };
+  /** @type {ScriptedAction[]} */
+  const clicks = [];
+  while (me.state.caught < TRIALS.reflex.goal) {
+    const t = nextKrill(trial.seed, me.state).at + rng.range(reactMin, reactMax);
+    if (snap(trial, /** @type {any} */ (me), t) !== 'hit') throw new Error('reflexTimeline: a click went wrong');
+    clicks.push({ at: t, act: {}, point });
+  }
+  return clicks;
+}
+
+/**
  * @typedef {object} ScriptedAction One action of a scripted trial video.
  * @property {number} at Trial time it happens.
  * @property {object} act The action, as a player's control gives it (without its time).
  * @property {{x: number, y: number}} [point] Where the drawn pointer clicks, in the trials that show it.
+ * @property {{x: number, y: number}} [rest] Where the pointer goes right after (else it stays at point).
  */
 
 /**
- * Trials the player's crab plays from a script instead of a bot: their actions, from the player's
- * state at the start.
- * @type {Record<string, (state: any, rng: import('../core/rng.js').Rng) => ScriptedAction[]>}
+ * Trials the player's crab plays from a script instead of a bot: their actions, from the trial and
+ * the player's state at the start.
+ * @type {Record<string, (trial: import('../systems/trial.js').Trial, state: any, rng: import('../core/rng.js').Rng) => ScriptedAction[]>}
  */
 const TRIAL_SCRIPTS = {
-  aim: (state) => aimTimeline(state).map((a) => ({ at: a.at, act: {} })),
-  pairs: (state, rng) => pairsTimeline(state.board, rng).map((f) => ({ at: f.at, act: { i: f.i }, point: pairsCardCenter(f.i) }))
+  aim: (trial, state) => aimTimeline(state).map((a) => ({ at: a.at, act: {} })),
+  pairs: (trial, state, rng) => pairsTimeline(state.board, rng).map((f) => ({ at: f.at, act: { i: f.i }, point: pairsCardCenter(f.i) })),
+  reflex: reflexTimeline,
+  simon: simonTimeline
 };
 
 /** Center of a card of the pairs board. @param {number} i */
@@ -433,14 +486,18 @@ function loadTrial(demo) {
   demo.match = match;
   demo.world = match.world;
   if (!script) return;
-  demo.flips = script(trialPlayer(trial, HERO_ID)?.state, demo.rng);
-  // The pointer rests on the last card, then moves to the next one just before clicking it.
+  demo.flips = script(trial, trialPlayer(trial, HERO_ID)?.state, demo.rng);
+  // The pointer rests where it last clicked (or at its rest spot), then moves to the next point just before clicking it.
   let from = { x: TRIALS.layout.x, y: CY + 90 };
   demo.flipPath = [{ t: 0, ...from }];
   for (const f of demo.flips) {
     if (!f.point) continue;
     demo.flipPath.push({ t: f.at - TUTORIAL.cursorMove, ...from }, { t: f.at, ...f.point });
     from = f.point;
+    if (f.rest) {
+      demo.flipPath.push({ t: f.at + TUTORIAL.clickTime, ...from }, { t: f.at + TUTORIAL.clickTime + TUTORIAL.cursorMove, ...f.rest });
+      from = f.rest;
+    }
   }
 }
 

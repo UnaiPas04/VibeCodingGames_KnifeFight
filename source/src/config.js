@@ -466,7 +466,9 @@ export const TUTORIAL = {
   keyMoveShare: 0.4, // trials video: a key lights when the crab moves faster than this share of its speed that way
   loopPause: 0.6, // seconds the last frame holds before a video starts again
   pairs: { afterGood: 0.6, afterMiss: 0.9, flipGap: 0.5, start: 0.6 }, // pairs video script: first flip, seconds between the two cards of a turn, and after a pair or a wrong pair
+  reflex: { pointer: { x: 22, y: 30 }, reactMax: 0.4, reactMin: 0.24 }, // the reflex video: the pointer rests on the button this far from its middle (under the text), and clicks between reactMin and reactMax s after "Click!"
   scriptHold: 1.2, // scripted trials: seconds the video goes on after the last flip
+  simon: { clickGap: 0.45, firstWait: 0.5 }, // the simon video: the first click this long after a sequence was shown, then one shell every clickGap s
   trialClip: 6 // seconds each trial's video plays before it starts again (a hard bot plays it)
 };
 
