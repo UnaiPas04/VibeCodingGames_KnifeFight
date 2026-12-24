@@ -1,5 +1,5 @@
-// Pairs trial (Phase B): a board of 8 face-down cards, 4 krill colors twice each. Flip two: equal
-// ones go away, different ones flip back (after a moment, or at once on the next flip). Clearing
+// Pairs trial (Phase B): a board of 8 face-down cards, 4 krill colors twice each (one of them the
+// golden pair). Flip two: equal ones go away, different ones flip back (after a moment, or at once on the next flip). Clearing
 // a board gives golden krill and deals a new one. Every player has their own boards, dealt from
 // the trial seed, so the host can replay a guest's flips. Pure logic.
 
@@ -10,26 +10,32 @@ const PAIRS = TRIALS.pairs;
 /** Cards on a board, and its columns. */
 export const CARDS = 8;
 const COLUMNS = 4;
+/** Krill color of the golden pair (the others are TRIALS.pairs.colors). */
+export const GOLD_PAIR = PAIRS.colors.length;
 
 /**
  * @typedef {object} PairsPlayer
- * @property {number[]} board Krill color of each card (0-3).
+ * @property {number[]} board Krill color of each card (0-3; GOLD_PAIR is the golden one).
  * @property {boolean[]} gone Cards already paired.
  * @property {number[]} open Face-up cards (0, 1 or 2).
  * @property {number} wrongUntil A wrong pair shows until this time.
+ * @property {{cards: number[], until: number} | null} found The last pair found: already gone, but
+ *   shown face up until this time, so the player sees the match before it goes.
+ * @property {number | null} dealAt A cleared board's next one is dealt at this time (after its last
+ *   pair has shown); no flips until then.
  * @property {number} boards Boards cleared.
  * @property {number | null} botNext Bots: when they play next.
  */
 
 /**
- * The n-th board of a player: 4 colors, twice each, shuffled from the seed.
+ * The n-th board of a player: 4 colors (the last one golden), twice each, shuffled from the seed.
  * @param {number} seed
  * @param {number} id
  * @param {number} n
  */
 export function dealBoard(seed, id, n) {
   const rng = createRng(mixSeed(seed, id, n));
-  const cards = [0, 0, 1, 1, 2, 2, 3, 3];
+  const cards = [0, 1, 2, GOLD_PAIR].flatMap((c) => [c, c]);
   for (let i = cards.length - 1; i > 0; i--) {
     const j = rng.int(0, i);
     [cards[i], cards[j]] = [cards[j], cards[i]];
@@ -71,7 +77,8 @@ export const isFaceUp = (s, i, t) => s.open.includes(i) && (s.open.length < 2 ||
 export function flipCard(trial, p, i, t) {
   /** @type {PairsPlayer} */
   const s = p.state;
-  if (t < 0 || !Number.isInteger(i) || i < 0 || i >= CARDS || s.gone[i]) return null;
+  dealDue(trial, p, t);
+  if (t < 0 || s.dealAt !== null || !Number.isInteger(i) || i < 0 || i >= CARDS || s.gone[i]) return null;
   if (s.open.length === 2) s.open = []; // a wrong pair flips back at once (a card of it may be flipped again)
   if (s.open.includes(i)) return null;
   s.open.push(i);
@@ -83,11 +90,27 @@ export function flipCard(trial, p, i, t) {
   }
   s.gone[a] = s.gone[b] = true;
   s.open = [];
+  s.found = { cards: [a, b], until: t + PAIRS.foundShow };
   if (!s.gone.every(Boolean)) return 'good';
   s.boards++;
+  s.dealAt = s.found.until; // the last pair shows first, then the next board comes
+  return 'hit';
+}
+
+/**
+ * Deal a cleared board's next one once its time came (from flips and every step, on every machine).
+ * @param {import('../trial.js').Trial} trial
+ * @param {import('../trial.js').TrialPlayer} p
+ * @param {number} t
+ */
+function dealDue(trial, p, t) {
+  /** @type {PairsPlayer} */
+  const s = p.state;
+  if (s.dealAt === null || t < s.dealAt) return;
   s.board = dealBoard(trial.seed, p.id, s.boards);
   s.gone = s.board.map(() => false);
-  return 'hit';
+  s.dealAt = null;
+  s.found = null;
 }
 
 /** @type {import('../trial.js').TrialRules} */
@@ -97,7 +120,10 @@ export const pairsRules = {
   cursors: false,
   createPlayer: (trial, id) => {
     const board = dealBoard(trial.seed, id, 0);
-    return /** @type {PairsPlayer} */ ({ board, gone: board.map(() => false), open: [], wrongUntil: 0, boards: 0, botNext: null });
+    return /** @type {PairsPlayer} */ ({ board, gone: board.map(() => false), open: [], wrongUntil: 0, found: null, dealAt: null, boards: 0, botNext: null });
+  },
+  update(trial) {
+    for (const p of trial.players) dealDue(trial, p, trial.time);
   },
   control(trial, p, input) {
     const i = input.pressed ? cardAt(input.x, input.y) : -1;
@@ -108,6 +134,7 @@ export const pairsRules = {
     /** @type {PairsPlayer} */
     const s = p.state;
     const t = trial.time;
+    if (s.dealAt !== null) return []; // the cleared board's last pair is showing
     s.botNext ??= t + rng.range(PAIRS.botWaitMin, PAIRS.botWaitMax);
     if (t < s.botNext) return [];
     s.botNext = t + rng.range(PAIRS.botWaitMin, PAIRS.botWaitMax);

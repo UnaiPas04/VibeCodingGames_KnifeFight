@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Knife Fight - Shape editor</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        --bg: #0b0b12;
+        --panel: #16161f;
+        --panel-2: #1d1d29;
+        --line: #2a2a38;
+        --text: #f1f1f6;
+        --muted: #9a9ab0;
+        --accent: #f4d35e;
+        --accent-ink: #1a1500;
+        --danger: #ff5d73;
+        --ok: #8ce99a;
+        --radius: 8px;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        font-size: 13px;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+      }
+      body {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        overflow: hidden;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 5px 10px;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: #44445a;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      button.primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: var(--accent);
+        font-weight: 700;
+      }
+      button.on {
+        background: #3a3320;
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      select,
+      input[type='text'],
+      input[type='number'] {
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 4px 6px;
+        min-width: 0;
+      }
+      input[type='number'] {
+        width: 64px;
+      }
+      input[type='color'] {
+        width: 34px;
+        height: 26px;
+        padding: 0 2px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      input[type='range'] {
+        flex: 1;
+        min-width: 0;
+        accent-color: var(--accent);
+      }
+      header {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+      header h1 {
+        font-size: 15px;
+        margin: 0 10px 0 0;
+        white-space: nowrap;
+      }
+      header .status {
+        flex: 1;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .status.error {
+        color: var(--danger);
+      }
+      .status.ok {
+        color: var(--ok);
+      }
+      #name {
+        width: 150px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: auto 1fr 330px;
+        min-height: 0;
+      }
+      .tools {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px;
+        border-right: 1px solid var(--line);
+        background: var(--panel);
+        overflow-y: auto;
+      }
+      .tools button {
+        text-align: left;
+        white-space: nowrap;
+      }
+      .tools kbd {
+        float: right;
+        margin-left: 10px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .tools .sep {
+        height: 1px;
+        background: var(--line);
+        margin: 6px 0;
+      }
+      .tools label {
+        color: var(--muted);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .stage-wrap {
+        position: relative;
+        display: grid;
+        grid-template-rows: 1fr auto;
+        min-width: 0;
+        min-height: 0;
+      }
+      /* The canvas sits on top of its box, so its pixel size (bigger with screen scaling) never
+         pushes the layout: otherwise the box grows, the canvas follows, and the view drifts down. */
+      .stage-box {
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      .hint {
+        position: absolute;
+        left: 10px;
+        top: 8px;
+        color: var(--muted);
+        pointer-events: none;
+        background: rgba(11, 11, 18, 0.7);
+        padding: 4px 8px;
+        border-radius: 6px;
+        max-width: calc(100% - 20px);
+      }
+      .timeline {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        padding: 8px 10px;
+        border-top: 1px solid var(--line);
+        background: var(--panel);
+      }
+      .timeline .frames {
+        display: flex;
+        gap: 3px;
+      }
+      .timeline .frames button {
+        min-width: 30px;
+        padding: 5px 0;
+        text-align: center;
+      }
+      .timeline .frames button.moved::after {
+        content: '•';
+        color: var(--accent);
+        margin-left: 2px;
+      }
+      .timeline .label {
+        color: var(--muted);
+        margin-left: 6px;
+      }
+      .side {
+        border-left: 1px solid var(--line);
+        background: var(--panel);
+        overflow-y: auto;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .side h2 {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        margin: 0 0 6px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .side h2 small {
+        text-transform: none;
+        letter-spacing: 0;
+        font-weight: 400;
+      }
+      #preview {
+        width: 100%;
+        max-width: 100%;
+        height: 230px;
+        display: block;
+        border-radius: var(--radius);
+        border: 1px solid var(--line);
+      }
+      .swatches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin: 6px 0;
+      }
+      .swatches button {
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border-radius: 50%;
+        border: 2px solid transparent;
+      }
+      .swatches button.on {
+        border-color: var(--text);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 4px 0;
+      }
+      .row > span:first-child {
+        width: 92px;
+        flex: none;
+        color: var(--muted);
+      }
+      .row.check > span:first-child {
+        width: auto;
+      }
+      .row.paint {
+        flex-wrap: wrap;
+      }
+      .shade-line {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-basis: 100%;
+        padding-left: 98px; /* under the field, past the label column */
+      }
+      .shade-line output {
+        width: 82px;
+        flex: none;
+      }
+      .row input[type='text'] {
+        flex: 1;
+      }
+      .note {
+        color: var(--muted);
+        font-size: 12px;
+        margin: 4px 0;
+      }
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 260px;
+        overflow-y: auto;
+      }
+      .list button {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        text-align: left;
+        background: transparent;
+        border-color: transparent;
+      }
+      .list button.on {
+        background: #2a2618;
+        border-color: var(--accent);
+      }
+      .list .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        flex: none;
+      }
+      .list .tag {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .list .anim {
+        color: var(--accent);
+      }
+      .empty {
+        color: var(--muted);
+        font-style: italic;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Shape editor</h1>
+      <select id="design" title="Open a saved design"></select>
+      <input id="name" type="text" spellcheck="false" title="File name: lowercase letters, digits and dashes" />
+      <button id="new">New</button>
+      <button id="save" class="primary" title="Ctrl+S">Save</button>
+      <span id="status" class="status" role="status"></span>
+    </header>
+
+    <div class="layout">
+      <nav class="tools" aria-label="Tools">
+        <button data-tool="select">Select <kbd>V</kbd></button>
+        <button data-tool="circle">Circle <kbd>C</kbd></button>
+        <button data-tool="ellipse">Ellipse <kbd>E</kbd></button>
+        <button data-tool="rect">Box <kbd>R</kbd></button>
+        <button data-tool="polygon">Polygon <kbd>P</kbd></button>
+        <button data-tool="line">Line <kbd>L</kbd></button>
+        <div class="sep"></div>
+        <button data-action="duplicate">Duplicate <kbd>Ctrl D</kbd></button>
+        <button data-action="mirror" title="Copy mirrored across the facing line: draw one claw, mirror it for the other">Mirror copy <kbd>M</kbd></button>
+        <button data-action="up">Bring forward <kbd>]</kbd></button>
+        <button data-action="down">Send back <kbd>[</kbd></button>
+        <button data-action="delete">Delete <kbd>Del</kbd></button>
+        <div class="sep"></div>
+        <button data-action="undo">Undo <kbd>Ctrl Z</kbd></button>
+        <button data-action="redo">Redo <kbd>Ctrl Y</kbd></button>
+        <button data-action="fit">Fit view <kbd>F</kbd></button>
+        <div class="sep"></div>
+        <label
+          >Snap to grid
+          <select id="snap">
+            <option value="0">Off</option>
+            <option value="0.5">0.5</option>
+            <option value="1" selected>1</option>
+            <option value="2">2</option>
+            <option value="5">5</option>
+          </select>
+        </label>
+      </nav>
+
+      <div class="stage-wrap">
+        <div class="stage-box">
+          <canvas id="stage"></canvas>
+          <div id="hint" class="hint"></div>
+        </div>
+        <div class="timeline">
+          <span class="label">Frame</span>
+          <div id="frames" class="frames"></div>
+          <button data-action="frame-add" title="Add a key frame at the end (a copy of the last one)">+ Frame</button>
+          <button data-action="frame-remove" title="Delete the frame being edited">Delete frame</button>
+          <button data-action="frame-copy-prev" title="Copy every pose of the previous frame into this one">Copy previous</button>
+          <label class="label"><input id="onion" type="checkbox" checked /> Onion skin</label>
+          <span class="label">Frame time</span>
+          <input id="frame-time" type="number" min="0.02" max="10" step="0.01" title="Seconds from one key frame to the next" />
+          <span class="label">Easing</span>
+          <select id="easing" title="How the animation goes from one key frame to the next">
+            <option value="smooth">Smooth</option>
+            <option value="linear">Linear</option>
+            <option value="step">Step (no blend)</option>
+          </select>
+        </div>
+      </div>
+
+      <aside class="side">
+        <section>
+          <h2>Preview <small id="preview-note"></small></h2>
+          <canvas id="preview"></canvas>
+          <div id="swatches" class="swatches" aria-label="Object color"></div>
+          <div class="row check"><span>Play animation</span><input id="play" type="checkbox" checked /></div>
+          <div class="row"><span>Speed</span><input id="speed" type="range" min="0.1" max="3" step="0.05" value="1" /><output id="speed-out">1x</output></div>
+          <div class="row">
+            <span>Attack</span>
+            <button data-move="stab" title="Quick stab, shortest reach">Stab</button>
+            <button data-move="slash" title="Quick slash, shortest reach">Slash</button>
+            <button data-move="spin">Spin</button>
+          </div>
+          <div class="row check"><span>Repeat attack</span><input id="repeat" type="checkbox" /></div>
+          <div class="row check"><span>Turn around</span><input id="spin" type="checkbox" /></div>
+          <div class="row check"><span>Holding the knife</span><input id="armed" type="checkbox" /></div>
+          <div class="row"><span>Arm stretch</span><input id="stretch" type="range" min="0" max="1" step="0.01" value="0" /></div>
+        </section>
+
+        <section>
+          <h2>Design</h2>
+          <div class="row">
+            <span>Radius</span><input id="radius" type="number" min="1" step="1" />
+            <span class="note">art units = the object's radius in the game</span>
+          </div>
+        </section>
+
+        <section id="props-section">
+          <h2>Shape <small id="props-frame"></small></h2>
+          <div id="props"></div>
+        </section>
+
+        <section>
+          <h2>Layers <small>top first</small></h2>
+          <div id="layers" class="list"></div>
+        </section>
+
+        <section>
+          <h2>Anchors <small>points the game uses</small></h2>
+          <div id="anchors" class="list"></div>
+          <div class="row">
+            <input id="anchor-name" type="text" list="anchor-names" placeholder="name" spellcheck="false" />
+            <button data-action="anchor-add">Add</button>
+            <button data-action="anchor-remove">Remove</button>
+          </div>
+          <div class="note" id="anchor-note"></div>
+        </section>
+      </aside>
+    </div>
+
+    <datalist id="part-names"></datalist>
+    <datalist id="anchor-names"></datalist>
+    <script type="module" src="./editor.js"></script>
+  </body>
+</html>

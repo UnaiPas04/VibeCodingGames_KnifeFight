@@ -15,6 +15,7 @@ import { createI18n } from './i18n/i18n.js';
 import { installMultiplayer } from './net/install.js'; // [module:net] online rooms (see .claude/templates/game-2d/MODULES.md)
 import { createPauseScene, createResultScene, createTitleScene } from './scenes/menus.js';
 import { createPlayScene } from './scenes/play.js';
+import { createTutorialScene } from './tutorial/tutorial-scene.js';
 import { createUi } from './ui/ui.js';
 
 const params = new URLSearchParams(location.search);
@@ -62,11 +63,13 @@ game.debug = createDebug({
   })
 });
 
+const tutorial = createTutorialScene(game);
 game.sceneList = {
   title: createTitleScene(game),
   play: createPlayScene(game),
   pause: createPauseScene(game),
-  result: createResultScene(game)
+  result: createResultScene(game),
+  tutorial
 };
 
 game.actions = {
@@ -75,7 +78,8 @@ game.actions = {
   menu: () => game.scenes.switch(game.sceneList.title),
   mute: (button) => button.setAttribute('aria-pressed', String(game.audio.toggleMuted())),
   fullscreen: () => game.ui.toggleFullscreen(),
-  language: () => i18n.setLanguage(i18n.nextLanguage())
+  language: () => i18n.setLanguage(i18n.nextLanguage()),
+  ...tutorial.actions
 };
 
 installMultiplayer(game); // [module:net]

@@ -38,10 +38,7 @@ export const ARENA = {
 
 /** The arm and claw that hold the knife (drawing only): the arm stretches as the knife goes out. */
 export const ARM = {
-  mouth: 0.75, // half the opening of the claw around the knife handle, in radians
-  pincer: 3.6, // claw radius
-  root: 0.55, // where the arm leaves the body: radians to the side of the knife
-  width: 2.6
+  width: 2.6 // the stretchy arm's thickness when the crab design has no "arm" part (scenes/crab-art.js)
 };
 
 /**
@@ -57,7 +54,7 @@ export const ATTACKS = {
     chargeArc: 0.5, // aiming longer (holding the button) adds up to +50% cone (120 -> 180 degrees)...
     chargeBonusTime: 1, // ...up to +100% time for the hit's speed bonus and shield (0.3 -> 0.6 s)...
     chargeReach: 0.5, // ...and up to +50% reach...
-    chargeTime: 2, // ...both growing evenly until this many seconds of aiming
+    chargeTime: 1.2, // ...both growing evenly until this many seconds of aiming (faster than the stab)
     cooldown: 0.48, // seconds since the last mouse attack before a slash (0.6 of the stab's)
     cost: 19.5, // ammo
     damage: 6.825, // 0.35 damage per ammo
@@ -171,7 +168,10 @@ export const CRAB = {
   accel: 900, // units per second squared
   botColor: '#8a8a96', // every bot is this grey (the palette is for people only)
   deathFade: 0.6, // seconds a dead crab stays visible
+  legsMaxRate: 2.5, // the walk animation (assets/art/crab.json) plays at 1x at base speed, faster when running, at most this
   maxHp: 200, // much larger than any single hit: kills should be hard before upgrades
+  ownRing: 'rgba(255,255,255,0.7)', // ring around the local player's crab (match and trials)
+  ownRingGap: 4, // ...this far outside its body
   radius: 9, // body radius
   speed: 59.5 // units per second, before multipliers (calm on purpose: upgrades raise it later)
 };
@@ -273,7 +273,8 @@ export const PREVIEW = {
  * then combat again, until one crab is left (Phase C, the card pick, will go after the ranking).
  */
 export const ROUNDS = {
-  combatTime: 20, // seconds of combat before each trial
+  combatTime: 20, // seconds of combat before each trial, unless the room admin picks another of combatTimes
+  combatTimes: [10, 15, 20, 30, 45, 60], // combat lengths the room admin can pick
   rankingTime: 3.5 // seconds the trial ranking stays on screen before combat resumes
 };
 
@@ -313,9 +314,12 @@ export const TITLE = 'Knife Fight';
  */
 export const TRIALS = {
   aim: {
-    // A knife swings across the target, edge to edge, fast at first and slower over time; a click
-    // throws it. Inside the golden krill at the center: a hit.
+    // A knife swings across the target, edge to edge along a line at a random angle (a new one per
+    // knife), fast at first and slower over time; a click throws it. Inside the golden krill at the
+    // center: a hit. The others' knives show where they land.
     botHit: { easy: 0.3, hard: 0.55, normal: 0.4, static: 0.2, unarmed: 0.2 }, // bots: chance that a throw hits, per difficulty
+    botHitAim: 0.7, // bots: a throw meant to hit waits until the knife is within this share of the hit zone (wide enough not to be skipped between two steps)
+    botMissAim: 2, // bots: a throw meant to miss waits until the knife is at least this many hit zones from the center
     botWaitMax: 0.9, // bots: seconds from their knife coming back to the throw, between min and max
     botWaitMin: 0.25,
     drop: 0.08, // seconds a thrown knife takes to reach the target (drawing only)
@@ -323,34 +327,46 @@ export const TRIALS = {
     hitPause: 0.4, // a hit knife stays in the krill this long before the next knife comes
     hitZone: 0.18, // the krill: a throw within this fraction of the target radius from the center hits
     missLock: 0.5, // a missed knife stays stuck in the target this long: no throws meanwhile
+    rivalAlpha: 0.55, // the others' landed knives: see-through...
+    rivalFade: 0.4, // ...then fade out over this many seconds
+    rivalShow: 1.2, // ...shown fully this long after landing
     swingEnd: 0.45, // swings per second (edge to edge and back) late in the trial...
     swingFall: 6, // ...falling from swingStart with this time constant, in seconds
     swingStart: 1.3,
     target: {
       hover: 24, // height of the swinging knife above its line
       knife: 30, // blade length, drawn
-      miss: '#ff7a7a', // blade of a missed knife, while it is stuck
+      krillSize: 0.64, // its drawn radius, as a fraction of the hit zone (drawing only: hits use hitZone)
+      miss: '#ff7a7a', // a missed knife takes this color (its tint shapes) while it is stuck
       radius: 105,
-      rings: ['#e9e1c8', '#b8432f'], // alternating ring colors, outside in
+      rings: ['#b8432f', '#e9e1c8'], // alternating ring colors, outside in (5 rings: the center one is red, so the golden krill stands out)
       x: 225, // left of center: the progress panel is on the right
       y: 190
     }
   },
   countFont: '800 40px system-ui, sans-serif', // the 3-2-1 before a trial starts
   current: {
-    // Cross a strip of sand (WASD) to grab the golden krill on the other side while a stream
+    // Cross a strip of sea floor (WASD) and touch the golden krill on the other side while a stream
     // pushes you sideways; touching a sea urchin sends you back to the start of that crossing.
-    botFail: { easy: 0.45, hard: 0.15, normal: 0.3, static: 0.5, unarmed: 0.5 }, // bots: chance that a crossing ends on an urchin
-    botTimeMax: 3.3, // bots: seconds per crossing (an urchin costs half of it), between min and max
-    botTimeMin: 2.3,
+    arrows: 'rgba(210,240,255,0.45)', // the stream's arrows
+    botClearance: 4, // bots walk a path that keeps this far from touching any urchin
+    botFail: { easy: 0.25, hard: 0.06, normal: 0.14, static: 0.3, unarmed: 0.3 }, // bots: chance that a crossing ends on an urchin
+    botPathStep: 5, // grid size used to find that path (smaller: finer but slower)
+    botPauseMax: 0.12, // bots ahead of their planned time stop now and then for this long (seconds, min to max)
+    botPauseMin: 0.04,
+    botPauseRate: 5, // ...about this many times per second while they have time to spare
+    botTimeMax: 2.4, // bots: planned seconds per crossing (a failing one half), between min and max; they move at the crab speed, so a long route can take longer
+    botTimeMin: 1.8,
     crabRadius: 7,
+    floor: '#2b6a96', // the strip of sea floor
     goal: 4, // crossings to finish (each one goes the other way)
-    speed: 95, // the crab's speed on the sand
+    krillRadius: 8, // the krill of each crossing: drawn this big, and touching it (crab and krill overlap) grabs it
+    speed: 95, // the crab's speed on the sea floor
     stream: 60, // strongest sideways push of the stream
     streamHz: 0.3, // the stream turns this many times per second; each row of sand is a bit later
-    strip: { h: 210, w: 200, x: 225, y: 190 }, // the strip of sand (center and size)
+    strip: { h: 210, w: 200, x: 225, y: 190 }, // the strip of sea floor (center and size)
     urchinRadius: 7,
-    urchins: 7 // sea urchins per crossing (the same for everyone)
+    urchins: 7 // sea urchins of the trial (the same for every crossing and everyone)
   },
   dim: 'rgba(8,8,16,0.72)', // over the paused arena
   fishing: {
@@ -366,26 +382,41 @@ export const TRIALS = {
     pond: { lane: 88, radius: 118, water: '#1a4766', x: 225, y: 190 }, // the water, and the circle the krill swim along
     respawn: 0.9, // a caught krill is replaced by a new one after this
     ripple: 0.5, // seconds a click's ripple lasts (drawing only)
-    speedMax: 2.3, // radians per second along the circle, each krill its own, either way
-    speedMin: 1.2,
+    speedMax: 1.5, // radians per second along the circle, each krill its own, either way
+    speedMin: 0.8,
     stuck: 0.6 // the catcher's knife shows in the krill this long (drawing only)
   },
   gold: '#ffd166', // golden krill, the trial prize
   intro: 1.5, // seconds the trial is shown before it starts (clicks do nothing yet)
   kinds: ['fishing', 'aim', 'pairs', 'current', 'simon', 'reflex'], // every trial, in menu order (the room admin picks which ones play)
-  layout: { countY: 34, prizeY: 342, x: 225 }, // countdown and won-krill row, above and below every trial
+  layout: { countY: 34, prizeGap: 16, prizeSize: 5, prizeY: 342, x: 225 }, // countdown and won-krill row (slot gap, krill radius), above and below every trial
   maxTime: 30, // a trial ends after this many seconds of play even if players are missing
   pairs: {
-    // A board of 8 face-down cards, 4 krill colors twice each: flip two, equal ones go away.
-    // Clearing a board gives boardPrize golden krill and deals a new one (different for each player).
+    // A board of 8 face-down cards, 4 krill colors twice each (one pair golden): flip two, equal
+    // ones go away (the golden pair leaves its two krill blinking on the table). Clearing a board
+    // gives boardPrize golden krill (those two fly to the krill row) and deals a new one.
     boardPrize: 2,
     botMatch: { easy: 0.35, hard: 0.7, normal: 0.5, static: 0.3, unarmed: 0.3 }, // bots: chance that their two flips are a pair
     botWaitMax: 1.1, // bots: seconds between two turns, between min and max
     botWaitMin: 0.5,
     card: { gap: 8, h: 66, w: 46, x: 225, y: 190 }, // 4 columns, 2 rows, around (x, y)
-    colors: ['#ff6b6b', '#4dabf7', '#69db7c', '#da77f2'], // the 4 krill colors
+    colors: ['#ff6b6b', '#4dabf7', '#69db7c'], // krill colors 0-2; color 3 is the golden pair (TRIALS.gold)
+    foundColor: '#7ddc7a', // border of a pair just found, while it shows
+    foundShow: 0.5, // a pair just found stays face up this long before it goes (a cleared board's next one comes after it)
     goal: 4, // golden krill to finish (two boards)
+    goldBlink: 3, // the golden krill left on the table blink this many times per second
     show: 0.7 // a wrong pair stays face up this long (the next flip closes it at once)
+  },
+  prizeFly: {
+    // A won krill flies from where it was won to its slot in the krill row under the trial.
+    arc: 30, // the flight bows up this much on its way
+    labelFont: '800 18px system-ui, sans-serif', // the "+1" / "+2" next to the row...
+    labelGap: 26, // ...this far right of the last slot...
+    labelRise: 14, // ...rising this much...
+    labelTime: 1.1, // ...and fading out over this many seconds
+    size: 9, // radius of a krill as it takes off (it shrinks to the row's size)
+    stagger: 0.15, // seconds between krill won together taking off
+    time: 0.65 // seconds a flight takes
   },
   reflex: {
     // "Wait..." until a random moment, then "Click!": click as soon as it shows. Clicking before
@@ -418,8 +449,25 @@ export const TRIALS = {
     goal: 4, // sequences to finish
     lit: 0.35, // seconds each shell stays lit while the sequence shows
     pause: 0.5, // after a right or wrong sequence, the next showing starts after this
-    shell: { radius: 34, spread: 68, x: 225, y: 190 } // 4 shells this far from (x, y)
+    shell: { radius: 34, spread: 42, x: 225, y: 190 } // 4 shells this far from (x, y) (closer than radius * 1.42: a click picks the nearest)
   }
+};
+
+/** "How to play" videos (src/tutorial/): short scripted scenes played with the real rules. */
+export const TUTORIAL = {
+  aim: { hitShare: 0.5, missAt: 0.6, step: 0.002, wait: 0.5 }, // the aim video: a hit goes when the knife is within hitShare of the krill, the miss when it is missAt of the radius off center; each waits `wait` s once the knife swings (searched in `step` s)
+  card: { crabRadius: 10, fill: '#1b1b2a', font: '700 7px system-ui, sans-serif', groupFont: '800 8px system-ui, sans-serif', placeFont: '800 10px system-ui, sans-serif' }, // the card pick video: ranking crabs, cards (border: their group color), texts
+  clickTime: 0.15, // seconds a scripted click holds the mouse button down
+  cue: { color: '#f4d35e', font: '800 22px system-ui, sans-serif', outline: '#14141f' }, // the word over the drawn controls ("Hold", "Release!"...)
+  cueTime: 0.7, // seconds "Release!" and "Click!" stay after it happens
+  cursor: { fill: '#ffffff', outline: '#14141f', size: 16 },
+  cursorMove: 0.3, // scripted trials: seconds the pointer takes to go to the next card before clicking it // the pointer drawn over the videos, in screen pixels of the video
+  key: { fill: 'rgba(241,241,246,0.16)', panel: 'rgba(16,16,28,0.78)', pressed: '#f4d35e', size: 22, text: '#f1f1f6', textPressed: '#14141f' }, // WASD and mouse drawing: idle and held colors, the panel behind them, key size
+  keyMoveShare: 0.4, // trials video: a key lights when the crab moves faster than this share of its speed that way
+  loopPause: 0.6, // seconds the last frame holds before a video starts again
+  pairs: { afterGood: 0.6, afterMiss: 0.9, flipGap: 0.5, start: 0.6 }, // pairs video script: first flip, seconds between the two cards of a turn, and after a pair or a wrong pair
+  scriptHold: 1.2, // scripted trials: seconds the video goes on after the last flip
+  trialClip: 6 // seconds each trial's video plays before it starts again (a hard bot plays it)
 };
 
 export const VIEW = {

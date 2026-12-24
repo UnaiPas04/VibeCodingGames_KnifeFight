@@ -1,12 +1,12 @@
 // The current online room, shared by the lobby, match and results scenes.
 
-import { GAME_ID, MATCH } from '../config.js';
+import { GAME_ID, MATCH, ROUNDS } from '../config.js';
 
 /**
- * The room, and the bots and trials of its next match (chosen by the host, copied to guests).
- * @type {{room: import('./room.js').Room | null, bots: import('../systems/lineup.js').Bot[], trials: string[]}}
+ * The room, and the bots, trials and combat time of its next match (chosen by the host, copied to guests).
+ * @type {{room: import('./room.js').Room | null, bots: import('../systems/lineup.js').Bot[], trials: string[], combatTime: number}}
  */
-export const session = { room: null, bots: [], trials: [] };
+export const session = { room: null, bots: [], trials: [], combatTime: ROUNDS.combatTime };
 
 /** Namespaced app id: rooms of different games never mix on public relays. */
 export const APP_ID = `web-2d-games/${GAME_ID}`;
@@ -21,7 +21,7 @@ export const NET = {
   inputHz: 30, // guests: most input messages per second (attacks are never dropped)
   smoothing: 18, // guests: how fast drawn positions catch up with snapshots (higher = snappier)
   trialSlack: 0.25, // host: a guest's trial click may be timed this many seconds ahead of the host's clock
-  cursorHz: 15, // trials that show everyone's pointer (fishing): pointer updates per second, each way
+  cursorHz: 15, // trials that share positions (fishing pointers, current crabs, aim landings): updates per second, each way
   minWaitMs: 900 // the "creating / joining room" screen stays at least this long, even when the room opens at once
 };
 
@@ -31,5 +31,6 @@ export function leaveRoom() {
   session.room = null;
   session.bots = [];
   session.trials = [];
+  session.combatTime = ROUNDS.combatTime;
   room?.leave();
 }

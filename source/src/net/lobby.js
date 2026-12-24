@@ -5,8 +5,9 @@
 // Lineup rules (unique colors, the 10-crab limit) live in systems/lineup.js; this file is the UI.
 // The room stays open between matches; it is left only through leaveRoom().
 
-import { CRAB, CRAB_COLORS, MATCH, VIEW } from '../config.js';
+import { CRAB, CRAB_COLORS, MATCH, ROUNDS, VIEW } from '../config.js';
 import { BOT_LEVEL_NAMES } from '../systems/bot.js';
+import { cleanCombatTime } from '../systems/match.js';
 import { TRIAL_KINDS, cleanTrialKinds, toggleTrialKind } from '../systems/trial.js';
 import {
   addBot,
@@ -46,6 +47,7 @@ export function createLobbyScene(game) {
   const allLevels = /** @type {HTMLSelectElement} */ ($('[data-field="all-levels"]'));
   const lineupList = $('[data-lineup]');
   const trialPicks = $('[data-trial-picks]');
+  const combatTime = /** @type {HTMLSelectElement} */ ($('[data-field="combat-time"]'));
   const palette = $('[data-palette]');
   const colorToggle = $('[data-action="color-toggle"]');
   const statusLine = $('[data-bind="lobby-status"]');
@@ -147,6 +149,24 @@ export function createLobbyScene(game) {
     ui.set('trials-note', session.trials.length ? '' : t('lobby.no-trials'));
   }
 
+  // ---- Host: combat time ----
+
+  /** Host: set how long each combat lasts, remember it and tell everyone. @param {unknown} seconds */
+  function setCombatTime(seconds) {
+    const room = session.room;
+    if (!room?.isHost) return;
+    session.combatTime = cleanCombatTime(seconds);
+    game.storage.set('combat-time', session.combatTime); // the admin's choice is kept for the next room
+    room.send('combat-time', session.combatTime);
+    render();
+  }
+
+  /** The combat time select: the admin picks; guests only see the choice. */
+  function renderCombatTime() {
+    combatTime.value = String(session.combatTime);
+    combatTime.disabled = !session.room?.isHost;
+  }
+
   // ---- Drawing ----
 
   function render() {
@@ -160,6 +180,7 @@ export function createLobbyScene(game) {
     keepFocus(lineupList, () => lineupList.replaceChildren(...room.players.map(humanRow), ...session.bots.map(botRow)));
     renderPalette();
     renderTrials();
+    renderCombatTime();
     $('[data-host-tools]').hidden = !room.isHost;
     const total = room.players.length + session.bots.length;
     /** @type {HTMLButtonElement} */ ($('[data-action="bot-add"]')).disabled = total >= MATCH.maxCrabs;
@@ -283,6 +304,7 @@ export function createLobbyScene(game) {
     session.room = room;
     session.bots = [];
     session.trials = room.isHost ? cleanTrialKinds(game.storage.get('trials', TRIAL_KINDS)) : [];
+    session.combatTime = cleanCombatTime(room.isHost ? game.storage.get('combat-time', null) : null);
     showPalette(false);
     const onRoster = () => {
       const fix = humanColorFix(humans(), room.selfId);
@@ -294,11 +316,17 @@ export function createLobbyScene(game) {
         session.bots = fixed;
         room.send('bots', fixed); // also brings new guests up to date
         room.send('trials', session.trials);
+        room.send('combat-time', session.combatTime);
       }
       if (game.scenes.current === lobby) render();
     };
     room.onRoster(onRoster);
     room.on('bots', (list, from) => from === room.hostId && receiveBots(list));
+    room.on('combat-time', (seconds, from) => {
+      if (from !== room.hostId) return;
+      session.combatTime = cleanCombatTime(seconds);
+      if (game.scenes.current === lobby) render();
+    });
     room.on('trials', (list, from) => {
       if (from !== room.hostId) return;
       session.trials = cleanTrialKinds(list);
@@ -367,14 +395,17 @@ export function createLobbyScene(game) {
     nameInput.value = name;
     room?.setProfile({ name });
   });
+  combatTime.addEventListener('change', () => setCombatTime(combatTime.value));
   allLevels.addEventListener('change', () => {
     if (allLevels.value) setBots(setAllBotLevels(session.bots, /** @type {any} */ (allLevels.value)));
     allLevels.value = '';
   });
 
-  /** Fill the "all bots" select (again when the language changes). */
+  /** Fill the "all bots" and combat time selects (again when the language changes). */
   function fillAllLevels() {
     allLevels.replaceChildren(new Option(t('lobby.all-bots-pick'), ''), ...BOT_LEVEL_NAMES.map((l) => new Option(t(`bots.${l}`), l)));
+    combatTime.replaceChildren(...ROUNDS.combatTimes.map((s) => new Option(t('lobby.seconds', { n: s }), String(s))));
+    combatTime.value = String(session.combatTime);
   }
   fillAllLevels();
   game.i18n.onChange(() => {
@@ -418,7 +449,8 @@ export function createLobbyScene(game) {
       isHost: session.room?.isHost ?? false,
       players: session.room?.players.map((p) => ({ name: p.name, color: p.color, ready: p.ready })) ?? [],
       bots: session.bots.map((b) => ({ name: b.name, level: b.level })),
-      trials: session.trials
+      trials: session.trials,
+      combatTime: session.combatTime
     }),
     /** UI actions, merged into game.actions by install.js. */
     actions: {
@@ -445,7 +477,7 @@ export function createLobbyScene(game) {
           return;
         }
         // The lineup fixes every crab's id on every machine.
-        const data = { seed: Math.floor(Math.random() * 2 ** 31), lineup: buildLineup(humans(), session.bots), trials: session.trials };
+        const data = { seed: Math.floor(Math.random() * 2 ** 31), lineup: buildLineup(humans(), session.bots), trials: session.trials, combatTime: session.combatTime };
         room.send('start', data);
         game.scenes.switch(game.sceneList.online, data);
       },

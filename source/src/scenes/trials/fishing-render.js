@@ -49,7 +49,7 @@ export function drawFishing(ctx, trial, me, colorOf) {
   slots.forEach((slot, index) => {
     if (slot.takenBy < 0 || t >= slot.takenAt + FISH.stuck) return;
     const at = krillAt(trial.seed, index, slot, slot.takenAt);
-    drawKrill(ctx, at.x, at.y, 7, true);
+    if (slot.takenBy !== me?.id) drawKrill(ctx, at.x, at.y, 7, true); // the own catch flies to the krill row
     drawKnife(ctx, at.x, at.y, colorOf(slot.takenBy), { length: 18, glow: true });
   });
 
@@ -65,4 +65,21 @@ export function drawFishing(ctx, trial, me, colorOf) {
     drawKnife(ctx, me.cursor.x, me.cursor.y, colorOf(me.id), { length: 18 });
     ctx.globalAlpha = 1;
   }
+}
+
+/**
+ * Where a krill won in this trial flies from to the krill row: the krill the player caught last (the middle of the pond if it is not known).
+ * @param {import('../../systems/trial.js').Trial} trial
+ * @param {import('../../systems/trial.js').TrialPlayer} me
+ * @returns {{x: number, y: number}[]}
+ */
+export function fishingPrizeFrom(trial, me) {
+  /** @type {import('../../systems/trials/fishing.js').Slot[]} */
+  const slots = trial.shared.slots;
+  let last = -1;
+  slots.forEach((slot, i) => {
+    if (slot.takenBy === me.id && (last < 0 || slot.takenAt > slots[last].takenAt)) last = i;
+  });
+  if (last < 0) return [{ x: POND.x, y: POND.y }];
+  return [krillAt(trial.seed, last, slots[last], slots[last].takenAt)];
 }

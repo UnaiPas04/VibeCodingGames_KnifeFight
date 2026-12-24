@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "knife",
+  "radius": 15,
+  "frames": 1,
+  "frameTime": 0.15,
+  "easing": "smooth",
+  "anchors": {"base":{"x":-6,"y":0},"tip":{"x":30,"y":0}},
+  "shapes": [
+    {"type":"rect","name":"handle","part":"handle","x":-7.5,"y":0,"w":11,"h":5,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"tint:-0.4","stroke":"tint:-0.4","lineWidth":1,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"rect","name":"guard","part":"guard","x":-0.5,"y":0,"w":3,"h":12,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"tint:-0.4","stroke":null,"lineWidth":2,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"polygon","name":"blade","part":"blade","x":0,"y":0,"w":30,"h":30,"rotation":0,"corner":0,"points":[[0,-3],[23,-3],[30,0],[23,3],[0,3]],"smooth":false,"fill":"tint:0.4","stroke":"tint:-0.4","lineWidth":1,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]}
+  ]
+}

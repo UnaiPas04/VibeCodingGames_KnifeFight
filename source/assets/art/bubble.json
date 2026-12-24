@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "bubble",
+  "radius": 16,
+  "frames": 1,
+  "frameTime": 0.15,
+  "easing": "smooth",
+  "anchors": {},
+  "shapes": [
+    {"type":"circle","name":"water","part":"bubble","x":0,"y":0,"w":32,"h":32,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"#50dcff","stroke":null,"lineWidth":2,"opacity":0.25,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"circle","name":"edge","part":"bubble","x":0,"y":0,"w":32,"h":32,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":null,"stroke":"#7cfcfe","lineWidth":2,"opacity":0.35,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"line","name":"shine","part":"shine","x":-1,"y":-1,"w":30,"h":30,"rotation":0,"corner":0,"points":[[-9.89,-3.21],[-8.08,-6.54],[-5.2,-9.01],[-1.63,-10.27]],"smooth":true,"fill":null,"stroke":"#ebffff","lineWidth":2,"opacity":0.6,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]}
+  ]
+}

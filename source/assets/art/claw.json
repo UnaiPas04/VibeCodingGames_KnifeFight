@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "claw",
+  "radius": 9,
+  "frames": 1,
+  "frameTime": 0.15,
+  "easing": "smooth",
+  "anchors": {},
+  "shapes": [
+    {"type":"circle","name":"","part":"","x":-2,"y":10,"w":7,"h":7,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"tint","stroke":"tint:-0.1","lineWidth":1,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"circle","name":"","part":"","x":-2,"y":8,"w":7,"h":7,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"tint","stroke":"tint:-0.1","lineWidth":1,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"polygon","name":"claw","part":"claw","x":0,"y":0,"w":30,"h":30,"rotation":30,"corner":0,"points":[[0,0],[3.91,-8.1],[7.26,-5.31],[8.91,-1.27],[8.46,3.06],[6.03,6.68],[2.18,8.73],[-2.18,8.73],[-6.03,6.68],[-8.46,3.06],[-8.91,-1.27],[-7.26,-5.31],[-3.91,-8.1]],"smooth":false,"fill":"tint","stroke":"tint:-0.1","lineWidth":1,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.15},"poses":[]}
+  ]
+}

@@ -37,13 +37,19 @@ export function shellCenter(i) {
   return { x: SIMON.shell.x + Math.cos(a) * SIMON.shell.spread, y: SIMON.shell.y + Math.sin(a) * SIMON.shell.spread };
 }
 
-/** The shell under a point, or -1. @param {number} px @param {number} py */
+/** The shell under a point (the nearest one, where two touch), or -1. @param {number} px @param {number} py */
 export function shellAt(px, py) {
+  let best = -1;
+  let bestDistance = SIMON.shell.radius;
   for (let i = 0; i < SHELLS; i++) {
     const c = shellCenter(i);
-    if (Math.hypot(px - c.x, py - c.y) <= SIMON.shell.radius) return i;
+    const d = Math.hypot(px - c.x, py - c.y);
+    if (d <= bestDistance) {
+      best = i;
+      bestDistance = d;
+    }
   }
-  return -1;
+  return best;
 }
 
 /**

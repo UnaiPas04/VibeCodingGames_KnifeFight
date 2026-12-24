@@ -41,9 +41,25 @@
         <section class="screen" data-screen="title" hidden>
           <h1>Knife Fight</h1>
           <p class="hint" data-i18n="title.hint"></p>
+          <button data-action="tutorial-open" data-i18n="tutorial.open"></button>
           <button data-action="mute" aria-pressed="false" data-i18n="menu.sound"></button>
           <button data-action="fullscreen" data-i18n="menu.fullscreen"></button>
           <button data-action="language"><span data-i18n="menu.language"></span>: <span data-bind="language"></span></button>
+        </section>
+
+        <!-- How to play (tutorial/tutorial-scene.js): one step at a time, a short video of the real game and one sentence. -->
+        <section class="screen screen-wide tutorial" data-screen="tutorial" hidden>
+          <h2 data-i18n="tutorial.title"></h2>
+          <div class="tutorial-video"><canvas data-tutorial-video></canvas></div>
+          <h3 data-bind="tutorial-step-title"></h3>
+          <p data-bind="tutorial-step-text"></p>
+          <p class="hint" data-bind="tutorial-step-detail"></p>
+          <div class="row tutorial-nav">
+            <button data-action="tutorial-prev" data-i18n="tutorial.prev"></button>
+            <div class="tutorial-dots" data-tutorial-dots></div>
+            <button data-action="tutorial-next" data-i18n="tutorial.next"></button>
+          </div>
+          <button data-action="menu" data-i18n="tutorial.back"></button>
         </section>
 
         <section class="screen" data-screen="result" hidden>

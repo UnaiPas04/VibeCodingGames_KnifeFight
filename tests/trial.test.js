@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { CRAB_COLORS, ROUNDS, TRIALS } from '../source/src/config.js';
 import { createRng, mixSeed } from '../source/src/core/rng.js';
 import { readTrialInput } from '../source/src/systems/controls.js';
-import { createMatch, followMatch, nextTrialKind, startTrial, stepMatch, trialEntrants } from '../source/src/systems/match.js';
+import { cleanCombatTime, createMatch, followMatch, nextTrialKind, startTrial, stepMatch, trialEntrants } from '../source/src/systems/match.js';
 import {
   TRIAL_KINDS,
   applyTrialCursors,
@@ -23,8 +23,8 @@ import {
   trialProgress,
   trialRanking
 } from '../source/src/systems/trial.js';
-import { aimBot, createAimPlayer, knifeAt, swingPhase, throwKnife } from '../source/src/systems/trials/aim.js';
-import { botSpot, goalAtTop, krillY, moveCrab, startY, streamAt, urchins } from '../source/src/systems/trials/current.js';
+import { aimBot, createAimPlayer, knifeAt, swingAngle, swingPhase, targetPoint, throwKnife } from '../source/src/systems/trials/aim.js';
+import { botRoute, botSteer, goalAtTop, krillSpot, krillY, moveCrab, startY, streamAt, urchins } from '../source/src/systems/trials/current.js';
 import { krillAt, swimmingKrill } from '../source/src/systems/trials/fishing.js';
 import { CARDS, cardAt, cardRect, dealBoard } from '../source/src/systems/trials/pairs.js';
 import { isOut, nextKrill } from '../source/src/systems/trials/reflex.js';
@@ -102,7 +102,7 @@ test('aim: a throw over the krill hits, one near the edge misses and locks the k
   assert.equal(throwKnife(createAimPlayer(), -0.5), null, 'nothing during the intro');
 });
 
-test('aim: bots wait, then throw with the hit chance of their level', () => {
+test('aim: bots wait, then throw with the hit chance of their level, landing where the outcome says', () => {
   const rng = createRng(3);
   let hits = 0;
   for (let n = 0; n < 200; n++) {
@@ -111,11 +111,66 @@ test('aim: bots wait, then throw with the hit chance of their level', () => {
       const [a] = aimBot(p, t, 'normal', rng);
       if (!a) continue;
       assert.ok(t >= AIM.botWaitMin, 'never at once');
-      if (throwKnife(p, a.t, a.force) === 'hit') hits++;
+      assert.deepEqual(Object.keys(a), ['t'], 'a bot never forces the outcome');
+      const result = throwKnife(p, a.t);
+      if (result === 'hit') hits++;
+      // Bug: bots used to force the outcome, so a knife stuck off the krill could still score.
+      assert.equal(Math.abs(/** @type {any} */ (p.stuck).x) <= AIM.hitZone, result === 'hit', 'the landing spot matches the outcome');
       break;
     }
   }
   assert.ok(Math.abs(hits / 200 - AIM.botHit.normal) < 0.1, `hit rate ${hits / 200}`);
+});
+
+test('aim: every knife swings along its own random line, the same on every machine', () => {
+  const a = createAimPlayer(7, 2);
+  const b = createAimPlayer(7, 2);
+  const angles = [];
+  for (let n = 0; n < 6; n++) {
+    const angle = swingAngle(a);
+    assert.equal(swingAngle(b), angle, 'same seed and crab: same line');
+    assert.ok(angle >= 0 && angle < Math.PI);
+    angles.push(angle);
+    const t = a.knifeFrom + 0.3;
+    throwKnife(a, t);
+    throwKnife(b, t);
+    assert.equal(a.stuck?.angle, angle, 'the thrown knife keeps its line');
+  }
+  assert.ok(new Set(angles).size === angles.length, 'a new line for every knife');
+  assert.notEqual(swingAngle(createAimPlayer(7, 3)), swingAngle(createAimPlayer(7, 2)), 'each crab its own lines');
+  // Along the line: -1 and 1 are opposite edges of the target, 0 its center.
+  const c = targetPoint(0, 1);
+  assert.deepEqual([c.x, c.y], [AIM.target.x, AIM.target.y]);
+  const edge = targetPoint(1, Math.PI / 2);
+  assert.ok(Math.abs(edge.x - AIM.target.x) < 1e-9 && Math.abs(edge.y - AIM.target.y - AIM.target.radius) < 1e-9);
+});
+
+test('aim: the others see where a knife lands (its cursor), never where it aims', () => {
+  const trial = createTrial('aim', [{ id: 0, bot: null }, { id: 1, bot: 'hard' }], 4);
+  playTo(trial, 0.3);
+  const me = /** @type {any} */ (trialPlayer(trial, 0));
+  trialControl(trial, 0, input(), true);
+  assert.equal(me.cursor, null, 'aiming: nothing to show');
+  trialControl(trial, 0, click(), true);
+  const landed = targetPoint(me.state.stuck.x, me.state.stuck.angle);
+  assert.deepEqual(me.cursor, landed, 'thrown: where it landed');
+  const bot = /** @type {any} */ (trialPlayer(trial, 1));
+  const rng = createRng(5);
+  for (let i = 0; i < 120 && !bot.state.stuck; i++) stepTrial(trial, DT, rng);
+  assert.deepEqual(bot.cursor, targetPoint(bot.state.stuck.x, bot.state.stuck.angle), 'bots too');
+  assert.deepEqual(trialCursors(trial).map(([id]) => id), [0, 1], 'sent to everyone');
+});
+
+test('match: the room admin sets how long each combat lasts (one of ROUNDS.combatTimes)', () => {
+  assert.equal(cleanCombatTime(45), 45);
+  assert.equal(cleanCombatTime('10'), 10, 'from a select or the network');
+  assert.equal(cleanCombatTime(7), ROUNDS.combatTime, 'not on the list: the default');
+  assert.equal(cleanCombatTime(null), ROUNDS.combatTime);
+  const match = createMatch(lineup(1, 1), ['aim'], 10);
+  const rng = createRng(2);
+  while (match.phase === 'combat') stepMatch(match, new Map(), DT, rng);
+  assert.ok(Math.abs(match.world.time - 10) < DT * 1.5, `combat lasted ${match.world.time.toFixed(2)} s`);
+  assert.equal(createMatch(lineup(1, 1), ['aim']).combatTime, ROUNDS.combatTime, 'default');
 });
 
 // ---- Shared trial logic ----
@@ -300,7 +355,25 @@ test('pairs: equal cards go away, a wrong pair flips back on the next flip, a cl
   assert.deepEqual(results, ['trial-good', 'trial-good', 'trial-good', 'trial-hit']);
   assert.equal(me.score, TRIALS.pairs.boardPrize);
   assert.equal(me.state.boards, 1);
+  // The last pair shows a moment, then the next board comes (no flips meanwhile).
+  const last = me.state.found.cards;
+  assert.ok(me.state.gone.every(Boolean), 'the cleared board stays while its last pair shows');
+  assert.deepEqual(flip(last[0] === 0 ? 1 : 0), [], 'no flips while it shows');
+  playTo(trial, trial.time + TRIALS.pairs.foundShow + 0.05);
   assert.ok(me.state.gone.every((g) => !g), 'a new board is dealt');
+  assert.equal(me.state.found, null);
+});
+
+test('pairs: a pair just found shows face up a moment before it goes', () => {
+  const trial = createTrial('pairs', people(0), 5);
+  playTo(trial, 0.5);
+  const me = /** @type {any} */ (trialPlayer(trial, 0));
+  const board = me.state.board;
+  const [a, b] = board.flatMap((c, i) => (c === 0 ? [i] : []));
+  trialAct(trial, 0, { t: trial.time, i: a }, 0.25);
+  assert.deepEqual(trialAct(trial, 0, { t: trial.time, i: b }, 0.25), [{ type: 'trial-good', crab: 0 }]);
+  assert.deepEqual(me.state.found, { cards: [a, b], until: trial.time + TRIALS.pairs.foundShow });
+  assert.ok(me.state.gone[a] && me.state.gone[b], 'already out of play');
 });
 
 // ---- Simon ----
@@ -313,6 +386,12 @@ test('simon: sequences are the same for everyone, one shell longer each level; c
     const c = shellCenter(i);
     assert.equal(shellAt(c.x, c.y), i);
   }
+  // The shells sit close: where two click zones touch, the nearest shell wins.
+  const up = shellCenter(0);
+  const right = shellCenter(1);
+  const nearUp = { x: up.x + (right.x - up.x) * 0.45, y: up.y + (right.y - up.y) * 0.45 };
+  assert.equal(shellAt(nearUp.x, nearUp.y), 0);
+  assert.equal(shellAt(up.x + (right.x - up.x) * 0.55, up.y + (right.y - up.y) * 0.55), 1);
   const trial = createTrial('simon', people(0), 4);
   const me = /** @type {any} */ (trialPlayer(trial, 0));
   const seq = sequence(4, 0);
@@ -357,9 +436,9 @@ test('reflex: a click before the krill locks you out; one after it scores, the s
 
 test('current: walking across reaches the krill; an urchin sends you back; the host rejects impossible crossings', () => {
   const strip = TRIALS.current.strip;
-  // A seed whose first crossing leaves a clear lane straight up the middle.
+  // A seed whose urchins leave a clear lane straight up the middle.
   let seed = 1;
-  while (urchins(seed, 0).some((u) => Math.abs(u.x - strip.x) < 30)) seed++;
+  while (urchins(seed).some((u) => Math.abs(u.x - strip.x) < 30)) seed++;
   const trial = createTrial('current', people(0), seed);
   const me = /** @type {any} */ (trialPlayer(trial, 0));
   playTo(trial, 0.01);
@@ -374,8 +453,8 @@ test('current: walking across reaches the krill; an urchin sends you back; the h
   assert.ok(events.includes('trial-hit'), 'crossed');
   assert.equal(me.score, 1);
   assert.equal(goalAtTop(me.state.crossings), false, 'the next krill is at the bottom');
-  // An urchin of the next crossing, walked into, sends the crab back to its start.
-  const u = urchins(seed, 1)[0];
+  // The way back has the same urchins: walking into one sends the crab back to its start.
+  const u = urchins(seed)[0];
   me.state.x = u.x;
   me.state.y = u.y - TRIALS.current.urchinRadius - TRIALS.current.crabRadius - 0.5;
   assert.equal(moveCrab(trial, me.state, 0, 1, 0.05), 'urchin');
@@ -385,23 +464,104 @@ test('current: walking across reaches the krill; an urchin sends you back; the h
   assert.deepEqual(trialAct(trial, 0, { t: trial.time, k: 'fly' }, 1), []);
 });
 
-test('current: everyone sees the other crabs; bots show along their crossing, a failing attempt stops short', () => {
-  const trial = createTrial('current', [{ id: 0, bot: null }, { id: 1, bot: 'normal' }], 5);
-  const rng = createRng(3);
+test('current: you grab the krill by touching it; reaching the far side elsewhere does not count', () => {
+  const trial = createTrial('current', people(0), 3);
+  playTo(trial, 0.01);
+  const C = TRIALS.current;
+  const s = /** @type {any} */ ({ ...(/** @type {any} */ (trialPlayer(trial, 0)).state) });
+  const krill = krillSpot(0);
+  // On the far edge, away from the krill: nothing yet.
+  s.x = C.strip.x - C.strip.w / 2 + C.crabRadius;
+  s.y = krill.y + 1;
+  assert.equal(moveCrab(trial, s, 0, -1, 0.001), null, 'the far line alone is not enough');
+  // Next to the krill, just touching it.
+  s.x = krill.x + C.crabRadius + C.krillRadius - 1;
+  s.y = krill.y + 1;
+  assert.equal(moveCrab(trial, s, 0, 0, 0), 'cross');
+  assert.deepEqual(krillSpot(1), { x: C.strip.x, y: krillY(1) }, 'the way back: the krill at the bottom');
+});
+
+test('current: the urchins stay put for every crossing, so every crab dodges the same ones', () => {
+  const trial = createTrial('current', people(0, 1), 9);
+  playTo(trial, 0.01);
+  const u = urchins(trial.seed)[0];
+  for (const crossings of [0, 1, 2, 3]) {
+    const s = { ...(/** @type {any} */ (trialPlayer(trial, crossings % 2)).state), crossings };
+    s.x = u.x;
+    s.y = u.y - TRIALS.current.urchinRadius - TRIALS.current.crabRadius - 0.5;
+    assert.equal(moveCrab(trial, s, 0, 1, 0.05), 'urchin', `crossing ${crossings}`);
+  }
+});
+
+test('current: everyone sees the other crabs; bots move like a player (crab speed, stream, urchins)', () => {
+  // Bug: bots slid along their route at whatever speed fitted their timer, faster or slower than a crab.
+  const trial = createTrial('current', [{ id: 0, bot: null }, { id: 1, bot: 'easy' }, { id: 2, bot: 'hard' }, { id: 3, bot: 'static' }, { id: 4, bot: 'unarmed' }], 5);
+  const rng = createRng(1);
   playTo(trial, 0.5);
   trialControl(trial, 0, input({ moveY: -1 }), true);
   const me = trialPlayer(trial, 0);
   assert.deepEqual(me?.cursor, { x: me?.state.x, y: me?.state.y }, 'the own crab is shared');
-  stepTrial(trial, DT, rng);
-  const bot = /** @type {any} */ (trialPlayer(trial, 1));
-  assert.ok(bot.cursor, 'bots get a position');
-  assert.deepEqual(trialCursors(trial).map(([id]) => id), [0, 1]);
-  const s = { ...bot.state, crossings: 0, botFrom: 0, botNext: 2, botFails: false };
-  assert.equal(botSpot(s, 0).y, startY(0));
-  assert.equal(botSpot(s, 2).y, krillY(0), 'a good attempt reaches the krill');
-  assert.ok(Math.abs(botSpot(s, 1).y - (startY(0) + krillY(0)) / 2) < 1e-9);
-  const fail = botSpot({ ...s, botFails: true }, 2).y;
-  assert.ok(fail > krillY(0) && fail < startY(0), 'a failing one stops short');
+  const touch = TRIALS.current.urchinRadius + TRIALS.current.crabRadius;
+  const field = urchins(trial.seed);
+  const bots = [1, 2, 3, 4].map((id) => /** @type {any} */ (trialPlayer(trial, id)));
+  const seen = { cross: 0, urchin: 0, paused: 0 };
+  for (let step = 0; step < 40 / DT && bots.some((b) => b.doneAt === null); step++) {
+    const before = bots.map((b) => ({ x: b.state.x, y: b.state.y, crossings: b.state.crossings, done: b.doneAt !== null }));
+    const t = trial.time;
+    const events = stepTrial(trial, DT, rng);
+    bots.forEach((b, i) => {
+      if (before[i].done) return;
+      assert.deepEqual(b.cursor, { x: b.state.x, y: b.state.y }, 'the others see where the bot crab is');
+      if (events.some((e) => e.crab === b.id && e.type === 'trial-miss')) return void seen.urchin++;
+      if (b.state.crossings > before[i].crossings) seen.cross++;
+      // Own move = step minus the stream's push: never faster than a crab on the sand.
+      const ownX = (b.state.x - before[i].x) / DT - streamAt(before[i].y, t + DT);
+      const ownY = (b.state.y - before[i].y) / DT;
+      const own = Math.hypot(ownX, ownY);
+      assert.ok(own <= TRIALS.current.speed + 1e-6, `bot ${b.id} moves at ${own.toFixed(1)}`);
+      if (Math.hypot(b.state.x - before[i].x, b.state.y - before[i].y) < 1e-6) seen.paused++;
+      const closest = Math.min(...field.map((u) => Math.hypot(u.x - b.state.x, u.y - b.state.y)));
+      assert.ok(closest >= touch, 'a bot only touches an urchin when it fails, and then goes back');
+    });
+  }
+  assert.ok(bots.every((b) => b.doneAt !== null), 'the bots finish the trial');
+  assert.ok(seen.cross >= 16 && seen.urchin > 0 && seen.paused > 0, JSON.stringify(seen));
+});
+
+test('current: a bot leans into the stream to keep its line, and holds its place when it pauses', () => {
+  const x = TRIALS.current.strip.x;
+  const s = /** @type {any} */ ({ x, y: startY(0), crossings: 0, botStep: 0, botPauseEnd: 0 });
+  const route = [{ x, y: startY(0) }, { x, y: krillY(0) }];
+  const t = 0.4; // the stream is pushing
+  const push = streamAt(s.y, t);
+  assert.ok(Math.abs(push) > 10);
+  const go = botSteer(s, route, t, DT);
+  assert.ok(Math.abs(go.moveX * TRIALS.current.speed + push) < 1e-6, 'no sideways drift');
+  assert.ok(Math.abs(Math.hypot(go.moveX, go.moveY) - 1) < 1e-6, 'full speed, like a held key');
+  assert.ok(go.moveY < 0, 'up to the krill');
+  const hold = botSteer({ ...s, botPauseEnd: 1 }, route, t, DT);
+  assert.ok(Math.abs(hold.moveX * TRIALS.current.speed + push) < 1e-6 && hold.moveY === 0, 'a pause stays put against the stream');
+});
+
+test('current: bot routes go around the urchins, and a failing attempt ends touching one', () => {
+  // Bug: bots were drawn walking straight through the urchins.
+  const touch = TRIALS.current.urchinRadius + TRIALS.current.crabRadius;
+  for (let seed = 1; seed <= 40; seed++) {
+    const field = urchins(seed);
+    for (const crossings of [0, 1]) {
+      const { path, fail } = botRoute(seed, crossings);
+      assert.deepEqual([path[0].y, path.at(-1)], [startY(crossings), krillSpot(crossings)], `seed ${seed}: start to krill`);
+      for (let i = 1; i < path.length; i++) {
+        for (let k = 0; k <= 1; k += 0.05) {
+          const p = { x: path[i - 1].x + (path[i].x - path[i - 1].x) * k, y: path[i - 1].y + (path[i].y - path[i - 1].y) * k };
+          const closest = Math.min(...field.map((u) => Math.hypot(u.x - p.x, u.y - p.y)));
+          assert.ok(closest >= touch, `seed ${seed} crossing ${crossings}: the path touches an urchin (${closest.toFixed(1)})`);
+        }
+      }
+      const end = /** @type {{x: number, y: number}} */ (fail.at(-1));
+      assert.ok(field.some((u) => Math.hypot(u.x - end.x, u.y - end.y) < touch), `seed ${seed}: the failing attempt ends on an urchin`);
+    }
+  }
 });
 
 // ---- Match cycle ----

@@ -1,8 +1,11 @@
-// Draws the Phase A combat world on the canvas (greybox shapes). Reads world data, never changes it.
+// Draws the Phase A combat world on the canvas (crabs from their shape art, the rest greybox).
+// Reads world data, never changes it.
 
-import { AMMO, ARENA, ARM, ATTACKS, BARS, CARDS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
+import { AMMO, ARENA, ATTACKS, BARS, CARDS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
 import { mixHex } from '../core/color.js';
 import { createRng } from '../core/rng.js';
+import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from './crab-art.js';
+import { PROP_ART, drawIconArt } from './prop-art.js';
 import { lowestShore, shoreRadius } from '../systems/arena.js';
 import { aimedFor, attackReach, canAttack, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
@@ -11,12 +14,16 @@ const TAU = Math.PI * 2;
 /** Seconds a hit spark stays on screen. */
 const SPARK_TIME = 0.25;
 
-/** Visual-only effects (hit sparks, heal animation on the health bars), fed from world events. */
+/**
+ * Visual-only effects (hit sparks, heal animation on the health bars, walk animation), fed from
+ * world events and crab positions.
+ */
 export function createEffects() {
   /** @type {{x: number, y: number, t: number, color: string}[]} */
   const sparks = [];
   /** @type {Map<number, import('./hp-trail.js').HpTrail>} One per crab id. */
   const heals = new Map();
+  const walks = createWalkClock();
   return {
     /** @param {import('../entities/crab.js').GameEvent[]} events */
     add(events) {
@@ -33,10 +40,13 @@ export function createEffects() {
         const trail = heals.get(c.id);
         if (trail) updateHpTrail(trail, c.hp, c.maxHp, dt);
         else heals.set(c.id, createHpTrail(c.hp));
+        walks.step(c.id, c.x, c.y, dt);
       }
     },
     /** @param {number} id */
     heal: (id) => heals.get(id),
+    /** Where a crab's walk animation is. @param {number} id */
+    walk: walks.phase,
     sparks
   };
 }
@@ -56,8 +66,8 @@ export function drawWorld(ctx, world, effects, humanId) {
   for (const p of world.pickups.items) drawPickup(ctx, p, world.time);
   const human = world.crabs.find((c) => c.id === humanId);
   if (human?.alive && human.preview) drawPreview(ctx, human, human.preview);
-  for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false);
-  for (const c of world.crabs) if (c.alive) drawCrab(ctx, c, c.id === humanId);
+  for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false, effects.walk(c.id));
+  for (const c of world.crabs) if (c.alive) drawCrab(ctx, c, c.id === humanId, effects.walk(c.id));
   for (const c of world.crabs) if (c.alive) drawBars(ctx, c, world.time, effects.heal(c.id));
   for (const s of effects.sparks) {
     const k = s.t / SPARK_TIME;
@@ -185,71 +195,19 @@ function drawPickup(ctx, p, time) {
   ctx.save();
   ctx.shadowColor = PICKUPS[p.kind].color;
   ctx.shadowBlur = PICKUPS.glowBlur[p.kind] * (0.55 + 0.45 * Math.sin((time * PICKUPS.glowHz + p.id * 0.37) * TAU));
-  ctx.fillStyle = PICKUPS[p.kind].color;
-  if (p.kind === 'heal') {
-    // Krill: a small curved body.
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = PICKUPS.heal.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r, Math.PI * 0.2, Math.PI * 1.3);
-    ctx.stroke();
-  } else {
-    // Fury claw: two pincers.
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r, Math.PI * 0.15, Math.PI * 1.85);
-    ctx.lineTo(p.x, p.y);
-    ctx.fill();
-  }
+  // The krill and claw designs (assets/art/krill.json, claw.json), the pickup's radius across, in its color.
+  const art = p.kind === 'heal' ? PROP_ART.krill : PROP_ART.claw;
+  drawIconArt(ctx, art, p.x, p.y, PICKUPS[p.kind].color, p.r / art.radius);
   ctx.restore();
-}
-
-/**
- * The knife, held by a claw at its handle, and the arm from the body to that claw. The arm
- * stretches as far as the knife goes out (stab, slash).
- * @param {CanvasRenderingContext2D} ctx
- * @param {import('../entities/crab.js').Crab} c
- */
-function drawKnifeArm(ctx, c) {
-  const pose = knifePose(c);
-  const s = knifeSegment(c, pose);
-  const root = pose.angle + ARM.root; // the arm leaves the body a little to the side
-  ctx.lineCap = 'round';
-  // Arm: dark edge first, then the crab color.
-  ctx.beginPath();
-  ctx.moveTo(c.x + Math.cos(root) * c.r * 0.8, c.y + Math.sin(root) * c.r * 0.8);
-  ctx.lineTo(s.x1, s.y1);
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-  ctx.lineWidth = ARM.width + 1.5;
-  ctx.stroke();
-  ctx.strokeStyle = c.color;
-  ctx.lineWidth = ARM.width;
-  ctx.stroke();
-  // Blade
-  ctx.beginPath();
-  ctx.moveTo(s.x1, s.y1);
-  ctx.lineTo(s.x2, s.y2);
-  ctx.strokeStyle = KNIFE.color;
-  ctx.lineWidth = KNIFE.width;
-  ctx.stroke();
-  ctx.lineCap = 'butt';
-  // Claw on the handle: open towards the blade, which comes out of its mouth.
-  ctx.beginPath();
-  ctx.moveTo(s.x1, s.y1);
-  ctx.arc(s.x1, s.y1, ARM.pincer, pose.angle + ARM.mouth, pose.angle + TAU - ARM.mouth);
-  ctx.closePath();
-  ctx.fillStyle = c.color;
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
 }
 
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('../entities/crab.js').Crab} c
  * @param {boolean} isHuman
+ * @param {import('../core/shape-art.js').Phase} phase Where its walk animation is.
  */
-function drawCrab(ctx, c, isHuman) {
+function drawCrab(ctx, c, isHuman, phase) {
   if (!c.alive) {
     ctx.globalAlpha = Math.max(0, 1 - c.deadTime / CRAB.deathFade) * 0.6;
     if (ctx.globalAlpha <= 0) {
@@ -257,12 +215,7 @@ function drawCrab(ctx, c, isHuman) {
       return;
     }
   }
-  if (isHuman) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-    ctx.lineWidth = 1;
-    circle(ctx, c.x, c.y, c.r + 4);
-    ctx.stroke();
-  }
+  if (isHuman) drawOwnRing(ctx, c.x, c.y, c.r);
   // Lifted by a stab: shadow on the ground, crab drawn higher up.
   const lift = c.alive ? liftHeight(c, LIFT.height) : 0;
   const height = lift / LIFT.height; // 0 on the ground, 1 at the peak
@@ -286,28 +239,13 @@ function drawCrab(ctx, c, isHuman) {
     ctx.stroke();
   }
 
-  // Body with two claws facing the aim; with a knife, the right claw holds it (drawn with the knife).
+  // The crab design (assets/art/crab.json) facing the aim; with a knife, the arm and blade too.
+  // Without one the pincer rests against the body, where the knife's base would be.
   const facing = c.spinning ? c.spinAngle : c.aim;
-  ctx.fillStyle = c.color;
-  for (const side of c.alive && c.armed ? [-1] : [-1, 1]) {
-    const a = facing + side * 0.7;
-    circle(ctx, c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r, c.r * 0.4);
-    ctx.fill();
-  }
-  circle(ctx, c.x, c.y, c.r);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  // Eyes
-  ctx.fillStyle = '#111';
-  for (const side of [-1, 1]) {
-    const a = facing + side * 0.35;
-    circle(ctx, c.x + Math.cos(a) * c.r * 0.6, c.y + Math.sin(a) * c.r * 0.6, 1.3);
-    ctx.fill();
-  }
-
-  if (c.alive && c.armed) drawKnifeArm(ctx, c);
+  const armed = c.alive && c.armed;
+  const pose = armed ? knifePose(c) : { ...knifePose(c), angle: facing, offset: 0 };
+  const knife = { angle: pose.angle, ...knifeSegment(c, pose) };
+  drawCrabArt(ctx, CRAB_SHAPES, { x: c.x, y: c.y, r: c.r, facing, tint: c.color, knife, armed, phase });
   if (c.alive && c.shield > 0) {
     // Slash hit: a see-through cyan bubble around the crab.
     circle(ctx, c.x, c.y, c.r + SHIELD.pad);

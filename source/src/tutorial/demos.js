@@ -1,0 +1,607 @@
+// Tutorial videos: short scripted scenes played with the real game rules (world, controls, bots,
+// trials). Each one shows a single thing the player does. Pure logic: the scripts say which keys
+// and mouse buttons are held over time, and the real controls turn them into the crab's intent.
+
+import { ARENA, BOT_LEVELS, CRAB, CRAB_COLORS, PICKUPS, TRIALS, TUTORIAL } from '../config.js';
+import { createRng } from '../core/rng.js';
+import { botIntent, createBrain } from '../systems/bot.js';
+import { createHumanControls, readHumanIntent } from '../systems/controls.js';
+import { createMatch, startTrial } from '../systems/match.js';
+import { TRIAL_KINDS, stepTrial, trialAct, trialPlayer } from '../systems/trial.js';
+import { createAimPlayer, knifeAt, throwKnife } from '../systems/trials/aim.js';
+import { GOLD_PAIR, cardRect as pairsCardRect } from '../systems/trials/pairs.js';
+import { createWorld, stepWorld } from '../systems/world.js';
+
+/** Step id of a trial's video. @param {string} kind */
+export const trialStep = (kind) => `trial-${kind}`;
+
+/** The videos, in the order the tutorial shows them: the basics, one per trial, the card pick. */
+export const DEMO_STEPS = ['goal', 'move', 'stab', 'slash', 'spin', 'items', ...TRIAL_KINDS.map(trialStep), 'cards'];
+
+/** The trial a step shows, or null. @param {string} id */
+export const stepTrialKind = (id) => TRIAL_KINDS.find((kind) => trialStep(kind) === id) ?? null;
+
+/** Which part of the tutorial a step belongs to (the progress dots leave a gap between parts). @param {string} id */
+export const stepGroup = (id) => (stepTrialKind(id) ? 'trials' : id === 'cards' ? 'cards' : 'basics');
+
+/** Crab id of the player's crab in every video. */
+export const HERO_ID = 0;
+
+/**
+ * What the player does at one moment of a video: held keys (letters of "wasd"), the pointer (in
+ * world units) and the mouse buttons and wheel.
+ * @typedef {{keys: string, cursor: {x: number, y: number}, left: boolean, right: boolean, wheel: boolean}} DemoInput
+ */
+
+/** @typedef {{t: number, x: number, y: number}} Key  A point the pointer passes through at time t. */
+/** @typedef {{x: number, y: number, zoom: number}} Camera  World point at the middle of the video, and its zoom. */
+
+/** Movement keys of each control axis direction (core/input.js action names). */
+const KEY_OF = /** @type {Record<string, string>} */ ({ up: 'w', left: 'a', down: 's', right: 'd' });
+
+/** Where the pointer is at time t, along straight lines between keys. @param {Key[]} keys @param {number} t */
+export function pathAt(keys, t) {
+  if (t <= keys[0].t) return { x: keys[0].x, y: keys[0].y };
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i - 1];
+    const b = keys[i];
+    if (t <= b.t) {
+      const k = (t - a.t) / (b.t - a.t);
+      return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+    }
+  }
+  const last = keys[keys.length - 1];
+  return { x: last.x, y: last.y };
+}
+
+/** Which of the timed spans [from, to) holds time t. @template T @param {{from: number, to: number, value: T}[]} spans @param {number} t @param {T} fallback */
+function spanAt(spans, t, fallback) {
+  return spans.find((s) => t >= s.from && t < s.to)?.value ?? fallback;
+}
+
+/** Is t inside one of the [from, to) ranges? @param {[number, number][]} ranges @param {number} t */
+const within = (ranges, t) => ranges.some(([from, to]) => t >= from && t < to);
+
+const CX = ARENA.x;
+const CY = ARENA.y;
+
+/**
+ * A combat video: the crabs to place (the hero first), its script and camera.
+ * @typedef {object} CombatScript
+ * @property {number} duration Seconds.
+ * @property {Camera} camera
+ * @property {{x: number, y: number, aim?: number, level?: import('../systems/bot.js').BotLevel, hp?: number, ammo?: number}[]} crabs
+ *   Level: a bot (static: a practice dummy). The hero (first) is scripted unless it has a level.
+ * @property {{kind: 'heal' | 'fury', x: number, y: number}[]} [pickups] Placed items (none fall by themselves when given).
+ * @property {(t: number) => DemoInput} [input] The hero's script.
+ * @property {{keys: boolean, mouse: boolean}} show Which controls the video draws.
+ */
+
+/** @type {Record<string, CombatScript>} */
+const COMBAT = {
+  goal: {
+    duration: 8,
+    camera: { x: CX, y: CY, zoom: 1.25 },
+    crabs: [
+      { x: CX - 70, y: CY, level: 'hard' },
+      { x: CX + 70, y: CY, level: 'normal' },
+      { x: CX, y: CY - 70, level: 'normal' },
+      { x: CX, y: CY + 70, level: 'normal' }
+    ],
+    show: { keys: false, mouse: false }
+  },
+  move: {
+    duration: 4,
+    camera: { x: CX, y: CY, zoom: 2 },
+    crabs: [{ x: CX - 26, y: CY - 26 }],
+    input: (t) => ({
+      keys: spanAt([{ from: 0.2, to: 1.1, value: 'd' }, { from: 1.1, to: 2, value: 's' }, { from: 2, to: 2.9, value: 'a' }, { from: 2.9, to: 3.8, value: 'w' }], t, ''),
+      cursor: { x: CX + Math.cos(t * 1.6) * 62, y: CY + Math.sin(t * 1.6) * 52 },
+      left: false,
+      right: false,
+      wheel: false
+    }),
+    show: { keys: true, mouse: false }
+  },
+  stab: {
+    duration: 3.4,
+    camera: { x: CX + 10, y: CY, zoom: 1.9 },
+    crabs: [{ x: CX - 45, y: CY }, { x: CX + 45, y: CY, aim: Math.PI, level: 'static' }],
+    input: (t) => ({
+      keys: '',
+      cursor: pathAt([{ t: 0, x: CX - 10, y: CY + 40 }, { t: 0.5, x: CX + 45, y: CY }], t),
+      left: within([[0.7, 1.8]], t),
+      right: false,
+      wheel: false
+    }),
+    show: { keys: false, mouse: true }
+  },
+  slash: {
+    duration: 3.2,
+    camera: { x: CX, y: CY, zoom: 2.2 },
+    crabs: [{ x: CX - 22, y: CY }, { x: CX + 16, y: CY - 10, aim: Math.PI, level: 'static' }, { x: CX + 12, y: CY + 20, aim: Math.PI, level: 'static' }],
+    input: (t) => ({
+      keys: '',
+      cursor: pathAt([{ t: 0, x: CX - 20, y: CY + 45 }, { t: 0.5, x: CX + 25, y: CY + 5 }], t),
+      left: false,
+      right: within([[0.7, 1.3], [2, 2.4]], t),
+      wheel: false
+    }),
+    show: { keys: false, mouse: true }
+  },
+  spin: {
+    duration: 3.8,
+    camera: { x: CX, y: CY, zoom: 2 },
+    crabs: [
+      { x: CX - 55, y: CY },
+      { x: CX - 12, y: CY - 18, level: 'static' },
+      { x: CX - 8, y: CY + 20, level: 'static' },
+      { x: CX + 30, y: CY - 4, level: 'static' }
+    ],
+    input: (t) => ({
+      keys: within([[0.5, 1.4]], t) ? 'd' : '',
+      cursor: { x: CX + 55, y: CY - 55 },
+      left: false,
+      right: false,
+      wheel: within([[0.4, 3]], t)
+    }),
+    show: { keys: true, mouse: true }
+  },
+  items: {
+    duration: 3.6,
+    camera: { x: CX, y: CY, zoom: 2 },
+    crabs: [{ x: CX - 60, y: CY, hp: 0.45, ammo: 0.15 }],
+    pickups: [
+      { kind: 'heal', x: CX - 15, y: CY },
+      { kind: 'fury', x: CX + 30, y: CY }
+    ],
+    input: (t) => ({
+      keys: within([[0.3, 2.4]], t) ? 'd' : '',
+      cursor: { x: CX + 120, y: CY - 45 },
+      left: false,
+      right: false,
+      wheel: false
+    }),
+    show: { keys: true, mouse: false }
+  }
+};
+
+/**
+ * The card pick video: the last trial's ranking (the player first, two bots after) and one card of
+ * each group, laid out on the screen (world units). Everyone picks in ranking order: the player
+ * clicks a card, then each bot takes one; the last one gets what is left.
+ */
+export const CARD_DEMO = {
+  duration: 4.4,
+  camera: { x: CX, y: CY, zoom: 1.6 },
+  cards: [
+    { card: { kind: 'red-knife', count: 2 }, x: CX - 10, y: CY, w: 56, h: 78 },
+    { card: { kind: 'green-krill', count: 3 }, x: CX + 60, y: CY, w: 56, h: 78 },
+    { card: { kind: 'rotten-krill', count: 1 }, x: CX + 130, y: CY, w: 56, h: 78 }
+  ],
+  ranking: { x: CX - 120, y: CY - 30, gap: 30 }, // the trial ranking, one row per place: who picks first
+  /** @type {Key[]} */
+  path: [
+    { t: 0, x: CX + 60, y: CY + 80 },
+    { t: 0.6, x: CX + 60, y: CY + 80 },
+    { t: 1.3, x: CX - 10, y: CY - 18 }
+  ],
+  click: 1.5, // the player's button goes down here and picks the card under the pointer
+  botPicks: [
+    { at: 2.5, card: 1 }, // 2nd place
+    { at: 3.3, card: 2 } // 3rd place: the card nobody wanted
+  ],
+  show: { keys: false, mouse: true }
+};
+
+/** Places in the card pick video (the player, then the bots). */
+export const CARD_PLACES = 1 + CARD_DEMO.botPicks.length;
+
+/**
+ * The trials video plays each trial for a while, with a bot playing it. The drawn controls show
+ * what the bot does: its clicks, or the keys it moves with in the trials played with the keys.
+ */
+export const TRIAL_DEMO = {
+  camera: { x: TRIALS.layout.x, y: CY, zoom: 1 },
+  level: /** @type {const} */ ('hard'),
+  keyTrials: ['current'], // played with WASD (the others with clicks)
+  pointerTrials: ['fishing', 'pairs'] // the pointer is shown where the player aims
+};
+
+/**
+ * The pairs video's flips, from its first board (krill colors 0-3: red, blue, green, purple, see
+ * TRIALS.pairs.colors). A bot's lucky first pair looks like magic, so the video plays a script that
+ * teaches the trial: a wrong pair (red, blue), another one (the other blue, a green), the two blues
+ * it now knows, then like a player with a good memory: it flips cards it has not seen, and when one
+ * matches a card it saw, it flips that one too, until the board is clear. One card at a time. The
+ * golden pair is the next to last found (the last one would hide it behind the board change).
+ * @param {number[]} board
+ * @param {import('../core/rng.js').Rng} rng Order of the unseen cards it tries.
+ * @returns {{at: number, i: number}[]} Flips: time and card.
+ */
+export function pairsTimeline(board, rng) {
+  const find = (/** @type {number} */ color, /** @type {number[]} */ skip = []) => board.findIndex((c, i) => c === color && !skip.includes(i));
+  const red = find(0);
+  const blue = find(1);
+  const blue2 = find(1, [blue]);
+  const green = find(2);
+  /** @type {[number, number][]} */
+  const turns = [
+    [red, blue],
+    [blue2, green],
+    [blue, blue2]
+  ];
+  const gone = new Set([blue, blue2]);
+  const seen = new Set([red, blue, blue2, green]);
+  const unseen = board.map((_, i) => i).filter((i) => !seen.has(i));
+  for (let i = unseen.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [unseen[i], unseen[j]] = [unseen[j], unseen[i]];
+  }
+  // Unseen now: the other red, the other green and the two golden cards. One plain card first (it
+  // pairs with the one seen before), then the golden pair, then the last plain card.
+  const plain = unseen.filter((i) => board[i] !== GOLD_PAIR);
+  unseen.splice(0, unseen.length, plain[0], ...unseen.filter((i) => board[i] === GOLD_PAIR), ...plain.slice(1));
+  const take = (/** @type {number} */ a, /** @type {number} */ b) => {
+    turns.push([a, b]);
+    if (board[a] === board[b]) gone.add(a).add(b);
+  };
+  while (gone.size < board.length) {
+    const known = [...seen].filter((i) => !gone.has(i));
+    const pair = known.find((a) => known.some((b) => b !== a && board[b] === board[a]));
+    if (pair !== undefined) {
+      take(pair, /** @type {number} */ (known.find((b) => b !== pair && board[b] === board[pair])));
+      continue;
+    }
+    const a = /** @type {number} */ (unseen.shift());
+    seen.add(a);
+    const mate = known.find((i) => board[i] === board[a]);
+    if (mate !== undefined) {
+      take(a, mate);
+      continue;
+    }
+    const b = /** @type {number} */ (unseen.shift()); // a's mate is unseen too, so one is left
+    seen.add(b);
+    take(a, b);
+  }
+  const { afterGood, afterMiss, flipGap, start } = TUTORIAL.pairs;
+  /** @type {{at: number, i: number}[]} */
+  const flips = [];
+  let t = start;
+  for (const [a, b] of turns) {
+    flips.push({ at: t, i: a }, { at: t + flipGap, i: b });
+    t += flipGap + (board[a] === board[b] ? afterGood : afterMiss);
+  }
+  return flips;
+}
+
+/**
+ * The aim video's throws. A bot's knife would do, but a newcomer learns more from a miss: the first
+ * knife lands clearly off the krill, then four go in. Each throw waits a moment once the knife
+ * swings, then goes when the knife is there (well inside the krill, or far from it); thrown by
+ * the real rules on a copy of the player, so the times are exact.
+ * @param {import('../systems/trials/aim.js').AimPlayer} player The player's state at the start.
+ * @returns {{at: number, hit: boolean}[]}
+ */
+export function aimTimeline(player) {
+  const { hitShare, missAt, step, wait } = TUTORIAL.aim;
+  const p = { ...createAimPlayer(), ...structuredClone(player) };
+  const plan = [false, ...Array.from({ length: TRIALS.aim.goal }, () => true)];
+  /** @type {{at: number, hit: boolean}[]} */
+  const throws = [];
+  let t = 0;
+  for (const hit of plan) {
+    t = Math.max(t, p.knifeFrom) + wait;
+    for (;;) {
+      const x = knifeAt(p, t);
+      if (x !== null && (hit ? Math.abs(x) <= TRIALS.aim.hitZone * hitShare : Math.abs(x) >= missAt)) break;
+      t += step;
+    }
+    if (throwKnife(p, t) !== (hit ? 'hit' : 'miss')) throw new Error('aimTimeline: a throw went wrong');
+    throws.push({ at: t, hit });
+  }
+  return throws;
+}
+
+/**
+ * @typedef {object} ScriptedAction One action of a scripted trial video.
+ * @property {number} at Trial time it happens.
+ * @property {object} act The action, as a player's control gives it (without its time).
+ * @property {{x: number, y: number}} [point] Where the drawn pointer clicks, in the trials that show it.
+ */
+
+/**
+ * Trials the player's crab plays from a script instead of a bot: their actions, from the player's
+ * state at the start.
+ * @type {Record<string, (state: any, rng: import('../core/rng.js').Rng) => ScriptedAction[]>}
+ */
+const TRIAL_SCRIPTS = {
+  aim: (state) => aimTimeline(state).map((a) => ({ at: a.at, act: {} })),
+  pairs: (state, rng) => pairsTimeline(state.board, rng).map((f) => ({ at: f.at, act: { i: f.i }, point: pairsCardCenter(f.i) }))
+};
+
+/** Center of a card of the pairs board. @param {number} i */
+function pairsCardCenter(i) {
+  const r = pairsCardRect(i);
+  return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+}
+
+/** Words the videos show over the controls, at the moment they happen: keys of tutorial.cue.*. */
+export const CUES = ['hold', 'release', 'wheel', 'click'];
+
+/**
+ * A playing video. One shape for every kind, so the scene and the drawing can treat them alike.
+ * @param {string} id A DEMO_STEPS id.
+ * @param {number} seed
+ * @param {string} [heroName] Shown over the player's crab, so a newcomer knows which one it is.
+ */
+export function createDemo(id, seed, heroName = '') {
+  if (!DEMO_STEPS.includes(id)) throw new Error(`createDemo: unknown step "${id}"`);
+  const demo = {
+    id,
+    /** @type {'combat' | 'trials' | 'cards'} */
+    kind: stepTrialKind(id) ? 'trials' : id === 'cards' ? 'cards' : 'combat',
+    time: 0,
+    rng: createRng(seed),
+    heroName,
+    releasedAt: -Infinity, // last time a mouse button went up (the "release" cue)
+    clickAt: -Infinity, // last click of the cards and trials videos (the "click" cue)
+    /** @type {{x: number, y: number} | null} The trial bot's crab one step before (its keys come from how it moves). */
+    lastCursor: null,
+    /** @type {ScriptedAction[]} A scripted trial's actions (empty: a bot plays it). */
+    flips: /** @type {ScriptedAction[]} */ ([]),
+    flipIndex: 0,
+    /** @type {Key[]} Where the scripted trial's pointer goes. */
+    flipPath: /** @type {Key[]} */ ([]),
+    /** @type {DemoInput | null} What the player is doing now (drawn over the video). */
+    input: null,
+    prev: { left: false, right: false },
+    /** @type {import('../systems/world.js').World | null} */
+    world: null,
+    /** @type {import('../systems/match.js').Match | null} The trials video's match. */
+    match: null,
+    /** @type {import('../systems/controls.js').HumanControls | null} */
+    controls: null,
+    /** @type {Map<number, import('../systems/bot.js').Brain>} */
+    brains: new Map(),
+    /** @type {string | null} The trial the trials video is playing. */
+    trialKind: stepTrialKind(id),
+    /** @type {(number | null)[]} Cards video: the place (0 = the player) that took each card, null while free. */
+    picks: CARD_DEMO.cards.map(() => /** @type {number | null} */ (null))
+  };
+  load(demo);
+  return demo;
+}
+
+/** @typedef {ReturnType<typeof createDemo>} Demo */
+
+/** Build the video's scene from the start. @param {Demo} demo */
+function load(demo) {
+  demo.time = 0;
+  demo.input = null;
+  demo.prev = { left: false, right: false };
+  demo.picks = CARD_DEMO.cards.map(() => null);
+  demo.releasedAt = -Infinity;
+  demo.clickAt = -Infinity;
+  demo.lastCursor = null;
+  demo.flips = [];
+  demo.flipIndex = 0;
+  demo.flipPath = [];
+  if (demo.kind === 'trials') loadTrial(demo);
+  else if (demo.kind === 'combat') loadFight(demo, COMBAT[demo.id]);
+}
+
+/** @param {Demo} demo @param {CombatScript} script */
+function loadFight(demo, script) {
+  const lineup = script.crabs.map((c, i) => ({
+    id: String(i),
+    name: i === HERO_ID ? demo.heroName : '',
+    color: i === HERO_ID ? CRAB_COLORS[0] : CRAB.botColor,
+    bot: Boolean(c.level),
+    level: c.level
+  }));
+  const world = createWorld(lineup);
+  world.crabs.forEach((crab, i) => {
+    const c = script.crabs[i];
+    crab.x = c.x;
+    crab.y = c.y;
+    crab.aim = c.aim ?? 0;
+    if (c.hp !== undefined) crab.hp = crab.maxHp * c.hp;
+    if (c.ammo !== undefined) crab.ammo *= c.ammo;
+  });
+  if (script.pickups) {
+    world.pickups.centerTimer = Infinity; // only the placed items
+    for (const p of script.pickups) world.pickups.items.push({ id: world.pickups.nextId++, kind: p.kind, x: p.x, y: p.y, r: PICKUPS.radius });
+  } else if (script.input) {
+    world.pickups.centerTimer = Infinity; // nothing falls in the videos about controls
+  }
+  demo.world = world;
+  demo.controls = createHumanControls();
+  // Moving bots think; static dummies have no brain (they stay put, unarmed).
+  demo.brains = new Map(script.crabs.flatMap((c, i) => (c.level && BOT_LEVELS[c.level].moves ? [/** @type {[number, import('../systems/bot.js').Brain]} */ ([i, createBrain(c.level)])] : [])));
+}
+
+/** @param {Demo} demo */
+function loadTrial(demo) {
+  const kind = demo.trialKind ?? TRIAL_KINDS[0];
+  const script = TRIAL_SCRIPTS[kind];
+  const match = createMatch([{ id: '0', name: '', color: CRAB_COLORS[0], bot: true, level: TRIAL_DEMO.level }], [kind]);
+  // A scripted trial is played as a person would (no bot), through the same checks as an online player's actions.
+  startTrial(match, kind, demo.rng.int(1, 1e9), [{ id: HERO_ID, bot: script ? null : TRIAL_DEMO.level }]);
+  const trial = /** @type {import('../systems/trial.js').Trial} */ (match.trial);
+  stepTrial(trial, -trial.time, null); // skip the 3-2-1: the video starts with the trial under way
+  demo.match = match;
+  demo.world = match.world;
+  if (!script) return;
+  demo.flips = script(trialPlayer(trial, HERO_ID)?.state, demo.rng);
+  // The pointer rests on the last card, then moves to the next one just before clicking it.
+  let from = { x: TRIALS.layout.x, y: CY + 90 };
+  demo.flipPath = [{ t: 0, ...from }];
+  for (const f of demo.flips) {
+    if (!f.point) continue;
+    demo.flipPath.push({ t: f.at - TUTORIAL.cursorMove, ...from }, { t: f.at, ...f.point });
+    from = f.point;
+  }
+}
+
+/** Seconds a video lasts before it starts again. @param {Demo} demo */
+export function demoDuration(demo) {
+  if (demo.kind === 'trials') return demo.flips.length ? demo.flips[demo.flips.length - 1].at + TUTORIAL.scriptHold : TUTORIAL.trialClip;
+  if (demo.kind === 'cards') return CARD_DEMO.duration;
+  return COMBAT[demo.id].duration;
+}
+
+/**
+ * Camera, the controls a video draws, and whether it draws the pointer.
+ * @param {Demo} demo
+ * @returns {{camera: Camera, show: {keys: boolean, mouse: boolean}, pointer: boolean}}
+ */
+export function demoFrame(demo) {
+  if (demo.kind === 'trials') {
+    const kind = demo.trialKind ?? '';
+    const keys = TRIAL_DEMO.keyTrials.includes(kind);
+    return { camera: TRIAL_DEMO.camera, show: { keys, mouse: !keys }, pointer: TRIAL_DEMO.pointerTrials.includes(kind) };
+  }
+  const frame = demo.kind === 'cards' ? CARD_DEMO : COMBAT[demo.id];
+  return { camera: frame.camera, show: frame.show, pointer: true };
+}
+
+/**
+ * The word the video shows now over its controls (a CUES entry), or null.
+ * @param {Demo} demo
+ * @returns {string | null}
+ */
+export function demoCue(demo) {
+  const input = demo.input;
+  if (!input) return null;
+  if (input.wheel) return 'wheel';
+  if (demo.time - demo.clickAt < TUTORIAL.cueTime) return 'click';
+  if (input.left || input.right) return 'hold';
+  if (demo.time - demo.releasedAt < TUTORIAL.cueTime) return 'release';
+  return null;
+}
+
+/**
+ * Advance a video. When it ends it starts again.
+ * @param {Demo} demo
+ * @param {number} dt
+ * @returns {{events: import('../entities/crab.js').GameEvent[], restarted: boolean}}
+ */
+export function stepDemo(demo, dt) {
+  demo.time += dt;
+  if (demo.time >= demoDuration(demo) + TUTORIAL.loopPause) {
+    restart(demo);
+    return { events: [], restarted: true };
+  }
+  if (demo.time > demoDuration(demo)) return { events: [], restarted: false }; // the last frame holds a moment
+  if (demo.kind === 'trials') {
+    const trial = demo.match?.trial;
+    if (trial) stepTrialVideo(demo, trial, dt);
+    return { events: [], restarted: false };
+  }
+  if (demo.kind === 'cards') {
+    const down = demo.time >= CARD_DEMO.click && demo.time < CARD_DEMO.click + TUTORIAL.clickTime;
+    demo.input = { keys: '', cursor: pathAt(CARD_DEMO.path, demo.time), left: down, right: false, wheel: false };
+    if (down && demo.clickAt < CARD_DEMO.click) demo.clickAt = demo.time;
+    const mine = cardAt(demo.input.cursor);
+    if (down && pickTurn(demo) === 0 && mine !== null) demo.picks[mine] = 0;
+    CARD_DEMO.botPicks.forEach((b, i) => {
+      if (demo.time >= b.at && pickTurn(demo) === i + 1 && demo.picks[b.card] === null) demo.picks[b.card] = i + 1;
+    });
+    return { events: [], restarted: false };
+  }
+  return { events: stepFight(demo, COMBAT[demo.id], dt), restarted: false };
+}
+
+/** Whose turn it is in the cards video: a place (0 = the player), or CARD_PLACES when all picked. @param {Demo} demo */
+export const pickTurn = (demo) => demo.picks.filter((p) => p !== null).length;
+
+/** Index of the card under a point, or null. @param {{x: number, y: number}} p */
+export function cardAt(p) {
+  const i = CARD_DEMO.cards.findIndex((c) => Math.abs(p.x - c.x) <= c.w / 2 && Math.abs(p.y - c.y) <= c.h / 2);
+  return i < 0 ? null : i;
+}
+
+/**
+ * @param {Demo} demo
+ * @param {CombatScript} script
+ * @param {number} dt
+ */
+function stepFight(demo, script, dt) {
+  const world = /** @type {import('../systems/world.js').World} */ (demo.world);
+  /** @type {Map<number, import('../entities/crab.js').Intent>} */
+  const intents = new Map();
+  for (const [id, brain] of demo.brains) intents.set(id, botIntent(brain, world.crabs[id], world.crabs, world.pickups.items, dt, demo.rng));
+  if (script.input && demo.controls) {
+    const input = script.input(demo.time);
+    intents.set(HERO_ID, readHumanIntent(demo.controls, scriptedControls(input, demo.prev), world.crabs[HERO_ID], dt));
+    if ((demo.prev.left && !input.left) || (demo.prev.right && !input.right)) demo.releasedAt = demo.time;
+    demo.prev = { left: input.left, right: input.right };
+    demo.input = input;
+  }
+  return stepWorld(world, intents, dt, demo.rng);
+}
+
+/**
+ * One step of the trial the bot plays, and what it does on the controls: a click when it scores
+ * or misses; in the trials played with the keys, the keys its crab moves with.
+ * @param {Demo} demo
+ * @param {import('../systems/trial.js').Trial} trial
+ * @param {number} dt
+ */
+function stepTrialVideo(demo, trial, dt) {
+  if (demo.flips.length) {
+    stepTrial(trial, dt, null);
+    while (demo.flipIndex < demo.flips.length && demo.flips[demo.flipIndex].at <= trial.time) {
+      const f = demo.flips[demo.flipIndex];
+      trialAct(trial, HERO_ID, { ...f.act, t: f.at }, 0); // its exact time: a knife is judged where it was then
+      demo.flipIndex++;
+      demo.clickAt = demo.time;
+    }
+    demo.input = { keys: '', cursor: pathAt(demo.flipPath, demo.time), left: demo.time - demo.clickAt < TUTORIAL.clickTime, right: false, wheel: false };
+    return;
+  }
+  const events = stepTrial(trial, dt, demo.rng);
+  const byKeys = TRIAL_DEMO.keyTrials.includes(trial.kind);
+  if (!byKeys && events.some((e) => e.crab === HERO_ID && e.type !== 'trial-done')) demo.clickAt = demo.time;
+  const at = trialPlayer(trial, HERO_ID)?.cursor ?? null;
+  const last = demo.lastCursor;
+  demo.lastCursor = at ? { x: at.x, y: at.y } : null;
+  let keys = '';
+  if (byKeys && at && last && dt > 0) {
+    const fast = TRIALS.current.speed * TUTORIAL.keyMoveShare * dt; // the stream also drifts the crab: only clear moves light a key
+    if (at.y - last.y < -fast) keys += 'w';
+    if (at.y - last.y > fast) keys += 's';
+    if (at.x - last.x < -fast) keys += 'a';
+    if (at.x - last.x > fast) keys += 'd';
+  }
+  demo.input = { keys, cursor: at ?? { x: -1000, y: -1000 }, left: demo.time - demo.clickAt < TUTORIAL.clickTime, right: false, wheel: false };
+}
+
+/**
+ * The script's input in the shape the real controls read (systems/controls.js).
+ * @param {DemoInput} input
+ * @param {{left: boolean, right: boolean}} prev The buttons one step before (a release is down, then up).
+ * @returns {import('../systems/controls.js').ControlInput}
+ */
+export function scriptedControls(input, prev) {
+  const held = (/** @type {string} */ action) => (input.keys.includes(KEY_OF[action]) ? 1 : 0);
+  return {
+    axis: (negative, positive) => held(positive) - held(negative),
+    down: () => false,
+    pointer: {
+      x: input.cursor.x,
+      y: input.cursor.y,
+      down: input.left,
+      released: prev.left && !input.left,
+      altDown: input.right,
+      altReleased: prev.right && !input.right,
+      wheel: input.wheel ? 1 : 0
+    }
+  };
+}
+
+/** @param {Demo} demo */
+function restart(demo) {
+  load(demo);
+}

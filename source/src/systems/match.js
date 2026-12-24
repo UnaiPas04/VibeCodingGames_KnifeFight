@@ -1,4 +1,4 @@
-// The match cycle: Phase A combat for ROUNDS.combatTime seconds, then a Phase B trial (the combat
+// The match cycle: Phase A combat for the room's combat time (ROUNDS), then a Phase B trial (the combat
 // is paused), the trial ranking on screen, the Phase C card pick in ranking order, then combat
 // again with the new effects, until one crab is left.
 // Pure logic: the machine that runs the match calls stepMatch; online guests only follow it.
@@ -12,13 +12,21 @@ import { createWorld, isOver, stepWorld } from './world.js';
 /** @typedef {{type: 'phase', phase: Phase}} PhaseEvent */
 
 /**
+ * A combat length from the network or storage: one of ROUNDS.combatTimes, else the default.
+ * @param {unknown} value
+ */
+export const cleanCombatTime = (value) => (ROUNDS.combatTimes.includes(Number(value)) ? Number(value) : ROUNDS.combatTime);
+
+/**
  * @param {import('./lineup.js').Entry[]} lineup
  * @param {string[]} [kinds] Trials this match plays (the room admin's choice); none: combat only.
+ * @param {unknown} [combatTime] Seconds of combat before each trial (the room admin's choice).
  */
-export function createMatch(lineup, kinds = TRIAL_KINDS) {
+export function createMatch(lineup, kinds = TRIAL_KINDS, combatTime = ROUNDS.combatTime) {
   return {
     world: createWorld(lineup),
     kinds: cleanTrialKinds(kinds),
+    combatTime: cleanCombatTime(combatTime),
     /** @type {string | null} The last trial played (the next one is another, if there is a choice). */
     lastKind: null,
     /** @type {(import('./bot.js').BotLevel | null)[]} Bot difficulty of each crab id, null for people. */
@@ -51,7 +59,7 @@ export function stepMatch(match, intents, dt, rng) {
   match.clock += dt;
   if (match.phase === 'combat') {
     events.push(...stepWorld(match.world, intents, dt, rng));
-    if (match.kinds.length && match.clock >= ROUNDS.combatTime && !isOver(match.world)) {
+    if (match.kinds.length && match.clock >= match.combatTime && !isOver(match.world)) {
       startTrial(match, nextTrialKind(match, rng), rng.int(0, 2 ** 31 - 1));
       events.push({ type: 'phase', phase: 'trial' });
     }
@@ -175,7 +183,7 @@ export function resumeCombat(match) {
  * Seconds of combat left before the next trial (Infinity when the match has no trials).
  * @param {Match} match
  */
-export const combatTimeLeft = (match) => (!match.kinds.length ? Infinity : match.phase === 'combat' ? Math.max(0, ROUNDS.combatTime - match.clock) : 0);
+export const combatTimeLeft = (match) => (!match.kinds.length ? Infinity : match.phase === 'combat' ? Math.max(0, match.combatTime - match.clock) : 0);
 
 /**
  * Phase summary for automated checks (window.__game.state).

@@ -1,0 +1,247 @@
+// Tests for the tutorial videos: each scripted scene, played with the real rules, shows what it teaches.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { TRIAL_KINDS } from '../source/src/systems/trial.js';
+import { CARD_DEMO, CARD_PLACES, CUES, DEMO_STEPS, HERO_ID, TRIAL_DEMO, cardAt, createDemo, demoCue, demoDuration, demoFrame, pathAt, pickTurn, scriptedControls, stepDemo, stepGroup, stepTrialKind, trialStep } from '../source/src/tutorial/demos.js';
+
+const DT = 1 / 60;
+
+/**
+ * Play a video once, calling watch after every step.
+ * @param {string} id
+ * @param {(demo: import('../source/src/tutorial/demos.js').Demo, events: any[]) => void} [watch]
+ */
+function play(id, watch = () => {}) {
+  const demo = createDemo(id, 1);
+  const steps = Math.floor(demoDuration(demo) / DT);
+  for (let i = 0; i < steps; i++) watch(demo, stepDemo(demo, DT).events);
+  return demo;
+}
+
+/** @param {any} demo */
+const crabs = (demo) => demo.world.crabs;
+
+test('every step has a video, a title and a text in every language (a trial\'s step: its name and phrase)', () => {
+  for (const code of ['en', 'es']) {
+    const dict = JSON.parse(readFileSync(new URL(`../source/src/i18n/locales/${code}.json`, import.meta.url), 'utf8'));
+    for (const id of DEMO_STEPS) {
+      const kind = stepTrialKind(id);
+      if (kind) {
+        assert.ok(dict[`trial.${kind}.name`] && dict[`tutorial.trial.${kind}`], `${code}: ${id}`);
+      } else {
+        assert.ok(dict[`tutorial.step.${id}.title`], `${code}: tutorial.step.${id}.title`);
+        assert.ok(dict[`tutorial.step.${id}.text`], `${code}: tutorial.step.${id}.text`);
+      }
+      assert.doesNotThrow(() => play(id));
+    }
+    for (const cue of CUES) assert.ok(dict[`tutorial.cue.${cue}`], `${code}: tutorial.cue.${cue}`);
+  }
+  assert.throws(() => createDemo('nope', 1), /unknown step/);
+});
+
+test('steps: the basics, one per trial (in menu order), then the cards; the dots group them', () => {
+  assert.deepEqual(DEMO_STEPS, ['goal', 'move', 'stab', 'slash', 'spin', 'items', ...TRIAL_KINDS.map(trialStep), 'cards']);
+  assert.equal(stepTrialKind(trialStep('simon')), 'simon');
+  assert.equal(stepTrialKind('stab'), null);
+  assert.deepEqual([...new Set(DEMO_STEPS.map(stepGroup))], ['basics', 'trials', 'cards']);
+});
+
+test('scripted controls: held keys move, a button going up is a release, the wheel spins', () => {
+  const c = scriptedControls({ keys: 'wd', cursor: { x: 5, y: 6 }, left: false, right: true, wheel: true }, { left: true, right: false });
+  assert.equal(c.axis('left', 'right', 'x'), 1);
+  assert.equal(c.axis('up', 'down', 'y'), -1);
+  assert.deepEqual(c.pointer, { x: 5, y: 6, down: false, released: true, altDown: true, altReleased: false, wheel: 1 });
+});
+
+test('pathAt goes in straight lines between keys and holds at both ends', () => {
+  const keys = [{ t: 1, x: 0, y: 0 }, { t: 3, x: 10, y: 20 }];
+  assert.deepEqual(pathAt(keys, 0), { x: 0, y: 0 });
+  assert.deepEqual(pathAt(keys, 2), { x: 5, y: 10 });
+  assert.deepEqual(pathAt(keys, 9), { x: 10, y: 20 });
+});
+
+test('goal: the bots fight each other', () => {
+  let hits = 0;
+  play('goal', (_, events) => (hits += events.filter((e) => e.type === 'hit').length));
+  assert.ok(hits > 0);
+});
+
+test('move: the crab walks a square with WASD and comes back near the start', () => {
+  const start = { ...crabs(createDemo('move', 1))[HERO_ID] };
+  let far = 0;
+  const demo = play('move', (d) => (far = Math.max(far, Math.hypot(crabs(d)[HERO_ID].x - start.x, crabs(d)[HERO_ID].y - start.y))));
+  const end = crabs(demo)[HERO_ID];
+  assert.ok(far > 40, `walked ${far}`);
+  assert.ok(Math.hypot(end.x - start.x, end.y - start.y) < 15);
+});
+
+for (const kind of ['stab', 'slash']) {
+  test(`${kind}: holding and releasing the button hits the dummies`, () => {
+    let hits = 0;
+    const demo = play(kind, (_, events) => (hits += events.filter((e) => e.type === 'hit' && e.mode === kind).length));
+    assert.ok(hits > 0, `${kind} hits: ${hits}`);
+    for (const dummy of crabs(demo).slice(1)) assert.ok(dummy.hp < dummy.maxHp, `dummy ${dummy.id} was not hit`);
+  });
+}
+
+test('spin: turning the wheel spins through every dummy', () => {
+  let spun = false;
+  const demo = play('spin', (d) => (spun ||= crabs(d)[HERO_ID].spinning));
+  assert.ok(spun);
+  for (const dummy of crabs(demo).slice(1)) assert.ok(dummy.hp < dummy.maxHp, `dummy ${dummy.id} was not hit`);
+});
+
+test('items: walking over the shrimp heals and the claw gives fury', () => {
+  const hp0 = crabs(createDemo('items', 1))[HERO_ID].hp;
+  let fury = false;
+  const demo = play('items', (d) => (fury ||= crabs(d)[HERO_ID].fury > 0));
+  assert.equal(demo.world?.pickups.items.length, 0);
+  assert.ok(crabs(demo)[HERO_ID].hp > hp0);
+  assert.ok(fury);
+});
+
+test('each trial has its own video: a bot plays it from the start, and it starts over with the same trial', () => {
+  for (const kind of TRIAL_KINDS) {
+    const demo = createDemo(trialStep(kind), 1);
+    for (let round = 0; round < 2; round++) {
+      assert.equal(demo.match?.trial?.kind, kind);
+      assert.ok((demo.match?.trial?.time ?? -1) >= 0, 'the trial starts under way');
+      while (!stepDemo(demo, DT).restarted);
+    }
+  }
+});
+
+test('cards: in ranking order: the player clicks a card first, then each bot takes one, the last gets what is left', () => {
+  /** @type {number[]} */
+  const turns = [];
+  const demo = play('cards', (d) => {
+    if (turns[turns.length - 1] !== pickTurn(d)) turns.push(pickTurn(d));
+  });
+  assert.deepEqual(turns, [0, 1, 2, CARD_PLACES]);
+  const mine = cardAt(CARD_DEMO.path[CARD_DEMO.path.length - 1]);
+  assert.notEqual(mine, null);
+  assert.equal(demo.picks[/** @type {number} */ (mine)], 0);
+  assert.deepEqual([...demo.picks].sort(), [0, 1, 2]);
+  assert.equal(cardAt({ x: -100, y: -100 }), null);
+});
+
+test('the player\'s crab carries the given name; the others none', () => {
+  const demo = createDemo('slash', 1, 'You');
+  assert.deepEqual(crabs(demo).map((c) => c.name), ['You', '', '']);
+});
+
+/**
+ * The cues a video shows, in order, without repeats.
+ * @param {string} id
+ */
+function cuesOf(id) {
+  /** @type {(string | null)[]} */
+  const seen = [];
+  play(id, (d) => {
+    const cue = demoCue(d);
+    if (cue !== seen[seen.length - 1]) seen.push(cue);
+  });
+  return seen.filter(Boolean);
+}
+
+test('cues: "hold" while a button is down, then "release"; the wheel; the card click', () => {
+  assert.deepEqual(cuesOf('stab'), ['hold', 'release']);
+  assert.deepEqual(cuesOf('slash'), ['hold', 'release', 'hold', 'release']);
+  assert.deepEqual(cuesOf('spin'), ['wheel']);
+  assert.deepEqual(cuesOf('cards'), ['click']);
+  assert.deepEqual(cuesOf('move'), []);
+});
+
+test('trial videos: the bot clicks in the click trials; in the key trials its keys light as its crab moves', () => {
+  for (const kind of TRIAL_KINDS) {
+    const demo = createDemo(trialStep(kind), 3);
+    const byKeys = TRIAL_DEMO.keyTrials.includes(kind);
+    assert.deepEqual(demoFrame(demo).show, { keys: byKeys, mouse: !byKeys });
+    let clicks = 0;
+    let keys = '';
+    while (!stepDemo(demo, DT).restarted) {
+      if (demoCue(demo) === 'click') clicks++;
+      keys += demo.input?.keys ?? '';
+    }
+    if (byKeys) assert.ok(keys.includes('w') || keys.includes('s'), `${kind}: no keys lit`);
+    else assert.ok(clicks > 0, `${kind}: no clicks shown`);
+  }
+});
+
+test('pairs video: two wrong pairs (red-blue, blue-green), the blues, then from memory until the board is clear; the golden pair next to last', async () => {
+  const { pairsTimeline } = await import('../source/src/tutorial/demos.js');
+  const { GOLD_PAIR, dealBoard } = await import('../source/src/systems/trials/pairs.js');
+  const { createRng } = await import('../source/src/core/rng.js');
+  const { TUTORIAL } = await import('../source/src/config.js');
+  for (let seed = 1; seed <= 200; seed++) {
+    const board = dealBoard(seed, 0, 0);
+    const flips = pairsTimeline(board, createRng(seed));
+    assert.deepEqual(flips.slice(0, 6).map((f) => board[f.i]), [0, 1, 1, 2, 1, 1], 'red-blue, blue-green, blue-blue');
+    for (let k = 1; k < flips.length; k++) assert.ok(flips[k].at - flips[k - 1].at >= TUTORIAL.pairs.flipGap - 1e-9, 'one card at a time');
+    // Replay the turns: a card is never flipped once gone, the first pair is the third turn, all go.
+    const gone = new Set();
+    /** @type {number[]} */
+    const found = [];
+    for (let k = 0; k < flips.length; k += 2) {
+      const [a, b] = [flips[k].i, flips[k + 1].i];
+      assert.ok(a !== b && !gone.has(a) && !gone.has(b));
+      if (board[a] === board[b]) {
+        gone.add(a).add(b);
+        found.push(board[a]);
+      }
+      if (k < 4) assert.equal(gone.size, 0, 'the first two turns miss');
+    }
+    assert.equal(gone.size, board.length);
+    assert.equal(found[found.length - 2], GOLD_PAIR, 'the golden pair is the next to last found');
+  }
+});
+
+test('pairs video: played with the real rules, the player clears the board one flip at a time', () => {
+  const demo = createDemo(trialStep('pairs'), 5);
+  const player = () => /** @type {any} */ (demo.match?.trial?.players[0]);
+  assert.equal(player().bot, null, 'a scripted person, not a bot');
+  const flips = demo.flips.length; // the video starts over with a new board at the end
+  let clicks = 0;
+  let wasClick = false;
+  let boards = 0;
+  while (!stepDemo(demo, DT).restarted) {
+    const click = demoCue(demo) === 'click' && demo.input?.left === true;
+    if (click && !wasClick) clicks++;
+    wasClick = click;
+    boards = player().state.boards;
+  }
+  assert.equal(clicks, flips);
+  assert.equal(boards, 1, 'the board was cleared');
+});
+
+test('aim video: the first knife misses, then four hit (searched on many targets)', async () => {
+  const { aimTimeline } = await import('../source/src/tutorial/demos.js');
+  const { createAimPlayer } = await import('../source/src/systems/trials/aim.js');
+  const { TRIALS } = await import('../source/src/config.js');
+  for (let seed = 1; seed <= 100; seed++) {
+    const throws = aimTimeline(createAimPlayer(seed, HERO_ID));
+    assert.deepEqual(throws.map((a) => a.hit), [false, ...Array(TRIALS.aim.goal).fill(true)]);
+    for (let k = 1; k < throws.length; k++) assert.ok(throws[k].at > throws[k - 1].at);
+  }
+});
+
+test('aim video: played with the real rules, krill only for the knives that land in it', () => {
+  const demo = createDemo(trialStep('aim'), 4);
+  const player = () => /** @type {any} */ (demo.match?.trial?.players[0]);
+  assert.equal(player().bot, null, 'a scripted person, not a bot');
+  /** @type {{x: number, hit: boolean, score: number}[]} */
+  const landed = [];
+  let throws = 0;
+  while (!stepDemo(demo, DT).restarted) {
+    const s = player().state;
+    if (s.throws === throws) continue;
+    throws = s.throws;
+    landed.push({ x: s.stuck.x, hit: s.stuck.hit, score: player().score });
+  }
+  assert.deepEqual(landed.map((l) => l.hit), [false, true, true, true, true]);
+  assert.deepEqual(landed.map((l) => l.score), [0, 1, 2, 3, 4], 'krill comes with the hits only');
+  assert.ok(Math.abs(landed[0].x) > 0.5, 'the miss lands well off the krill');
+  for (const l of landed.slice(1)) assert.ok(Math.abs(l.x) < 0.1, 'the hits land in the krill');
+});

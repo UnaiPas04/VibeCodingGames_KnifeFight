@@ -51,3 +51,11 @@ export function drawReflex(ctx, trial, me, _colorOf, t) {
     drawNumber(ctx, t('trial.reflex.wait'), SPOT.x, SPOT.y, REFLEX.font, REFLEX.waitColor);
   }
 }
+
+/**
+ * Where a krill won in this trial flies from to the krill row: the middle, where "Click!" shows.
+ * @param {import('../../systems/trial.js').Trial} trial
+ * @param {import('../../systems/trial.js').TrialPlayer} me
+ * @returns {{x: number, y: number}[]}
+ */
+export const reflexPrizeFrom = (trial, me) => [{ x: SPOT.x, y: SPOT.y }];

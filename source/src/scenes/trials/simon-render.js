@@ -67,3 +67,11 @@ function shell(ctx, x, y, r, turn) {
   ctx.arc(hx, hy, r * 1.45, toward + Math.PI - 0.75, toward + Math.PI + 0.75);
   ctx.closePath();
 }
+
+/**
+ * Where a krill won in this trial flies from to the krill row: the middle of the shells.
+ * @param {import('../../systems/trial.js').Trial} trial
+ * @param {import('../../systems/trial.js').TrialPlayer} me
+ * @returns {{x: number, y: number}[]}
+ */
+export const simonPrizeFrom = (trial, me) => [{ x: SIMON.shell.x, y: SIMON.shell.y }];

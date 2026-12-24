@@ -1,6 +1,8 @@
-// Drawing pieces shared by the trials (greybox shapes): knives, krill, circles, numbers.
+// Drawing pieces shared by the trials: knives and krill (their shape art, scenes/prop-art.js),
+// circles, numbers.
 
-import { KNIFE, TRIALS } from '../../config.js';
+import { TRIALS } from '../../config.js';
+import { drawKnifeArt, drawKrillArt } from '../prop-art.js';
 
 const TAU = Math.PI * 2;
 
@@ -11,43 +13,20 @@ export function circle(ctx, x, y, r) {
 }
 
 /**
- * A knife pointing down, its tip at (x, tipY), with a handle in the player's color.
+ * A knife pointing down, its tip at (x, tipY): the knife design (assets/art/knife.json), its tint
+ * shapes (the handle) in `color`.
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} x
  * @param {number} tipY
- * @param {string} color Handle.
- * @param {{length?: number, blade?: string, glow?: boolean}} [look] Blade length and color; glow: golden (a catch).
+ * @param {string} color The player's color (a missed knife: the miss color).
+ * @param {{length?: number, glow?: boolean}} [look] Blade length; glow: golden (a catch).
  */
-export function drawKnife(ctx, x, tipY, color, { length = 30, blade = KNIFE.color, glow = false } = {}) {
-  const k = length / 30; // the handle and guard scale with the blade
-  const top = tipY - length;
-  ctx.save();
-  if (glow) {
-    ctx.shadowColor = TRIALS.gold;
-    ctx.shadowBlur = 12;
-  }
-  ctx.fillStyle = blade;
-  ctx.beginPath();
-  ctx.moveTo(x - 3 * k, top);
-  ctx.lineTo(x + 3 * k, top);
-  ctx.lineTo(x + 3 * k, tipY - 7 * k);
-  ctx.lineTo(x, tipY);
-  ctx.lineTo(x - 3 * k, tipY - 7 * k);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.fillStyle = '#555a66'; // guard
-  ctx.fillRect(x - 6 * k, top - 2 * k, 12 * k, 3 * k);
-  ctx.fillStyle = color; // handle
-  ctx.fillRect(x - 3 * k, top - 13 * k, 6 * k, 11 * k);
-  ctx.strokeRect(x - 3 * k, top - 13 * k, 6 * k, 11 * k);
+export function drawKnife(ctx, x, tipY, color, { length = 30, glow = false } = {}) {
+  drawKnifeArt(ctx, { x, y: tipY - length }, { x, y: tipY }, color, { glow: glow ? TRIALS.gold : undefined });
 }
 
 /**
- * A krill (a curved body): golden by default; a dark outline when `won` is false.
+ * A krill (assets/art/krill.json): golden by default; dim when `won` is false (a prize still to win).
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} x
  * @param {number} y
@@ -55,20 +34,7 @@ export function drawKnife(ctx, x, tipY, color, { length = 30, blade = KNIFE.colo
  * @param {boolean} won
  * @param {string} [color]
  */
-export function drawKrill(ctx, x, y, r, won, color = TRIALS.gold) {
-  ctx.save();
-  if (won) {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = r;
-  }
-  ctx.strokeStyle = won ? color : 'rgba(255,255,255,0.2)';
-  ctx.lineWidth = Math.max(2, r * 0.45);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(x, y + r * 0.25, r, Math.PI * 1.1, Math.PI * 1.9);
-  ctx.stroke();
-  ctx.restore();
-}
+export const drawKrill = (ctx, x, y, r, won, color) => drawKrillArt(ctx, x, y, r, won, color);
 
 /**
  * A big outlined number or short word (countdown, reaction time, "Click!").

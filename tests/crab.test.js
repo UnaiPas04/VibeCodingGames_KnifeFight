@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AMMO, ARENA, ATTACKS, CRAB, KNIFE, PICKUPS } from '../source/src/config.js';
-import { aimedFor, attackReach, canAttack, cooldownLeft, crabSpeed, createCrab, damageCrab, healCrab, idleIntent, knifeLength, knifePose, knifeSegment, liftHeight, reloadRate, spinBlockReason, stunCrab, updateCrab } from '../source/src/entities/crab.js';
+import { aimedFor, attackCharge, attackReach, canAttack, cooldownLeft, crabSpeed, createCrab, damageCrab, healCrab, idleIntent, knifeLength, knifePose, knifeSegment, liftHeight, reloadRate, spinBlockReason, stunCrab, updateCrab } from '../source/src/entities/crab.js';
 
 const DT = 1 / 60;
 const crab = () => createCrab({ id: 0, color: '#fff', x: 0, y: 0 });
@@ -315,4 +315,11 @@ test('a charged slash sweeps its whole wider cone', () => {
   const first = knifePose(c).angle;
   run(c, {}, Math.round(ATTACKS.slash.duration / DT) - 2);
   assert.ok(Math.abs(knifePose(c).angle - first) > arc * 0.8, 'swept most of the cone');
+});
+
+test('the slash charges faster than the stab: full after 1.2 s, the stab still growing', () => {
+  assert.equal(ATTACKS.slash.chargeTime, 1.2);
+  assert.equal(attackCharge('slash', 1.2), 1);
+  assert.equal(attackCharge('slash', 0.6), 0.5);
+  assert.ok(attackCharge('stab', 1.2) < 1, 'the stab keeps its own charge time');
 });

@@ -588,3 +588,90 @@ button[aria-disabled='true'] {
   color: var(--accent-text);
   font-weight: 700;
 }
+
+/* How to play (tutorial/tutorial-scene.js) */
+.tutorial {
+  width: min(640px, 94vw);
+}
+
+/* The video keeps the game's 16:9 shape; core/canvas.js fits the canvas inside it. */
+.tutorial-video {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0; /* a short window scrolls the screen instead of squashing the video */
+  align-self: center;
+  width: min(100%, 42vh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.tutorial-video canvas {
+  display: block;
+}
+
+.tutorial h3 {
+  margin: 4px 0 0;
+  color: var(--accent);
+}
+
+.tutorial p {
+  margin: 0;
+}
+
+.tutorial p:empty {
+  display: none;
+}
+
+.tutorial-nav {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tutorial-nav > button:disabled {
+  visibility: hidden; /* no "Previous" on the first step; it keeps its place */
+}
+
+.tutorial-nav > button {
+  flex: 0 0 auto;
+  min-width: 120px;
+}
+
+/* Progress: one dot per step, the current one long and golden, a gap between the parts. */
+.tutorial-dots {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+
+.tutorial-dots .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--muted);
+  opacity: 0.35;
+  cursor: pointer;
+  transition: width 0.2s, opacity 0.2s;
+}
+
+.tutorial-dots .dot.done {
+  opacity: 0.8;
+}
+
+.tutorial-dots .dot[aria-current='step'] {
+  width: 24px;
+  background: var(--accent);
+  opacity: 1;
+}
+
+.tutorial-dots .dot:hover {
+  opacity: 1;
+}
+
+.tutorial-dots .dot.group-start {
+  margin-left: 10px;
+}

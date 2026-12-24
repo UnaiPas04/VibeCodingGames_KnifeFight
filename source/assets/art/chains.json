@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "chains",
+  "radius": 16,
+  "frames": 1,
+  "frameTime": 0.15,
+  "easing": "smooth",
+  "anchors": {},
+  "shapes": [
+    {"type":"ellipse","name":"link-1","part":"link","x":-16,"y":0,"w":22,"h":14,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":null,"stroke":"#7a7a7a","lineWidth":3,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"ellipse","name":"link-2","part":"link","x":0,"y":0,"w":22,"h":8,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":null,"stroke":"#7a7a7a","lineWidth":3,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"ellipse","name":"link-3","part":"link","x":16,"y":0,"w":22,"h":14,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":null,"stroke":"#7a7a7a","lineWidth":3,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]}
+  ]
+}
