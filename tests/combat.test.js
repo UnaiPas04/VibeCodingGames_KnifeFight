@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARENA, ATTACKS, CRAB, CRAB_COLORS, KNIFE, MATCH, PICKUPS } from '../source/src/config.js';
+import { constantCurve } from '../source/src/core/curve.js';
 import { createRng } from '../source/src/core/rng.js';
 import { createCrab, idleIntent, updateCrab } from '../source/src/entities/crab.js';
-import { isInRing, keepInArena, randomPointInZone, shoreRadius, widestShore } from '../source/src/systems/arena.js';
+import { keepInArena } from '../source/src/systems/arena.js';
 import { botIntent, createBrain } from '../source/src/systems/bot.js';
 import { pointSegmentDist2, resolveKnifeHits, separateBodies } from '../source/src/systems/combat.js';
 import { applyPickup, createPickups, updatePickups } from '../source/src/systems/pickups.js';
@@ -177,55 +178,49 @@ test('a crab pushing into the wall turns away from it at once', () => {
   assert.ok(c.vx < 0, 'already moving away from the wall on the first frame');
 });
 
-test('the tide: starts low, comes in half way twice and the third time up to the center zone, then again', () => {
-  const { cycles, low, period } = ARENA.tide;
-  const center = ARENA.radius * ARENA.centerZone;
-  const near = (/** @type {number} */ a, /** @type {number} */ b, /** @type {string} */ what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} vs ${b}`);
-  assert.equal(cycles, 3);
-  near(widestShore, ARENA.radius * low, 'low tide');
-  for (let round = 0; round < 2; round++) {
-    const at = (/** @type {number} */ c) => shoreRadius((round * cycles + c) * period);
-    for (let c = 0; c < cycles; c++) near(at(c), widestShore, 'every cycle starts at low tide');
-    near(at(0.5), (widestShore + center) / 2, 'half way');
-    near(at(1.5), (widestShore + center) / 2, 'half way again');
-    near(at(2.5), center, 'up to the center zone');
-  }
-  // The shore never jumps, and never covers the center zone.
-  for (let s = 0; s < period * cycles * 2; s += 0.05) {
-    assert.ok(Math.abs(shoreRadius(s + 0.05) - shoreRadius(s)) < 1.5, `a jump at ${s}`);
-    assert.ok(shoreRadius(s) >= center - 1e-9);
-  }
-  // A crab between the two shores is in the water only at high tide.
-  const crab = { x: ARENA.x + ARENA.radius * 0.8, y: ARENA.y };
-  assert.equal(isInRing(crab, 0), false);
-  assert.equal(isInRing(crab, period / 2), true);
-});
-
-test('pickups spawn in their zone and are applied on contact', () => {
+test('pickups are applied on contact', () => {
   const rng = createRng(3);
-  for (let i = 0; i < 50; i++) {
-    const p = randomPointInZone(rng, 'ring', 5);
-    const d = Math.hypot(p.x - ARENA.x, p.y - ARENA.y);
-    assert.ok(d >= widestShore - 1e-9 && d <= ARENA.radius - 5 + 1e-9);
-  }
   const state = createPickups();
   const c = createCrab({ id: 0, color: '#fff', x: ARENA.x, y: ARENA.y });
   c.hp = 50;
   state.items.push({ id: 99, kind: 'heal', x: ARENA.x, y: ARENA.y, r: PICKUPS.radius });
   const events = [];
-  updatePickups(state, [c], DT, rng, events);
+  updatePickups(state, [c], DT, rng, events, 0, constantCurve(0.9));
   assert.equal(c.hp, 50 + c.maxHp * PICKUPS.heal.amount);
   assert.equal(state.items.some((p) => p.id === 99), false);
   applyPickup(c, 'fury');
   assert.equal(c.fury, PICKUPS.fury.duration);
 });
 
+test('pickups drop inside 80% of the island at that moment, over all of it, and the water takes them', () => {
+  const far = (/** @type {{x: number, y: number}} */ p) => Math.hypot(p.x - ARENA.x, p.y - ARENA.y);
+  assert.equal(PICKUPS.dropZone, 0.8);
+  for (const share of [0.9, 0.4]) {
+    const rng = createRng(5);
+    let farthest = 0;
+    for (let n = 0; n < 300; n++) {
+      const state = createPickups();
+      updatePickups(state, [], PICKUPS.every, rng, [], 0, constantCurve(share));
+      assert.equal(state.items.length, 1);
+      farthest = Math.max(farthest, far(state.items[0]));
+    }
+    const zone = ARENA.radius * share * PICKUPS.dropZone;
+    assert.ok(farthest <= zone && farthest > zone * 0.95, `${farthest} of ${zone}`);
+  }
+  // The shore moves in past one of them.
+  const state = createPickups();
+  state.items.push({ id: 1, kind: 'heal', x: ARENA.x + ARENA.radius * 0.6, y: ARENA.y, r: PICKUPS.radius }, { id: 2, kind: 'heal', x: ARENA.x, y: ARENA.y, r: PICKUPS.radius });
+  updatePickups(state, [], DT, createRng(1), [], 0, constantCurve(0.7));
+  assert.deepEqual(state.items.map((p) => p.id), [1, 2], 'both dry');
+  updatePickups(state, [], DT, createRng(1), [], 0, constantCurve(0.5));
+  assert.deepEqual(state.items.map((p) => p.id), [2], 'the wet one is gone');
+});
+
 test('pickups stop spawning at their cap', () => {
   const state = createPickups();
   const rng = createRng(1);
-  for (let i = 0; i < 6000; i++) updatePickups(state, [], DT, rng, []);
-  assert.equal(state.items.length, PICKUPS.centerMax);
-  for (const p of state.items) assert.ok(Math.hypot(p.x - ARENA.x, p.y - ARENA.y) <= ARENA.radius * ARENA.centerZone + 1e-9);
+  for (let i = 0; i < 6000; i++) updatePickups(state, [], DT, rng, [], 0, constantCurve(0.9));
+  assert.equal(state.items.length, PICKUPS.max);
 });
 
 test('a bots-only match is deterministic and eventually ends', () => {

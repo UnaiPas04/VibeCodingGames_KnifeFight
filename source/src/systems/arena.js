@@ -1,9 +1,9 @@
 // Circular arena: keeps bodies inside, tells the water (fast ring) from the sand island, whose
-// shore moves with the tide, and picks random points in its zones. Pure functions.
+// shore moves with the tide, and picks random points. Pure functions.
 
 import { ARENA } from '../config.js';
-
-/** @typedef {'center' | 'ring'} Zone */
+import { curveMax } from '../core/curve.js';
+import { TIDE, shoreShare } from './tide.js';
 
 /**
  * Push a circle back inside the arena. The wall is slippery: a body moving into it turns along
@@ -55,52 +55,33 @@ export function keepInArena(body, dt = 0) {
   body.y = ARENA.y + (py / s) * max;
 }
 
-/** The island at low tide: the largest it gets. */
-export const widestShore = ARENA.radius * ARENA.tide.low;
+/** The largest the island gets. */
+export const widestShore = ARENA.radius * Math.min(curveMax(TIDE), ARENA.tide.max);
 
 /**
- * Radius of the island at this world time. The tide starts low (widest island), comes in and goes
- * out once per period: part of the way to the center zone, and up to its edge in the last of every
- * ARENA.tide.cycles.
+ * Radius of the island at this world time: the tide moves the shore in and out.
  * @param {number} time World seconds (the same on every machine).
+ * @param {import('./tide.js').Tide} [tide]
  */
-export function shoreRadius(time) {
-  const { cycles, half, low, period } = ARENA.tide;
-  const cycle = Math.floor(time / period) % cycles;
-  const reach = cycle === cycles - 1 ? 1 : half; // share of the way to the center zone
-  const tide = (1 - Math.cos((Math.PI * 2 * time) / period)) / 2; // 0: low, 1: high
-  return ARENA.radius * (low - (low - ARENA.centerZone) * reach * tide);
-}
+export const shoreRadius = (time, tide = TIDE) => ARENA.radius * shoreShare(tide, time);
 
 /**
  * Is the body's center in the water (the fast outer ring) at this world time?
  * @param {{x: number, y: number}} body
  * @param {number} time
+ * @param {import('./tide.js').Tide} [tide]
  */
-export function isInRing(body, time) {
-  return Math.hypot(body.x - ARENA.x, body.y - ARENA.y) >= shoreRadius(time);
+export function isInRing(body, time, tide = TIDE) {
+  return Math.hypot(body.x - ARENA.x, body.y - ARENA.y) >= shoreRadius(time, tide);
 }
 
 /**
- * Inner and outer radius of a zone.
- * @param {Zone} zone
- * @param {number} margin Keeps the item fully inside the arena.
- */
-export function zoneRadii(zone, margin = 0) {
-  if (zone === 'center') return { inner: 0, outer: ARENA.radius * ARENA.centerZone };
-  return { inner: widestShore, outer: ARENA.radius - margin };
-}
-
-/**
- * Uniform random point inside a zone.
+ * Uniform random point of the arena within a distance of its center.
  * @param {import('../core/rng.js').Rng} rng
- * @param {Zone} zone
- * @param {number} margin
+ * @param {number} radius
  */
-export function randomPointInZone(rng, zone, margin = 0) {
-  const { inner, outer } = zoneRadii(zone, margin);
-  // sqrt keeps the density uniform over the area.
-  const d = Math.sqrt(rng.range(inner * inner, outer * outer));
+export function randomPointWithin(rng, radius) {
+  const d = Math.sqrt(rng.range(0, radius * radius)); // sqrt keeps the density uniform over the area
   const a = rng.range(0, Math.PI * 2);
   return { x: ARENA.x + Math.cos(a) * d, y: ARENA.y + Math.sin(a) * d };
 }

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Knife Fight - Tide editor</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        --bg: #0b0b12;
+        --panel: #16161f;
+        --line: #2a2a38;
+        --text: #f1f1f6;
+        --muted: #9a9ab0;
+        --accent: #f4d35e;
+        --danger: #ff5d73;
+        --water: #1f5d84;
+        --sand: #b8996a;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+      main { max-width: 1240px; margin: 0 auto; padding: 14px 16px 24px; display: grid; gap: 12px; }
+      h1 { margin: 0; font-size: 20px; }
+      .bar, .fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+      .status { flex: 1; min-width: 160px; color: var(--muted); }
+      .status.error { color: var(--danger); }
+      .status.ok { color: #8ce99a; }
+      button { font: inherit; color: var(--text); background: #23232f; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+      button:hover:not(:disabled) { border-color: var(--muted); }
+      button:disabled { opacity: 0.4; cursor: default; }
+      button.primary, button[aria-pressed='true'] { background: var(--accent); color: #14141f; border-color: var(--accent); font-weight: 700; }
+      .group { display: flex; }
+      .group button:first-child { border-radius: 8px 0 0 8px; }
+      .group button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+      input[type='number'] { font: inherit; width: 84px; padding: 6px 8px; color: var(--text); background: #101018; border: 1px solid var(--line); border-radius: 8px; }
+      select { font: inherit; padding: 6px 8px; }
+      label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+      .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+      .top { display: grid; grid-template-columns: minmax(300px, 520px) 1fr; gap: 12px; }
+      @media (max-width: 860px) { .top { grid-template-columns: 1fr; } }
+      #arena { display: block; width: 100%; border-radius: 8px; }
+      .side { display: grid; gap: 14px; align-content: start; }
+      .side h2 { margin: 0; font-size: 15px; }
+      .help { margin: 0; padding-left: 18px; color: var(--muted); line-height: 1.55; }
+      kbd { background: #23232f; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: inherit; font-size: 12px; color: var(--text); }
+      #timeline { display: block; width: 100%; height: 340px; touch-action: none; user-select: none; }
+      #timeline text { fill: var(--muted); font-size: 11px; }
+      #timeline .water { fill: var(--water); }
+      #timeline .sand { fill: var(--sand); }
+      #timeline .grid { stroke: rgba(0, 0, 0, 0.25); }
+      #timeline .round { stroke: rgba(255, 255, 255, 0.35); stroke-dasharray: 2 4; }
+      #timeline .drops { fill: none; stroke: #fff; stroke-dasharray: 7 5; }
+      #timeline .on-plot { fill: #fff; paint-order: stroke; stroke: rgba(0, 0, 0, 0.6); stroke-width: 3px; }
+      #timeline .curve { fill: none; stroke: #ebf8ff; stroke-width: 2.5; }
+      #timeline .picked { fill: none; stroke: var(--accent); stroke-width: 4; }
+      #timeline .hit { fill: none; stroke: transparent; stroke-width: 16; cursor: pointer; }
+      #timeline .arm { stroke: var(--accent); stroke-width: 1.5; }
+      #timeline .handle { fill: var(--bg); stroke: var(--accent); stroke-width: 2; cursor: grab; }
+      #timeline .point { fill: #fff; stroke: #14141f; stroke-width: 2; cursor: grab; }
+      #timeline .point.selected { fill: var(--accent); }
+      #timeline .point.ghost { fill-opacity: 0.45; }
+      #timeline .playhead { stroke: var(--danger); stroke-width: 2; }
+      #timeline .playknob { fill: var(--danger); }
+      #timeline .ruler { fill: #101018; cursor: ew-resize; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="bar">
+        <h1>Tide editor</h1>
+        <span class="status" id="status" role="status"></span>
+        <button id="undo" title="Ctrl+Z">Undo</button>
+        <button id="redo" title="Ctrl+Y">Redo</button>
+        <button id="revert">Revert to saved</button>
+        <button id="save" class="primary" title="Ctrl+S">Save</button>
+      </div>
+      <div class="top">
+        <div class="panel"><canvas id="arena"></canvas></div>
+        <div class="panel side">
+          <h2 id="selected-title">Point</h2>
+          <div class="fields">
+            <label>Time <input id="point-time" type="number" step="0.5" min="0" /> s</label>
+            <label>Island <input id="point-value" type="number" step="0.5" /> % of the arena</label>
+            <button id="delete">Delete</button>
+          </div>
+          <div class="fields">
+            <span>From here to the next point:</span>
+            <span class="group"><button data-ease="linear">Linear</button><button data-ease="bezier">Bezier</button></span>
+            <button id="ease-all">Use for all</button>
+          </div>
+          <div class="fields">
+            <label>Loop length <input id="length" type="number" step="1" min="1" /> s of combat</label>
+            <label><input id="stretch" type="checkbox" checked /> stretch the points with it</label>
+          </div>
+          <ul class="help">
+            <li>Drag points and bezier handles. Double-click the timeline to add a point; <kbd>Del</kbd> removes the selected one.</li>
+            <li>Click a stretch to select it, then choose Linear or Bezier.</li>
+            <li>Points snap to half seconds and to the height of other points: hold <kbd>Alt</kbd> to move freely. On a handle, <kbd>Alt</kbd> moves it without its pair.</li>
+            <li><kbd>Space</kbd> plays; drag the ruler to look at a moment.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="bar" style="margin-bottom: 8px">
+          <button id="play">Play</button>
+          <label>Speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4" selected>4x</option><option value="8">8x</option></select></label>
+          <span id="clock"></span>
+        </div>
+        <svg id="timeline"></svg>
+      </div>
+    </main>
+    <script type="module" src="./editor.js"></script>
+  </body>
+</html>

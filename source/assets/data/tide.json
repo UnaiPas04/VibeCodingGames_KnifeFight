@@ -1,0 +1,11 @@
+{
+  "length": 54,
+  "points": [
+    {"t":0,"value":0.9,"ease":"bezier","in":{"t":-3.278,"value":0},"out":{"t":3.278,"value":0}},
+    {"t":9.5,"value":0.66,"ease":"bezier","in":{"t":-3.278,"value":0},"out":{"t":3.278,"value":0}},
+    {"t":18,"value":0.775,"ease":"bezier","in":{"t":-3.278,"value":0},"out":{"t":3.278,"value":0}},
+    {"t":27.5,"value":0.415,"ease":"bezier","in":{"t":-3.278,"value":0},"out":{"t":3.278,"value":0}},
+    {"t":37,"value":0.775,"ease":"bezier","in":{"t":-3.278,"value":0},"out":{"t":3.278,"value":0}},
+    {"t":46,"value":0.635,"ease":"bezier","in":{"t":-3.278,"value":0},"out":{"t":3.278,"value":0}}
+  ]
+}

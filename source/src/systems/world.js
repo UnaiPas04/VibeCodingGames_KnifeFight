@@ -4,6 +4,7 @@
 import { ARENA, BOT_LEVELS, MATCH } from '../config.js';
 import { createCrab, idleIntent, updateCrab } from '../entities/crab.js';
 import { isInRing, keepInArena, spawnPoints } from './arena.js';
+import { TIDE } from './tide.js';
 import { resolveKnifeHits, separateBodies } from './combat.js';
 import { createPickups, updatePickups } from './pickups.js';
 
@@ -21,6 +22,7 @@ export function createWorld(lineup) {
     crabs,
     pickups: createPickups(),
     time: 0,
+    tide: TIDE, // the tutorial's videos use their own
     /** @type {number[]} Crab ids in the order they died. */
     deaths: []
   };
@@ -43,14 +45,14 @@ export function stepWorld(world, intents, dt, rng) {
   /** @type {import('../entities/crab.js').GameEvent[]} */
   const events = [];
   for (const crab of world.crabs) {
-    crab.inRing = isInRing(crab, world.time);
+    crab.inRing = isInRing(crab, world.time, world.tide);
     updateCrab(crab, intents.get(crab.id) ?? { ...idleIntent(), aim: crab.aim }, dt, events);
   }
   separateBodies(world.crabs);
   for (const crab of world.crabs) keepInArena(crab, dt);
   resolveKnifeHits(world.crabs, events);
   for (const e of events) if (e.type === 'death') world.deaths.push(e.crab);
-  updatePickups(world.pickups, world.crabs, dt, rng, events);
+  updatePickups(world.pickups, world.crabs, dt, rng, events, world.time, world.tide);
   world.time += dt;
   return events;
 }

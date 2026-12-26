@@ -3,6 +3,7 @@
 
 import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
 import { mixHex } from '../core/color.js';
+import { clamp } from '../core/math.js';
 import { createRng } from '../core/rng.js';
 import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from './crab-art.js';
 import { PROP_ART, drawChainRingArt, drawIconArt } from './prop-art.js';
@@ -62,8 +63,15 @@ export function createEffects() {
 export function drawWorld(ctx, world, effects, humanId) {
   ctx.fillStyle = VIEW.background;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  drawArena(ctx, world.time);
-  for (const p of world.pickups.items) drawPickup(ctx, p, world.time);
+  drawArena(ctx, world.time, world.tide);
+  for (const p of world.pickups.items) {
+    // About to be lost to the water: it fades.
+    const { alpha, from } = PICKUPS.wetFade;
+    const dry = clamp((shoreRadius(world.time, world.tide) - Math.hypot(p.x - ARENA.x, p.y - ARENA.y)) / from, 0, 1);
+    ctx.globalAlpha = alpha + (1 - alpha) * dry;
+    drawPickup(ctx, p, world.time);
+  }
+  ctx.globalAlpha = 1;
   const human = world.crabs.find((c) => c.id === humanId);
   if (human?.alive && human.preview) drawPreview(ctx, human, human.preview);
   for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false, effects.walk(c.id), world.time);
@@ -81,7 +89,7 @@ export function drawWorld(ctx, world, effects, humanId) {
   ctx.globalAlpha = 1;
 }
 
-/** Specks on the sand: fixed positions, so they never flicker (all over the island at low tide; the water covers them). */
+/** Specks on the sand: fixed positions, so they never flicker (all over the island at its largest; the water covers them). */
 const GRAINS = (() => {
   const rng = createRng(ARENA.grains.seed);
   return Array.from({ length: ARENA.grains.count }, () => {
@@ -123,10 +131,11 @@ function wavyCircle(ctx, r, time, phase) {
  * waves wash on it.
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} time World seconds.
+ * @param {import('../systems/tide.js').Tide} tide
  */
-function drawArena(ctx, time) {
+function drawArena(ctx, time, tide) {
   const { x, y, radius } = ARENA;
-  const shore = shoreRadius(time);
+  const shore = shoreRadius(time, tide);
   ctx.fillStyle = ARENA.ringColor;
   circle(ctx, x, y, radius);
   ctx.fill();
@@ -140,12 +149,9 @@ function drawArena(ctx, time) {
   ctx.fillStyle = ARENA.floor;
   wavyCircle(ctx, shore, time, 0);
   ctx.fill();
-  // What is on the sand ends at the shore (at the highest tide the waves lick the center zone).
+  // The specks end at the shore.
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = ARENA.centerColor;
-  circle(ctx, x, y, radius * ARENA.centerZone);
-  ctx.fill();
   ctx.fillStyle = ARENA.grains.color;
   for (const g of GRAINS) ctx.fillRect(g.x, g.y, g.size, g.size);
   ctx.restore();

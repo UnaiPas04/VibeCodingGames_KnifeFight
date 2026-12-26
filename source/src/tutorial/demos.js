@@ -3,6 +3,7 @@
 // and mouse buttons are held over time, and the real controls turn them into the crab's intent.
 
 import { ARENA, BOT_LEVELS, CRAB, CRAB_COLORS, PICKUPS, TRIALS, TUTORIAL } from '../config.js';
+import { constantCurve } from '../core/curve.js';
 import { createRng } from '../core/rng.js';
 import { botIntent, createBrain } from '../systems/bot.js';
 import { createHumanControls, readHumanIntent } from '../systems/controls.js';
@@ -84,7 +85,8 @@ const CY = ARENA.y;
  * @typedef {object} CombatScript
  * @property {number} duration Seconds.
  * @property {Camera} camera
- * @property {number} [time] World time it starts at (the tide); 0 when missing: low tide.
+ * @property {number} [shore] The scripted videos have no tide, whatever the match's is: the island stays
+ *   this big, as a fraction of the arena (TUTORIAL.shore when missing).
  * @property {{x: number, y: number, aim?: number, level?: import('../systems/bot.js').BotLevel, hp?: number, ammo?: number}[]} crabs
  *   Level: a bot (static: a practice dummy). The hero (first) is scripted unless it has a level.
  * @property {{kind: 'heal' | 'fury', x: number, y: number}[]} [pickups] Placed items (none fall by themselves when given).
@@ -123,7 +125,7 @@ const COMBAT = {
   water: {
     duration: 3.4,
     camera: { x: CX + 10, y: CY - 95, zoom: 1.8 },
-    time: ARENA.tide.period / 4, // the tide coming in: enough water to run in
+    shore: 0.74, // enough water to run in
     crabs: [{ x: CX - 50, y: CY - 75 }],
     input: (t) => ({
       keys: spanAt([{ from: 0.2, to: 1.5, value: 'w' }, { from: 1.5, to: 3.1, value: 'd' }], t, ''),
@@ -551,7 +553,7 @@ function loadFight(demo, script) {
     level: c.level
   }));
   const world = createWorld(lineup);
-  world.time = script.time ?? 0;
+  if (script.input) world.tide = constantCurve(script.shore ?? TUTORIAL.shore);
   world.crabs.forEach((crab, i) => {
     const c = script.crabs[i];
     crab.x = c.x;
@@ -561,10 +563,10 @@ function loadFight(demo, script) {
     if (c.ammo !== undefined) crab.ammo *= c.ammo;
   });
   if (script.pickups) {
-    world.pickups.centerTimer = Infinity; // only the placed items
+    world.pickups.timer = Infinity; // only the placed items
     for (const p of script.pickups) world.pickups.items.push({ id: world.pickups.nextId++, kind: p.kind, x: p.x, y: p.y, r: PICKUPS.radius });
   } else if (script.input) {
-    world.pickups.centerTimer = Infinity; // nothing falls in the videos about controls
+    world.pickups.timer = Infinity; // nothing falls in the videos about controls
   }
   demo.world = world;
   demo.controls = createHumanControls();

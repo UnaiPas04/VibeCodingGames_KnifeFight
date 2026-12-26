@@ -89,7 +89,7 @@ test('water: the crab leaves the sand and runs clearly faster in the water', () 
   play('water', (d) => {
     const c = crabs(d)[HERO_ID];
     const speed = Math.hypot(c.vx, c.vy);
-    if (isInRing(c, d.world?.time ?? 0)) water = Math.max(water, speed);
+    if (isInRing(c, d.world?.time ?? 0, d.world?.tide)) water = Math.max(water, speed);
     else sand = Math.max(sand, speed);
   });
   assert.ok(sand > 0 && water > sand * 1.5, `sand ${sand}, water ${water}`);

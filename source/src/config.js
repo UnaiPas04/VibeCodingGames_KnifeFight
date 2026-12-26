@@ -20,8 +20,6 @@ export const AMMO = {
  * fractions of the radius.
  */
 export const ARENA = {
-  centerColor: '#d3b98c', // lighter sand where heals and furies drop
-  centerZone: 0.345, // heals and furies drop inside this fraction of the radius; the highest tide reaches its edge
   edge: '#4a5a70', // rocks around the water
   floor: '#b8996a', // sand
   foam: 'rgba(235,248,255,0.6)', // shoreline where the sand meets the water
@@ -29,7 +27,7 @@ export const ARENA = {
   radius: 168,
   ringColor: '#1f5d84', // water
   ringSpeedBonus: 0.7, // +70% of base speed while inside the outer ring
-  tide: { cycles: 3, half: 0.5, low: 0.9, period: 18 }, // it starts at low tide, with the shore at `low` of the radius; every period seconds of combat the water comes in and goes out again: `half` of the way to the center zone, and all the way to it once every `cycles` times (the last one)
+  tide: { max: 0.95, maxLength: 600, min: 0.1 }, // limits of the tide editor (npm run tide; the tide itself is assets/data/tide.json): largest and smallest island, as a fraction of the radius, and longest loop, in seconds of combat
   waves: { amp: 3, count: 7, foamGap: 5, speed: 1.4 }, // shoreline waves (drawing only): height, big waves around the island (small ones: twice as many plus 3), gap of the outer foam line, speed
   x: 320, // center x
   y: 180 // center y
@@ -279,14 +277,16 @@ export const PAD = {
 };
 
 export const PICKUPS = {
-  centerEvery: 3.5, // seconds between center drops
-  centerMax: 3, // most items waiting in the center at once
+  dropZone: 0.8, // items drop inside this fraction of the island's radius at that moment (it follows the tide)
+  every: 3.5, // seconds between drops
   fury: { color: '#ff8c96', duration: 3, reloadBonus: 1.0 }, // red claw: +100% reload for 3 s (lighter than the ammo bar)
-  furyChance: 0.4, // share of center drops that are furies (the rest are heals)
+  furyChance: 0.4, // share of drops that are furies (the rest are heals)
   glowBlur: { fury: 10.5, heal: 8.4 }, // glow size at its brightest, per item
   glowHz: 1.25, // pulses per second of the glow around items on the floor (smooth, a sine)
   heal: { amount: 0.15, color: '#a6f2b2' }, // green krill: +15% of max health (lighter than the health bar)
-  radius: 5
+  max: 3, // most items waiting on the sand at once
+  radius: 5,
+  wetFade: { alpha: 0.35, from: 10 } // an item the water reaches is gone; it fades down to `alpha` as the shore gets closer than `from` (drawing only)
 };
 
 /** Attack preview drawn while a mouse button is held (the attack starts on release). */
@@ -508,6 +508,7 @@ export const TUTORIAL = {
   race: { badgeX: -112, crabRadius: 13, crabX: -80, krillGap: 34, krillSize: 10, krillX: -14, nameX: -58, pop: 0.7, popTime: 0.3 }, // the race video: each row's place badge, crab, name and krill (x from the middle, sizes in world units); a krill just won is up to `pop` bigger for popTime s
   reflex: { pointer: { x: 22, y: 30 }, reactMax: 0.4, reactMin: 0.24 }, // the reflex video: the pointer rests on the button this far from its middle (under the text), and clicks between reactMin and reactMax s after "Click!"
   scriptHold: 1.2, // scripted trials: seconds the video goes on after the last flip
+  shore: 0.9, // size of the island in the scripted combat videos, as a fraction of the arena (they have no tide)
   simon: { clickGap: 0.45, firstWait: 0.5 }, // the simon video: the first click this long after a sequence was shown, then one shell every clickGap s
   tapMax: 0.15, // a button held this long at most is a click ("Click!"), not a hold ("Hold", "Release!")
   tapTime: 0.1, // seconds the quick clicks of the attack videos hold the button down

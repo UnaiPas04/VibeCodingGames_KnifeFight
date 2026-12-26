@@ -78,7 +78,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 ## Phase A: Combat
 
 - Each person controls a crab of a different color, chosen in the lobby. Lobby of at most 10 people, 14 colors to choose from.
-- Circular map: a sand island in a ring of water, with waves and foam on the shore. Heals and furies drop in the center. Being in the water (the outer ring) gives +70% of base speed (was +50%, then +100%). The tide starts low (shore at 90% of the radius); every 18 s of combat the water comes in and goes out: twice half way to the center circle (the lighter sand where items drop), and the third time right up to it, then it starts over.
+- Circular map: a sand island in a ring of water, with waves and foam on the shore. Heals and furies drop anywhere inside 80% of the island's radius at that moment (the area follows the tide); the ones the water reaches are lost. Being in the water (the outer ring) gives +70% of base speed (was +50%, then +100%). The tide moves the shore over combat time, in a loop: it is data (`source/assets/data/tide.json`) made with `npm run tide` (http://127.0.0.1:5185/), a timeline of points with straight or bezier stretches. To start with: low tide, half way in twice, and the third time down to a small island (18 s each).
 - **Heal:** green shrimp/krill, restores 15% of health (was 10% in the original brief).
 - **Fury:** red crab claw, +100% ammo reload for 3 seconds.
 - Two bars above each player: health in green and ammo in red (the same colors as the items).
@@ -225,3 +225,5 @@ Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the ca
 | 2026-12-26 | Tutorial: the stab and slash steps say what a hit does, in a line and in words on the video as it happens ("Stunned!", "Pushed!", "Shield and speed!"); the spin step also says it makes you faster | to playtest: whether it is too much to read |
 | 2026-12-26 | Tutorial stab and slash videos: a short hold first, then a long one that hits from further ("Hold longer..."), walking while aiming; the second slash no longer misses | - |
 | 2026-12-26 | Tutorial stab and slash videos end with quick clicks (3 stabs, 4 slashes, "Click!"), so it shows that holding is optional; the texts say "Left click · hold to reach further" | - |
+| 2026-12-26 | Tide editor (npm run tide): the tide is a looping timeline saved as data; the tutorial's scripted videos have a still shore, so a new tide never changes them | - |
+| 2026-12-26 | No center circle any more: items drop inside 80% of the island, whatever its size now, and disappear when the water reaches them (they fade a bit just before) | to playtest: whether bots and people still meet, with items spread over more sand |

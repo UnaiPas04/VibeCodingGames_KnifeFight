@@ -283,7 +283,7 @@
       /** @type {{h: number, s: number, v: number}[]} */
       let colors = [];
       let min = 10;
-      let arena = { floor: '#1d2433', ring: '#2e2c1e', center: '#24304a' };
+      let arena = { floor: '#1d2433', ring: '#2e2c1e' };
       let dirty = false;
       /** @type {(() => void)[]} One per row: writes the color back into its controls. */
       let refreshers = [];
@@ -312,8 +312,8 @@
       }
 
       function render() {
-        // Preview on the arena floors (center, middle, outer ring).
-        $('preview').style.background = `linear-gradient(90deg, ${arena.center} 0 33%, ${arena.floor} 33% 66%, ${arena.ring} 66%)`;
+        // Preview on the arena floors (sand, water).
+        $('preview').style.background = `linear-gradient(90deg, ${arena.floor} 0 50%, ${arena.ring} 50%)`;
         $('preview').replaceChildren(
           ...colors.map((c) => {
             const crab = document.createElement('div');
