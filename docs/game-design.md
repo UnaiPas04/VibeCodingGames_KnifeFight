@@ -47,7 +47,7 @@ Props are shape art too (`source/assets/art/`, drawn by `scenes/prop-art.js`): `
 
 ## How to play
 
-The tutorial (`source/src/tutorial/`) teaches only what the player does on purpose, one step at a time: a short video and one sentence. The videos are scripted scenes played with the real game (`tutorial/demos.js`: held keys, pointer and buttons over time go through the real controls; bots, trials and drawing are the match's own), so they follow every rule change by themselves. Timings and colors: `TUTORIAL` in `config.js`.
+The tutorial (`source/src/tutorial/`) teaches only what the player does on purpose, one step at a time: a short video and one sentence. The videos are scripted scenes played with the real game (`tutorial/demos.js`: held keys, pointer and buttons over time go through the real controls; bots, trials and drawing are the match's own), so they follow every rule change by themselves. Timings and colors: `TUTORIAL` in `config.js`. Before the trials, one step says what they all share: win 4 krill as fast as possible to rank higher and pick a card sooner (a race between three crabs that ends in the ranking).
 
 ## Bots
 
@@ -217,3 +217,7 @@ Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the ca
 | 2026-12-26 | Shape art: every shape can have an offset along its own axes (they turn with its rotation), posed per frame like its position | - |
 | 2026-12-26 | Cards: the group inside the card, shorter cards (1:1.6 instead of 1:2) with smaller pictures, shorter rotten krill text | - |
 | 2026-12-26 | Punishment cards: a 15% lighter grey (#b1b8c5), the same for the border, the chains and the rotten krill (was greenish); the halo of a card picture goes around the whole picture, not around each shape | - |
+| 2026-12-26 | Tutorial: a "race" step before the trials (15 steps): three crabs fill their 4 krill, get their place and slide into the ranking. Chosen over a line on every trial (repeated, nobody reads it), a sign before each video (slow) and telling it in the cards step (too late). The "between fights" note moved there from every trial | to playtest: whether a newcomer gets that speed matters |
+| 2026-12-26 | Tutorial trial videos: no arena behind the trial (it distracted); matches still show it dimmed | - |
+| 2026-12-26 | Pairs: new card back: sea blue with a diamond pattern, a frame and a "?" on a disc (was plain with a faint shell line) | - |
+| 2026-12-26 | Prize cards share the pairs card back; the pick starts with them face down and they turn over fast, one after another (0.1 s apart; also in the tutorial), and the first turn starts after that. The card under the pointer grows 12% (prize cards and pairs). Pairs fronts look like prize cards: dark, framed in their krill color; found and wrong pairs get a ring outside the frame (red and green are krill colors too) | to playtest: flip speed |

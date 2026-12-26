@@ -77,13 +77,36 @@ export function createDeal(cards, order) {
     /** @type {(number | null)[]} Who took each card (a crab id), null while free. */
     takenBy: cards.map(() => null),
     turn: 0, // index in order of the crab picking now (order.length: every card is taken)
-    clock: 0, // seconds since the current turn started (once done: since the last pick)
+    clock: 0, // seconds since the current turn started (once done: since the last pick; below 0: the cards are still turning over)
     /** @type {number | null} Host: how long the bot picking now waits (drawn when its turn starts). */
     wait: null
   };
 }
 
 /** @typedef {ReturnType<typeof createDeal>} Deal */
+
+/**
+ * Seconds from the start of the pick until its n cards have turned face up (CARDS.flip).
+ * @param {number} n
+ */
+export const revealTime = (n) => CARDS.flip.start + CARDS.flip.gap * Math.max(0, n - 1) + CARDS.flip.time;
+
+/** Seconds from the start of the pick until card i starts to turn. @param {number} i */
+export const flipStart = (i) => CARDS.flip.start + CARDS.flip.gap * i;
+
+/**
+ * How card i looks while the cards turn over.
+ * @param {number} i
+ * @param {number} t Seconds since the pick started.
+ * @returns {{up: boolean, width: number}} Face up?, and its width now (1: flat, 0: seen from the side).
+ */
+export function cardFlip(i, t) {
+  const k = Math.min(Math.max((t - flipStart(i)) / CARDS.flip.time, 0), 1);
+  return { up: k >= 0.5, width: Math.abs(Math.cos(k * Math.PI)) };
+}
+
+/** Are all the cards face up? Until then the first turn's clock is below 0 and people cannot pick. @param {Deal} deal */
+export const isRevealed = (deal) => deal.turn > 0 || deal.clock >= 0;
 
 /** The crab picking now, or null when every card is taken. @param {Deal} deal */
 export const cardTurn = (deal) => (deal.turn < deal.order.length ? deal.order[deal.turn] : null);
@@ -145,7 +168,7 @@ export function stepDeal(deal, dt, rng, isBot) {
 }
 
 /** Seconds the crab picking now has left (0 once every card is taken). @param {Deal} deal */
-export const turnTimeLeft = (deal) => (isDealDone(deal) ? 0 : Math.max(0, CARDS.pickTime - deal.clock));
+export const turnTimeLeft = (deal) => (isDealDone(deal) ? 0 : Math.min(CARDS.pickTime, Math.max(0, CARDS.pickTime - deal.clock)));
 
 /**
  * What a card does to the crab that takes it.

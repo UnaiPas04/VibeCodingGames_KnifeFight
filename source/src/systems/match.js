@@ -4,7 +4,7 @@
 // Pure logic: the machine that runs the match calls stepMatch; online guests only follow it.
 
 import { CARDS, MATCH, ROUNDS } from '../config.js';
-import { applyCard, cardTurn, createDeal, dealCards, endRoundCards, isDealDone, pickCard, stepDeal } from './cards.js';
+import { applyCard, cardTurn, createDeal, dealCards, endRoundCards, isDealDone, pickCard, revealTime, stepDeal } from './cards.js';
 import { TRIAL_KINDS, cleanTrialKinds, createTrial, isTrialOver, stepTrial, trialPlayer, trialRanking, trialRules } from './trial.js';
 import { createWorld, isOver, stepWorld } from './world.js';
 
@@ -159,13 +159,14 @@ export function endTrial(match, ranking) {
 }
 
 /**
- * Deal the cards: players pick in this order.
+ * Deal the cards, face down: they turn over, then players pick in this order.
  * @param {Match} match
  * @param {import('./cards.js').Card[]} cards
  * @param {number[]} order Crab ids.
  */
 export function startCards(match, cards, order) {
   match.deal = createDeal(cards, order);
+  match.deal.clock = -revealTime(cards.length); // the first turn starts once every card is face up
   match.trial = null;
   match.phase = 'cards';
   match.clock = 0;

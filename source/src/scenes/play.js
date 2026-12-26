@@ -93,7 +93,7 @@ export function createPlayScene(game) {
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
       drawWorld(ctx, match.world, effects, HUMAN_ID);
-      drawPhase(ctx, match, HUMAN_ID, (key) => game.t(key));
+      drawPhase(ctx, match, HUMAN_ID, (key) => game.t(key), game.input.pointer);
       game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState() {

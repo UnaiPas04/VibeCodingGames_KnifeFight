@@ -17,14 +17,14 @@ import { createWorld, stepWorld } from '../systems/world.js';
 /** Step id of a trial's video. @param {string} kind */
 export const trialStep = (kind) => `trial-${kind}`;
 
-/** The videos, in the order the tutorial shows them: the basics, one per trial, the card pick. */
-export const DEMO_STEPS = ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', ...TRIAL_KINDS.map(trialStep), 'cards'];
+/** The videos, in the order the tutorial shows them: the basics, what every trial is about (a race), one per trial, the card pick. */
+export const DEMO_STEPS = ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', 'race', ...TRIAL_KINDS.map(trialStep), 'cards'];
 
 /** The trial a step shows, or null. @param {string} id */
 export const stepTrialKind = (id) => TRIAL_KINDS.find((kind) => trialStep(kind) === id) ?? null;
 
 /** Which part of the tutorial a step belongs to (the progress dots leave a gap between parts). @param {string} id */
-export const stepGroup = (id) => (stepTrialKind(id) ? 'trials' : id === 'cards' ? 'cards' : 'basics');
+export const stepGroup = (id) => (stepTrialKind(id) || id === 'race' ? 'trials' : id === 'cards' ? 'cards' : 'basics');
 
 /** Crab id of the player's crab in every video. */
 export const HERO_ID = 0;
@@ -212,6 +212,59 @@ export const CARD_DEMO = {
 
 /** Places in the card pick video (the player, then the bots). */
 export const CARD_PLACES = 1 + CARD_DEMO.botPicks.length;
+
+/** Krill to win in a trial (every trial has the same goal). */
+export const TRIAL_GOAL = TRIALS[TRIAL_KINDS[0]].goal;
+
+/**
+ * The race video, before the trials: what they all have in common. Three crabs win krill, each at its
+ * own pace; whoever gets them all takes the next place, and it ends when only one is left (as in a
+ * real trial). Then the rows slide into ranking order. No trial is shown: the next videos do that.
+ */
+export const RACE_DEMO = {
+  duration: 5.4,
+  camera: { x: CX, y: CY, zoom: 1.75 },
+  /** The player first: seconds of the first krill and between krill, and the row it starts in. */
+  racers: [
+    { first: 0.6, gap: 0.6, row: 1 },
+    { first: 0.8, gap: 0.8, row: 0 },
+    { first: 1, gap: 1, row: 2 }
+  ],
+  rows: { x: CX, y: CY - 34, gap: 44 }, // the first row, and the distance between rows
+  sortDelay: 0.4, // seconds from the end of the race until the rows start to move
+  sortTime: 0.5, // seconds they take to reach their place
+  show: { keys: false, mouse: false }
+};
+
+/** @typedef {{score: number, wonAt: number, place: number | null, row: number}} Racer  Krill won, when the last one was, place (0 = first; null: still racing) and row (a fraction while it slides). */
+
+/**
+ * The race at a moment of its video.
+ * @param {number} t
+ * @returns {{racers: Racer[], sorted: number}} Sorted: 0 while racing, up to 1 when the rows are in ranking order.
+ */
+export function raceAt(t) {
+  const { racers, sortDelay, sortTime } = RACE_DEMO;
+  const finish = racers.map((r) => r.first + r.gap * (TRIAL_GOAL - 1));
+  const order = racers.map((_, i) => i).sort((a, b) => finish[a] - finish[b]);
+  const end = finish[order[order.length - 2]]; // all but one finished
+  const now = Math.min(t, end);
+  const k = Math.min(Math.max((t - end - sortDelay) / sortTime, 0), 1);
+  const sorted = k * k * (3 - 2 * k);
+  return {
+    sorted,
+    racers: racers.map((r, i) => {
+      const score = now < r.first ? 0 : Math.min(Math.floor((now - r.first) / r.gap + 1e-9) + 1, TRIAL_GOAL);
+      const place = order.indexOf(i);
+      return {
+        score,
+        wonAt: score ? r.first + r.gap * (score - 1) : -Infinity,
+        place: score === TRIAL_GOAL || t >= end ? place : null,
+        row: r.row + (place - r.row) * sorted
+      };
+    })
+  };
+}
 
 /**
  * The trials video plays each trial for a while, with a bot playing it. The drawn controls show
@@ -406,8 +459,8 @@ export function createDemo(id, seed, heroName = '') {
   if (!DEMO_STEPS.includes(id)) throw new Error(`createDemo: unknown step "${id}"`);
   const demo = {
     id,
-    /** @type {'combat' | 'trials' | 'cards'} */
-    kind: stepTrialKind(id) ? 'trials' : id === 'cards' ? 'cards' : 'combat',
+    /** @type {'combat' | 'race' | 'trials' | 'cards'} */
+    kind: stepTrialKind(id) ? 'trials' : id === 'cards' || id === 'race' ? id : 'combat',
     time: 0,
     rng: createRng(seed),
     heroName,
@@ -519,6 +572,7 @@ function loadTrial(demo) {
 export function demoDuration(demo) {
   if (demo.kind === 'trials') return demo.flips.length ? demo.flips[demo.flips.length - 1].at + TUTORIAL.scriptHold : TUTORIAL.trialClip;
   if (demo.kind === 'cards') return CARD_DEMO.duration;
+  if (demo.kind === 'race') return RACE_DEMO.duration;
   return COMBAT[demo.id].duration;
 }
 
@@ -533,7 +587,7 @@ export function demoFrame(demo) {
     const keys = TRIAL_DEMO.keyTrials.includes(kind);
     return { camera: TRIAL_DEMO.camera, show: { keys, mouse: !keys }, pointer: TRIAL_DEMO.pointerTrials.includes(kind) };
   }
-  const frame = demo.kind === 'cards' ? CARD_DEMO : COMBAT[demo.id];
+  const frame = demo.kind === 'cards' ? CARD_DEMO : demo.kind === 'race' ? RACE_DEMO : COMBAT[demo.id];
   return { camera: frame.camera, show: frame.show, pointer: true };
 }
 
@@ -565,6 +619,7 @@ export function stepDemo(demo, dt) {
     return { events: [], restarted: true };
   }
   if (demo.time > demoDuration(demo)) return { events: [], restarted: false }; // the last frame holds a moment
+  if (demo.kind === 'race') return { events: [], restarted: false }; // all of it follows from the time (raceAt)
   if (demo.kind === 'trials') {
     const trial = demo.match?.trial;
     if (trial) stepTrialVideo(demo, trial, dt);

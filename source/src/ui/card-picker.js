@@ -1,10 +1,11 @@
-// Phase C card picker, HTML over the canvas: the dealt cards (each one: ui/card-view.js), and on the
+// Phase C card picker, HTML over the canvas: the dealt cards (each one: ui/card-view.js), which start
+// face down and turn over one after another, and on the
 // local player's turn the free ones as buttons. Mouse click, keyboard (left/right moves, Enter or
 // Space picks) and gamepad (d-pad, A). Shared by the local and the online match scenes; what a pick
 // does is decided by systems/match.js (pickMatchCard).
 
-import { cardTurn } from '../systems/cards.js';
-import { createCardView } from './card-view.js';
+import { cardTurn, flipStart, isRevealed, revealTime } from '../systems/cards.js';
+import { createCardView, flipCardView } from './card-view.js';
 
 /**
  * @param {import('../main.js').Game} game
@@ -63,13 +64,18 @@ export function createCardPicker(game, onPick) {
         this.hide();
         return;
       }
-      const myTurn = cardTurn(deal) === selfId && sentTurn !== deal.turn;
+      const revealed = isRevealed(deal);
+      const myTurn = revealed && cardTurn(deal) === selfId && sentTurn !== deal.turn;
       const key = `${game.i18n.language}|${deal.cards.map((c) => `${c.kind}${c.count}`).join(',')}|${deal.takenBy.join(',')}|${myTurn}`;
       if (key !== shown) {
         shown = key;
         root.hidden = false;
         root.replaceChildren(...deal.cards.map((_, i) => dealtCard(match, deal, i, myTurn)));
         buttons = [...root.querySelectorAll('button')];
+        if (!revealed) {
+          const elapsed = deal.clock + revealTime(deal.cards.length); // the clock reaches 0 when all are face up
+          buttons.forEach((b, i) => flipCardView(b, flipStart(i) - elapsed));
+        }
         if (myTurn) buttons.find((b) => !b.disabled)?.focus();
       }
       if (!myTurn) return;

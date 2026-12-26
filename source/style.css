@@ -569,11 +569,17 @@ button[aria-disabled='true'] {
   border-radius: 10px;
   font-size: 12px;
   text-align: center;
-  transition: transform 0.12s;
+  transition: transform var(--hover-time);
+}
+
+/* A free card grows under the pointer, also while others pick; on your turn it lights up too. */
+.card-picker .card:not(.taken):hover,
+.card-picker .card:not([disabled]):focus {
+  z-index: 1; /* over its neighbors */
+  transform: scale(var(--hover-scale));
 }
 
 .card-picker .card:not([disabled]):focus {
-  transform: translateY(-6px);
   box-shadow: 0 0 0 2px var(--text), 0 0 18px var(--group);
   outline: none;
 }
@@ -616,6 +622,40 @@ button[aria-disabled='true'] {
 
   .card-picker .lasts {
     font-size: 10px;
+  }
+}
+
+/* The pick starts with the cards face down; each turns over in its turn (ui/card-view.js). The back
+   is hidden unless animated, so with reduced motion the cards are simply face up. */
+.card-picker .card.flip {
+  animation: card-flip var(--flip-time) ease-in-out var(--flip-delay) backwards;
+}
+
+.card-picker .back {
+  position: absolute;
+  inset: -2px; /* over the border too */
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  visibility: hidden;
+}
+
+.card-picker .flip .back {
+  animation: card-back calc(var(--flip-time) / 2) linear var(--flip-delay) backwards;
+}
+
+@keyframes card-flip {
+  50% {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes card-back {
+  from {
+    visibility: visible;
+  }
+
+  to {
+    visibility: hidden;
   }
 }
 

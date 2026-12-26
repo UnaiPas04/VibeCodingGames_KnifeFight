@@ -147,14 +147,32 @@ export const CARDS = {
   },
   artHeight: 80, // card picture size, in pixels (the card's own size: --card in style.css)
   artWidth: 104,
+  back: {
+    // The back of every card (prize cards and the pairs trial): a sea blue gradient with a diamond
+    // pattern, a frame and a "?" on a disc. Sizes are for a card this wide; others scale.
+    bottom: '#1f4a78', // gradient, bottom end
+    disc: '#173a61', // behind the "?"
+    discRadius: 14,
+    font: '800 21px system-ui, sans-serif', // the "?"
+    frame: 'rgba(241,236,220,0.6)', // inner frame and the disc's ring
+    frameInset: 4, // from the card's edge to the frame
+    mark: '#f1ecdc', // the "?"
+    pattern: 'rgba(255,255,255,0.13)', // diamond lines
+    patternStep: 9.5, // between diamond lines
+    top: '#3b82b8', // gradient, top end
+    width: 46
+  },
   botWaitMax: 1.6, // bots pick a random card after a random wait, in seconds
   botWaitMin: 0.7,
   doneTime: 2.5, // seconds the picked cards stay on screen before combat resumes
+  face: '#1b1b2a', // the front of the cards drawn on a canvas (the tutorial's and the pairs trial's; the HTML ones: --panel-solid)
+  flip: { gap: 0.1, start: 0.4, time: 0.3 }, // the pick starts with the cards face down: after `start` s they turn over, one every `gap` s, each in `time` s; then the first turn starts
   groups: {
     food: { border: '#6ee07a', chance: 0.3 }, // border color, and chance of each card being of this group
     punishment: { border: '#b1b8c5', chance: 0.3 },
     upgrade: { border: '#ffd166', chance: 0.4 }
   },
+  hover: { scale: 1.12, time: 0.12 }, // the card under the pointer (prize cards and the pairs trial) grows this much, in this many seconds
   kinds: {
     bubble: { color: '#5ce1ff', group: 'upgrade', lasts: 'round', max: 1, min: 1, per: 0.5 }, // share of damage not taken until the next trial (the slash bubble does not stack: the stronger counts)
     chains: { color: '#b1b8c5', group: 'punishment', lasts: 'round', max: 1, min: 1, per: 5 }, // seconds without moving (attacks still work) at the start of the next combat
@@ -420,11 +438,12 @@ export const TRIALS = {
     botWaitMin: 0.5,
     card: { gap: 8, h: 66, w: 46, x: 225, y: 190 }, // 4 columns, 2 rows, around (x, y)
     colors: ['#ff6b6b', '#4dabf7', '#69db7c'], // krill colors 0-2; color 3 is the golden pair (TRIALS.gold)
-    foundColor: '#7ddc7a', // border of a pair just found, while it shows
+    foundColor: '#7ddc7a', // ring around a pair just found, while it shows
     foundShow: 0.5, // a pair just found stays face up this long before it goes (a cleared board's next one comes after it)
     goal: 4, // golden krill to finish (two boards)
     goldBlink: 3, // the golden krill left on the table blink this many times per second
-    show: 0.7 // a wrong pair stays face up this long (the next flip closes it at once)
+    show: 0.7, // a wrong pair stays face up this long (the next flip closes it at once)
+    wrongColor: '#ff5d73' // ring around a wrong pair, while it shows
   },
   prizeFly: {
     // A won krill flies from where it was won to its slot in the krill row under the trial.
@@ -475,7 +494,7 @@ export const TRIALS = {
 /** "How to play" videos (src/tutorial/): short scripted scenes played with the real rules. */
 export const TUTORIAL = {
   aim: { hitShare: 0.5, missAt: 0.6, step: 0.002, wait: 0.5 }, // the aim video: a hit goes when the knife is within hitShare of the krill, the miss when it is missAt of the radius off center; each waits `wait` s once the knife swings (searched in `step` s)
-  card: { crabRadius: 10, effectFont: '600 6.5px system-ui, sans-serif', fill: '#1b1b2a', groupFont: '800 8px system-ui, sans-serif', lastsFont: '800 6.5px system-ui, sans-serif', lineHeight: 8, placeFont: '800 10px system-ui, sans-serif' }, // the card pick video: ranking crabs, cards (border: their group color), texts
+  card: { crabRadius: 10, effectFont: '600 6.5px system-ui, sans-serif', groupFont: '800 8px system-ui, sans-serif', lastsFont: '800 6.5px system-ui, sans-serif', lineHeight: 8, placeFont: '800 10px system-ui, sans-serif' }, // the card pick video: ranking crabs, cards (border: their group color), texts
   clickTime: 0.15, // seconds a scripted click holds the mouse button down
   cue: { color: '#f4d35e', font: '800 22px system-ui, sans-serif', outline: '#14141f' }, // the word over the drawn controls ("Hold", "Release!"...)
   cueTime: 0.7, // seconds "Release!" and "Click!" stay after it happens
@@ -485,6 +504,7 @@ export const TUTORIAL = {
   keyMoveShare: 0.4, // trials video: a key lights when the crab moves faster than this share of its speed that way
   loopPause: 0.6, // seconds the last frame holds before a video starts again
   pairs: { afterGood: 0.6, afterMiss: 0.9, flipGap: 0.5, start: 0.6 }, // pairs video script: first flip, seconds between the two cards of a turn, and after a pair or a wrong pair
+  race: { badgeX: -112, crabRadius: 13, crabX: -80, krillGap: 34, krillSize: 10, krillX: -14, nameX: -58, pop: 0.7, popTime: 0.3 }, // the race video: each row's place badge, crab, name and krill (x from the middle, sizes in world units); a krill just won is up to `pop` bigger for popTime s
   reflex: { pointer: { x: 22, y: 30 }, reactMax: 0.4, reactMin: 0.24 }, // the reflex video: the pointer rests on the button this far from its middle (under the text), and clicks between reactMin and reactMax s after "Click!"
   scriptHold: 1.2, // scripted trials: seconds the video goes on after the last flip
   simon: { clickGap: 0.45, firstWait: 0.5 }, // the simon video: the first click this long after a sequence was shown, then one shell every clickGap s

@@ -19,8 +19,9 @@ import { drawSimon, simonPrizeFrom } from './trials/simon-render.js';
 
 /**
  * One drawing per trial. `me` is the local player (null: a dead player watching); colorOf gives
- * any player's color; t translates a text key (words drawn on the canvas).
- * @type {Record<string, (ctx: CanvasRenderingContext2D, trial: Trial, me: TrialPlayer | null, colorOf: (id: number) => string, t: (key: string) => string) => void>}
+ * any player's color; t translates a text key (words drawn on the canvas); pointer: the
+ * local player's, for what reacts to it.
+ * @type {Record<string, (ctx: CanvasRenderingContext2D, trial: Trial, me: TrialPlayer | null, colorOf: (id: number) => string, t: (key: string) => string, pointer: {x: number, y: number} | null) => void>}
  */
 const DRAW = { aim: drawAim, current: drawCurrent, fishing: drawFishing, pairs: drawPairs, reflex: drawReflex, simon: drawSimon };
 
@@ -39,15 +40,29 @@ const prizes = new WeakMap();
  * @param {import('../systems/match.js').Match} match
  * @param {number} selfId The local player's crab (a dead one only watches).
  * @param {(key: string) => string} t Translates a text key.
+ * @param {{x: number, y: number} | null} [pointer] The local player's.
  */
-export function drawPhase(ctx, match, selfId, t) {
+export function drawPhase(ctx, match, selfId, t, pointer = null) {
   if (match.phase === 'combat') return;
   ctx.fillStyle = TRIALS.dim;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  if (match.phase === 'trial') drawTrial(ctx, match, selfId, t, pointer);
+}
+
+/**
+ * Draw only the running trial (its drawing, the krill won and the countdown), over whatever is
+ * there: the dimmed arena in a match, a plain background in the tutorial.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('../systems/match.js').Match} match
+ * @param {number} selfId
+ * @param {(key: string) => string} t
+ * @param {{x: number, y: number} | null} [pointer]
+ */
+export function drawTrial(ctx, match, selfId, t, pointer = null) {
   const trial = match.trial;
-  if (match.phase !== 'trial' || !trial) return;
+  if (!trial) return;
   const me = trialPlayer(trial, selfId);
-  DRAW[trial.kind]?.(ctx, trial, me, (id) => match.world.crabs[id]?.color ?? KNIFE.color, t);
+  DRAW[trial.kind]?.(ctx, trial, me, (id) => match.world.crabs[id]?.color ?? KNIFE.color, t, pointer);
   const { countY, prizeGap, prizeSize, prizeY, x } = TRIALS.layout;
   if (me) {
     let tracker = prizes.get(trial);

@@ -323,7 +323,7 @@ export function createOnlinePlayScene(game) {
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
       drawWorld(ctx, match.world, effects, selfId);
-      drawPhase(ctx, match, selfId, (key) => game.t(key));
+      drawPhase(ctx, match, selfId, (key) => game.t(key), game.input.pointer);
       game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState: () => ({

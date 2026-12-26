@@ -11,7 +11,7 @@ import { GOLD_PAIR, cardRect, dealBoard, flipCard } from '../source/src/systems/
 const FLY = TRIALS.prizeFly;
 
 /** A canvas context that does nothing (the drawing is not checked here). */
-const noCanvas = /** @type {any} */ (new Proxy({}, { get: (t, k) => (k in t ? /** @type {any} */ (t)[k] : () => {}), set: (t, k, v) => (((/** @type {any} */ (t))[k] = v), true) }));
+const noCanvas = /** @type {any} */ (new Proxy({ createLinearGradient: () => ({ addColorStop() {} }) }, { get: (t, k) => (k in t ? /** @type {any} */ (t)[k] : () => {}), set: (t, k, v) => (((/** @type {any} */ (t))[k] = v), true) }));
 
 test('prize flight: new krill fly one after another from where they were won, and fill their slot when they land', () => {
   const tr = createPrizeTracker();

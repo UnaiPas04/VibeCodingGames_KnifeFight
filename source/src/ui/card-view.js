@@ -4,6 +4,7 @@
 
 import { CARDS } from '../config.js';
 import { drawCardArt } from '../scenes/card-art.js';
+import { drawCardBack } from '../scenes/card-back.js';
 import { cardGroup, cardValue } from '../systems/cards.js';
 
 /** @typedef {import('../i18n/i18n.js').I18n['t']} Translate */
@@ -30,10 +31,12 @@ function text(className, value) {
   return el;
 }
 
+/** Pictures are drawn at twice their size: sharp on high-density screens. */
+const scale = 2;
+
 /** @param {import('../systems/cards.js').Card} card */
 function picture(card) {
   const canvas = document.createElement('canvas');
-  const scale = 2; // drawn at twice the size: sharp on high-density screens
   canvas.width = CARDS.artWidth * scale;
   canvas.height = CARDS.artHeight * scale;
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
@@ -53,6 +56,8 @@ export function createCardView(t, card, taken) {
   const button = document.createElement('button');
   button.className = 'card';
   button.style.setProperty('--group', CARDS.groups[group].border);
+  button.style.setProperty('--hover-scale', String(CARDS.hover.scale));
+  button.style.setProperty('--hover-time', `${CARDS.hover.time}s`);
   button.setAttribute('aria-label', `${cardName(t, card)}: ${effect}. ${lasts}`); // screen readers cannot see the picture
   button.append(text('group', t(`card.group.${group}`)), picture(card), text('effect', effect), text('lasts', lasts));
   if (taken) {
@@ -61,4 +66,26 @@ export function createCardView(t, card, taken) {
     button.append(text('by', String(taken.place)));
   }
   return button;
+}
+
+/**
+ * Show a card face down and turn it over (CSS animation: .card.flip in style.css). The card must be
+ * on the page already: its back is drawn at its size there.
+ * @param {HTMLElement} button A createCardView.
+ * @param {number} delay Seconds until it starts to turn (below 0: it started before).
+ */
+export function flipCardView(button, delay) {
+  const w = button.offsetWidth;
+  const h = button.offsetHeight;
+  const back = document.createElement('canvas');
+  back.className = 'back';
+  back.width = w * scale;
+  back.height = h * scale;
+  const ctx = /** @type {CanvasRenderingContext2D} */ (back.getContext('2d'));
+  ctx.scale(scale, scale);
+  drawCardBack(ctx, { x: 0, y: 0, w, h }, parseFloat(getComputedStyle(button).borderTopLeftRadius));
+  button.append(back);
+  button.style.setProperty('--flip-delay', `${delay}s`);
+  button.style.setProperty('--flip-time', `${CARDS.flip.time}s`);
+  button.classList.add('flip');
 }

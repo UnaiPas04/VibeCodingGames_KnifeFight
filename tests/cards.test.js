@@ -11,6 +11,7 @@ import { decodeSnapshot, encodeSnapshot } from '../source/src/net/snapshot.js';
 import {
   CARD_KINDS,
   applyCard,
+  cardFlip,
   cardGroup,
   cardOf,
   cardTurn,
@@ -21,7 +22,9 @@ import {
   freeCards,
   isCard,
   isDealDone,
+  isRevealed,
   pickCard,
+  revealTime,
   stepDeal,
   turnTimeLeft
 } from '../source/src/systems/cards.js';
@@ -112,6 +115,33 @@ test('cards: bots pick after a short wait; people get a random card after CARDS.
   const guest = createDeal(dealCards(2, createRng(4)), [0, 1]);
   for (let i = 0; i < 2000; i++) stepDeal(guest, DT, null, () => true);
   assert.equal(cardTurn(guest), 0);
+});
+
+test('cards: they start face down and turn over one after another; the first turn starts after that, with its full time', () => {
+  const n = 4;
+  for (let i = 0; i < n; i++) {
+    assert.equal(cardFlip(i, 0).up, false);
+    assert.deepEqual(cardFlip(i, revealTime(n)), { up: true, width: 1 });
+  }
+  const upAt = (/** @type {number} */ i) => {
+    let t = 0;
+    while (!cardFlip(i, t).up) t += DT / 4;
+    return t;
+  };
+  for (let i = 1; i < n; i++) assert.ok(upAt(i) > upAt(i - 1), 'in order');
+
+  const match = createMatch(lineup(1, 3), ['aim']);
+  startCards(match, dealCards(n, createRng(1)), [1, 0, 2, 3]); // a bot picks first
+  const deal = /** @type {import('../source/src/systems/cards.js').Deal} */ (match.deal);
+  const rng = createRng(1);
+  let t = 0;
+  while (!isRevealed(deal)) {
+    assert.equal(turnTimeLeft(deal), CARDS.pickTime, 'the time to pick waits');
+    stepMatch(match, new Map(), DT, rng);
+    t += DT;
+  }
+  assert.ok(Math.abs(t - revealTime(n)) < DT * 1.5);
+  assert.equal(cardTurn(deal), 1, 'nobody picked a hidden card');
 });
 
 test('cards: what each card does', () => {

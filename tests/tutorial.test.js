@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { TRIALS } from '../source/src/config.js';
 import { TRIAL_KINDS } from '../source/src/systems/trial.js';
 import { isInRing } from '../source/src/systems/arena.js';
-import { CARD_DEMO, CARD_PLACES, CUES, DEMO_STEPS, HERO_ID, TRIAL_DEMO, cardAt, createDemo, demoCue, demoDuration, demoFrame, pathAt, pickTurn, scriptedControls, stepDemo, stepGroup, stepTrialKind, trialStep } from '../source/src/tutorial/demos.js';
+import { CARD_DEMO, CARD_PLACES, CUES, DEMO_STEPS, HERO_ID, RACE_DEMO, TRIAL_DEMO, TRIAL_GOAL, cardAt, createDemo, demoCue, demoDuration, demoFrame, pathAt, pickTurn, raceAt, scriptedControls, stepDemo, stepGroup, stepTrialKind, trialStep } from '../source/src/tutorial/demos.js';
 
 const DT = 1 / 60;
 
@@ -42,8 +43,9 @@ test('every step has a video, a title and a text in every language (a trial\'s s
   assert.throws(() => createDemo('nope', 1), /unknown step/);
 });
 
-test('steps: the basics, one per trial (in menu order), then the cards; the dots group them', () => {
-  assert.deepEqual(DEMO_STEPS, ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', ...TRIAL_KINDS.map(trialStep), 'cards']);
+test('steps: the basics, the race, one per trial (in menu order), then the cards; the dots group them', () => {
+  assert.deepEqual(DEMO_STEPS, ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', 'race', ...TRIAL_KINDS.map(trialStep), 'cards']);
+  assert.equal(stepGroup('race'), 'trials');
   assert.equal(stepTrialKind(trialStep('simon')), 'simon');
   assert.equal(stepTrialKind('stab'), null);
   assert.deepEqual([...new Set(DEMO_STEPS.map(stepGroup))], ['basics', 'trials', 'cards']);
@@ -124,6 +126,26 @@ test('each trial has its own video: a bot plays it from the start, and it starts
       while (!stepDemo(demo, DT).restarted);
     }
   }
+});
+
+test('race: the goal it tells is the goal of every trial', () => {
+  for (const kind of TRIAL_KINDS) assert.equal(/** @type {any} */ (TRIALS)[kind].goal, TRIAL_GOAL, kind);
+});
+
+test('race: the player gets all the krill first; places come in order; it ends with one crab unfinished, then the rows sort', () => {
+  assert.deepEqual(raceAt(0).racers.map((r) => [r.score, r.place]), [[0, null], [0, null], [0, null]]);
+  /** @type {number[]} */
+  const arrivals = [];
+  for (let t = 0; t <= RACE_DEMO.duration; t += DT) {
+    raceAt(t).racers.forEach((r, i) => {
+      if (r.place !== null && !arrivals.includes(i)) arrivals.push(i);
+    });
+  }
+  assert.deepEqual(arrivals, [HERO_ID, 1, 2]);
+  const end = raceAt(RACE_DEMO.duration);
+  assert.equal(end.sorted, 1);
+  assert.deepEqual(end.racers.map((r) => r.row), [0, 1, 2], 'rows in ranking order');
+  assert.deepEqual(end.racers.map((r) => r.score === TRIAL_GOAL), [true, true, false]);
 });
 
 test('cards: in ranking order: the player clicks a card first, then each bot takes one, the last gets what is left', () => {

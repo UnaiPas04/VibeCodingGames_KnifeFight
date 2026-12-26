@@ -2,13 +2,16 @@
 // trials and the cards, seen through the video's camera, plus the controls the script is using
 // (WASD keys, the mouse and the pointer) on top. Reads the demo, never changes it.
 
-import { CARDS, CRAB, CRAB_COLORS, TRIALS, TUTORIAL, VIEW } from '../config.js';
+import { CARDS, CRAB, CRAB_COLORS, TUTORIAL, VIEW } from '../config.js';
 import { createEffects, drawWorld } from '../scenes/play-render.js';
 import { drawCardArt } from '../scenes/card-art.js';
+import { drawCardBack } from '../scenes/card-back.js';
 import { CRAB_SHAPES, drawCrabArt } from '../scenes/crab-art.js';
-import { drawPhase } from '../scenes/trial-render.js';
+import { drawTrial } from '../scenes/trial-render.js';
+import { drawKrill } from '../scenes/trials/kit.js';
+import { cardFlip } from '../systems/cards.js';
 import { cardTexts } from '../ui/card-view.js';
-import { CARD_DEMO, CARD_PLACES, HERO_ID, demoCue, demoFrame, pickTurn } from './demos.js';
+import { CARD_DEMO, CARD_PLACES, HERO_ID, RACE_DEMO, TRIAL_GOAL, demoCue, demoFrame, pickTurn, raceAt } from './demos.js';
 
 const TAU = Math.PI * 2;
 /** Card art is drawn this many times larger than the card, so it stays sharp when zoomed. */
@@ -63,20 +66,17 @@ export function createDemoPainter(t) {
       const cam = frame.camera;
       ctx.fillStyle = VIEW.background;
       ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-      if (demo.kind === 'trials') {
-        ctx.fillStyle = TRIALS.dim; // the same shade as the dimmed arena, past its edge
-        ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-      }
       ctx.save();
       ctx.translate(VIEW.width / 2, VIEW.height / 2);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
       if (demo.kind === 'cards') {
         drawRanking(ctx, demo, t);
-        drawCards(ctx, demo.picks, cardArt, t);
+        drawCards(ctx, demo, cardArt, t);
       }
+      else if (demo.kind === 'race') drawRace(ctx, demo, t);
+      else if (demo.match) drawTrial(ctx, demo.match, HERO_ID, t, demo.input?.cursor); // without the arena behind, which would distract
       else if (demo.world) drawWorld(ctx, demo.world, effects, HERO_ID);
-      if (demo.match) drawPhase(ctx, demo.match, HERO_ID, t);
       ctx.restore();
 
       const input = demo.input;
@@ -103,8 +103,57 @@ export function createDemoPainter(t) {
   };
 }
 
-/** Color of a place in the card pick video: the player's, then grey bots. @param {number} place */
+/** Color of a place in the race and card pick videos: the player's, then grey bots. @param {number} place */
 const placeColor = (place) => (place === 0 ? CRAB_COLORS[0] : CRAB.botColor);
+
+/** A disc with a place number, in the color of who has it. @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} place */
+function drawPlaceBadge(ctx, x, y, place) {
+  ctx.fillStyle = placeColor(place);
+  ctx.beginPath();
+  ctx.arc(x, y, 8, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = TUTORIAL.key.textPressed;
+  ctx.font = TUTORIAL.card.placeFont;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(place + 1), x, y + 1);
+}
+
+/**
+ * The race video: one row per crab with the krill it has won; its place shows when it gets them all.
+ * The ranking's title comes in as the rows slide into order.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('./demos.js').Demo} demo
+ * @param {(key: string) => string} t
+ */
+function drawRace(ctx, demo, t) {
+  const { x, y, gap } = RACE_DEMO.rows;
+  const { badgeX, crabRadius, crabX, krillGap, krillSize, krillX, nameX, pop, popTime } = TUTORIAL.race;
+  const { racers, sorted } = raceAt(demo.time);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = TUTORIAL.key.text;
+  ctx.font = TUTORIAL.card.placeFont;
+  ctx.globalAlpha = sorted;
+  ctx.fillText(t('trial.ranking'), x, y - gap * 0.8);
+  ctx.globalAlpha = 1;
+  racers.forEach((racer, i) => {
+    const ry = y + racer.row * gap;
+    if (racer.place !== null) drawPlaceBadge(ctx, x + badgeX, ry, racer.place);
+    drawCrabArt(ctx, CRAB_SHAPES, { x: x + crabX, y: ry, r: crabRadius, facing: 0, tint: i === HERO_ID ? CRAB_COLORS[0] : CRAB.botColor, armed: false });
+    if (i === HERO_ID && demo.heroName) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = TUTORIAL.key.text;
+      ctx.font = TUTORIAL.card.placeFont;
+      ctx.fillText(demo.heroName, x + nameX, ry);
+    }
+    for (let k = 0; k < TRIAL_GOAL; k++) {
+      // The krill just won pops: bigger for a moment.
+      const fresh = k === racer.score - 1 ? Math.max(0, 1 - (demo.time - racer.wonAt) / popTime) : 0;
+      drawKrill(ctx, x + krillX + k * krillGap, ry, krillSize * (1 + fresh * pop), k < racer.score);
+    }
+  });
+}
 
 /**
  * The last trial's ranking: one row per place (number, crab, the player's name); an arrow points
@@ -150,42 +199,25 @@ function drawRanking(ctx, demo, t) {
 }
 
 /**
- * The cards of the card pick video; a picked card shows the color and place of who took it.
+ * The cards of the card pick video, turning over at the start as in the game; a picked card shows the color and place of who took it.
  * @param {CanvasRenderingContext2D} ctx
- * @param {(number | null)[]} picks
+ * @param {import('./demos.js').Demo} demo
  * @param {(card: import('../systems/cards.js').Card, w: number, h: number) => HTMLCanvasElement} artOf
  * @param {import('../ui/card-view.js').Translate} t
  */
-function drawCards(ctx, picks, artOf, t) {
+function drawCards(ctx, demo, artOf, t) {
   CARD_DEMO.cards.forEach(({ card, x, y, w, h }, i) => {
     const left = x - w / 2;
     const top = y - h / 2;
-    const by = picks[i];
-    const group = CARDS.kinds[card.kind].group;
-    ctx.fillStyle = TUTORIAL.card.fill;
-    ctx.strokeStyle = CARDS.groups[group].border;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(left, top, w, h, 5);
-    ctx.fill();
-    ctx.stroke();
-    // Like the game's cards (ui/card-view.js): group, picture, effect and how long it lasts.
-    const { effect, lasts } = cardTexts(t, card);
-    const { effectFont, groupFont, lastsFont, lineHeight } = TUTORIAL.card;
-    const artTop = top + lineHeight * 1.6;
-    const artHeight = (w * CARDS.artHeight) / CARDS.artWidth;
-    ctx.drawImage(artOf(card, w, artHeight), left, artTop, w, artHeight);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    // The group in its color: what gold, green and grey mean, without reading more.
-    ctx.fillStyle = CARDS.groups[group].border;
-    ctx.font = groupFont;
-    ctx.fillText(t(`card.group.${group}`), x, top + lineHeight, w - 6);
-    ctx.fillStyle = TUTORIAL.key.text;
-    ctx.font = effectFont;
-    wrapText(ctx, effect, w - 6).forEach((line, n) => ctx.fillText(line, x, artTop + artHeight + lineHeight * (n + 0.5)));
-    ctx.font = lastsFont;
-    ctx.fillText(lasts, x, top + h - lineHeight * 0.8, w - 6);
+    const flip = cardFlip(i, demo.time);
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.scale(Math.max(flip.width, 0.001), 1);
+    ctx.translate(-x, 0);
+    if (flip.up) drawCard(ctx, { card, x, y, w, h }, artOf, t);
+    else drawCardBack(ctx, { x: left, y: top, w, h }, 5);
+    ctx.restore();
+    const by = demo.picks[i];
     if (by === null) return;
     // Taken: a ring and a badge with the place, in the color of who took it.
     ctx.strokeStyle = placeColor(by);
@@ -193,14 +225,45 @@ function drawCards(ctx, picks, artOf, t) {
     ctx.beginPath();
     ctx.roundRect(left - 4, top - 4, w + 8, h + 8, 8);
     ctx.stroke();
-    ctx.fillStyle = placeColor(by);
-    ctx.beginPath();
-    ctx.arc(left + w, top, 8, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = TUTORIAL.key.textPressed;
-    ctx.font = TUTORIAL.card.placeFont;
-    ctx.fillText(String(by + 1), left + w, top + 1);
+    drawPlaceBadge(ctx, left + w, top, by);
   });
+}
+
+/**
+ * The front of a card, like the game's (ui/card-view.js): group, picture, effect and how long it lasts.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {(typeof CARD_DEMO.cards)[number]} place
+ * @param {(card: import('../systems/cards.js').Card, w: number, h: number) => HTMLCanvasElement} artOf
+ * @param {import('../ui/card-view.js').Translate} t
+ */
+function drawCard(ctx, { card: shown, x, y, w, h }, artOf, t) {
+  const card = /** @type {import('../systems/cards.js').Card} */ (shown);
+  const left = x - w / 2;
+  const top = y - h / 2;
+  const group = CARDS.kinds[card.kind].group;
+  ctx.fillStyle = CARDS.face;
+  ctx.strokeStyle = CARDS.groups[group].border;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(left, top, w, h, 5);
+  ctx.fill();
+  ctx.stroke();
+  const { effect, lasts } = cardTexts(t, card);
+  const { effectFont, groupFont, lastsFont, lineHeight } = TUTORIAL.card;
+  const artTop = top + lineHeight * 1.6;
+  const artHeight = (w * CARDS.artHeight) / CARDS.artWidth;
+  ctx.drawImage(artOf(card, w, artHeight), left, artTop, w, artHeight);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  // The group in its color: what gold, green and grey mean, without reading more.
+  ctx.fillStyle = CARDS.groups[group].border;
+  ctx.font = groupFont;
+  ctx.fillText(t(`card.group.${group}`), x, top + lineHeight, w - 6);
+  ctx.fillStyle = TUTORIAL.key.text;
+  ctx.font = effectFont;
+  wrapText(ctx, effect, w - 6).forEach((line, n) => ctx.fillText(line, x, artTop + artHeight + lineHeight * (n + 0.5)));
+  ctx.font = lastsFont;
+  ctx.fillText(lasts, x, top + h - lineHeight * 0.8, w - 6);
 }
 
 /**

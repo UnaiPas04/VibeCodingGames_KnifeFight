@@ -6,7 +6,7 @@
 import { VIEW } from '../config.js';
 import { createView } from '../core/canvas.js';
 import { createDemoPainter } from './demo-render.js';
-import { DEMO_STEPS, createDemo, stepDemo, stepGroup, stepTrialKind } from './demos.js';
+import { DEMO_STEPS, TRIAL_GOAL, createDemo, stepDemo, stepGroup, stepTrialKind } from './demos.js';
 
 /** @param {import('../main.js').Game} game */
 export function createTutorialScene(game) {
@@ -49,10 +49,11 @@ export function createTutorialScene(game) {
   function renderTexts() {
     const id = DEMO_STEPS[step];
     const kind = stepTrialKind(id);
-    // A trial's step: its name and, in a few words, what to do; a note says when trials happen.
-    game.ui.set('tutorial-step-title', kind ? game.t('tutorial.trial-title', { name: game.t(`trial.${kind}.name`) }) : game.t(`tutorial.step.${id}.title`));
+    // A trial's step: its name and, in a few words, what to do. The race step before them
+    // says what they all share (win the krill, fast) and, in a note, when trials happen.
+    game.ui.set('tutorial-step-title', kind ? game.t('tutorial.trial-title', { name: game.t(`trial.${kind}.name`) }) : game.t(`tutorial.step.${id}.title`, { goal: TRIAL_GOAL }));
     game.ui.set('tutorial-step-text', game.t(kind ? `tutorial.trial.${kind}` : `tutorial.step.${id}.text`));
-    game.ui.set('tutorial-step-detail', kind ? game.t('tutorial.trials.note') : '');
+    game.ui.set('tutorial-step-detail', id === 'race' ? game.t('tutorial.trials.note') : '');
     next.textContent = game.t(next.dataset.i18n ?? 'tutorial.next');
     dots.forEach((dot, i) => {
       dot.classList.toggle('done', i < step);
