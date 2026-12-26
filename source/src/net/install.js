@@ -44,6 +44,7 @@ const NET_HTML = `
       <div class="row" data-trial-picks></div>
       <p class="hint" data-bind="trials-note"></p>
       <label class="inline"><span data-i18n="lobby.combat-time"></span> <select data-field="combat-time"></select></label>
+      <label class="inline"><span data-i18n="lobby.cards-per-player"></span> <select data-field="cards-per-player"></select></label>
     </div>
     <div class="row">
       <button data-action="room-ready" aria-pressed="false" data-i18n="net.ready"></button>
@@ -65,10 +66,10 @@ export function installMultiplayer(game) {
   const root = /** @type {HTMLElement} */ (document.getElementById('ui'));
   root.insertAdjacentHTML('beforeend', NET_HTML);
 
-  // "Create room" and "Join room" first on the title screen, right under its hint.
+  // "Create room" and "Join room" on the title screen: a block of their own, after the tutorial's.
   root
-    .querySelector('[data-screen="title"] .hint')
-    ?.insertAdjacentHTML('afterend', '<button data-action="room-create" data-i18n="lobby.create-room"></button><button data-action="room-open-join" data-i18n="lobby.join-room"></button>');
+    .querySelector('[data-screen="title"] [data-menu-tutorial]')
+    ?.insertAdjacentHTML('afterend', '<div class="stack menu-block"><button data-action="room-create" data-i18n="lobby.create-room"></button><button data-action="room-open-join" data-i18n="lobby.join-room"></button></div>');
   game.i18n.apply(root); // translate the HTML just inserted
 
   const lobby = createLobbyScene(game);

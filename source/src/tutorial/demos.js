@@ -13,13 +13,14 @@ import { createAimPlayer, knifeAt, throwKnife } from '../systems/trials/aim.js';
 import { GOLD_PAIR, cardRect as pairsCardRect } from '../systems/trials/pairs.js';
 import { nextKrill, snap } from '../systems/trials/reflex.js';
 import { clickShell, sequence, shellCenter, showTime } from '../systems/trials/simon.js';
+import { urchinAtWall } from '../systems/urchins.js';
 import { createWorld, stepWorld } from '../systems/world.js';
 
 /** Step id of a trial's video. @param {string} kind */
 export const trialStep = (kind) => `trial-${kind}`;
 
 /** The videos, in the order the tutorial shows them: the basics, what every trial is about (a race), one per trial, the card pick. */
-export const DEMO_STEPS = ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', 'race', ...TRIAL_KINDS.map(trialStep), 'cards'];
+export const DEMO_STEPS = ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', 'urchins', 'race', ...TRIAL_KINDS.map(trialStep), 'cards'];
 
 /** The trial a step shows, or null. @param {string} id */
 export const stepTrialKind = (id) => TRIAL_KINDS.find((kind) => trialStep(kind) === id) ?? null;
@@ -90,8 +91,9 @@ const CY = ARENA.y;
  * @property {{x: number, y: number, aim?: number, level?: import('../systems/bot.js').BotLevel, hp?: number, ammo?: number}[]} crabs
  *   Level: a bot (static: a practice dummy). The hero (first) is scripted unless it has a level.
  * @property {{kind: 'heal' | 'fury', x: number, y: number}[]} [pickups] Placed items (none fall by themselves when given).
+ * @property {{at: number, angle: number}[]} [urchins] Sea urchins that come out of the wall, when and where around it (none come by themselves in any video).
  * @property {(t: number) => DemoInput} [input] The hero's script.
- * @property {boolean} [notes] Tell in words, on the video, what the hero's hits do.
+ * @property {boolean} [notes] Tell in words, on the video, what the hero's hits (and the urchins) do.
  * @property {{keys: boolean, mouse: boolean}} show Which controls the video draws.
  */
 
@@ -200,6 +202,25 @@ const COMBAT = {
       wheel: false
     }),
     show: { keys: true, mouse: false }
+  },
+  // The first urchin comes out of the water and stings; the next one is kept away with slashes: a held one, then clicks.
+  urchins: {
+    duration: 5.6,
+    camera: { x: CX - 80, y: CY, zoom: 1.9 },
+    crabs: [{ x: CX - 60, y: CY }],
+    urchins: [
+      { at: 0.1, angle: Math.PI - 0.05 },
+      { at: 2, angle: Math.PI + 0.07 }
+    ],
+    notes: true,
+    input: (t) => ({
+      keys: '',
+      cursor: pathAt([{ t: 0, x: CX - 10, y: CY - 45 }, { t: 1.9, x: CX - 10, y: CY - 45 }, { t: 2.4, x: CX - 120, y: CY - 6 }], t),
+      left: false,
+      right: within([[2.6, 3.6], ...taps(4.6, 0.6, 2)], t),
+      wheel: false
+    }),
+    show: { keys: false, mouse: true }
   }
 };
 
@@ -470,8 +491,8 @@ function pairsCardCenter(i) {
 /** Words the videos show over the controls, at the moment they happen: keys of tutorial.cue.*. */
 export const CUES = ['hold', 'hold-more', 'release', 'wheel', 'click'];
 
-/** Words next to a crab when a hit does something to it: keys of tutorial.note.*. */
-export const NOTES = ['stunned', 'pushed', 'guarded'];
+/** Words next to a crab when a hit or an urchin does something to it: keys of tutorial.note.*. */
+export const NOTES = ['stunned', 'pushed', 'guarded', 'stung'];
 
 /** Steps that tell what a hit does in an extra line (tutorial.step.<id>.effect). @param {string} id */
 export const hasEffectText = (id) => Boolean(COMBAT[id]?.notes);
@@ -554,6 +575,7 @@ function loadFight(demo, script) {
   }));
   const world = createWorld(lineup);
   if (script.input) world.tide = constantCurve(script.shore ?? TUTORIAL.shore);
+  world.urchins.due = Infinity; // only the scripted ones
   world.crabs.forEach((crab, i) => {
     const c = script.crabs[i];
     crab.x = c.x;
@@ -694,7 +716,7 @@ function stepFight(demo, script, dt) {
   const world = /** @type {import('../systems/world.js').World} */ (demo.world);
   /** @type {Map<number, import('../entities/crab.js').Intent>} */
   const intents = new Map();
-  for (const [id, brain] of demo.brains) intents.set(id, botIntent(brain, world.crabs[id], world.crabs, world.pickups.items, dt, demo.rng));
+  for (const [id, brain] of demo.brains) intents.set(id, botIntent(brain, world.crabs[id], world.crabs, world.pickups.items, dt, demo.rng, world.urchins.items));
   if (script.input && demo.controls) {
     const input = script.input(demo.time);
     intents.set(HERO_ID, readHumanIntent(demo.controls, scriptedControls(input, demo.prev), world.crabs[HERO_ID], dt));
@@ -706,18 +728,20 @@ function stepFight(demo, script, dt) {
     demo.prev = { left: input.left, right: input.right };
     demo.input = input;
   }
+  for (const u of script.urchins ?? []) if (u.at > demo.time - dt && u.at <= demo.time) world.urchins.items.push(urchinAtWall(world.urchins.nextId++, u.angle));
   const events = stepWorld(world, intents, dt, demo.rng);
   if (script.notes) noteHits(demo, events);
   return events;
 }
 
 /**
- * Note what the hero's hits do: a stab stuns; a slash pushes, and guards and speeds up the hero.
+ * Note what the hero's hits do: a stab stuns; a slash pushes, and guards and speeds up the hero. And an urchin's sting.
  * @param {Demo} demo
  * @param {import('../entities/crab.js').GameEvent[]} events
  */
 function noteHits(demo, events) {
   for (const e of events) {
+    if (e.type === 'urchin') demo.notes.set(e.crab, { key: 'stung', at: demo.time });
     if (e.type !== 'hit' || e.attacker !== HERO_ID) continue;
     if (e.mode === 'stab') demo.notes.set(e.victim, { key: 'stunned', at: demo.time });
     if (e.mode === 'slash') {

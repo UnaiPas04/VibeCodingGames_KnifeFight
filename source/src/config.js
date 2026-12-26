@@ -109,7 +109,8 @@ export const BOT = {
   healBelow: 0.5, // goes for heals under this share of max health
   keepDistance: 14, // gap they try to keep from body edge to body edge
   spinMax: 1.2, // seconds a bot holds a spin: between spinMin and spinMax
-  spinMin: 0.5
+  spinMin: 0.5,
+  urchinGap: 22 // they steer away from urchins closer than this, from body edge to body edge
 };
 
 /**
@@ -128,8 +129,9 @@ export const BOT_LEVELS = {
 };
 
 /**
- * Phase C: after each trial ranking, one card per player is dealt (never two of the same kind); players
- * pick one each in ranking order and the last one gets the card nobody took. Bots pick at random.
+ * Phase C: after each trial ranking, 1 to 3 cards per player are dealt (a kind repeats only once all are
+ * out); players pick one at a time in ranking order, as many rounds as cards each, and the last pick is
+ * the card nobody took. Bots pick at random.
  * kinds: each card's group, how many items it can show (min-max, drawn per card), what one item
  * does (per), its color, and how long it lasts as the card tells it (instant, permanent or round:
  * until the next trial; the effects themselves are in systems/cards.js).
@@ -145,31 +147,35 @@ export const CARDS = {
   artHeight: 80, // card picture size, in pixels (the card's own size: --card in style.css)
   artWidth: 104,
   back: {
-    // The back of every card (prize cards and the pairs trial): a sea blue gradient with a diamond
-    // pattern, a frame and a "?" on a disc. Sizes are for a card this wide; others scale.
-    bottom: '#1f4a78', // gradient, bottom end
-    disc: '#173a61', // behind the "?"
-    discRadius: 14,
+    // The back of the cards: a pattern inside a frame and a "?" on a disc. Sizes are for a card this wide; others scale.
+    discRadius: 14, // behind the "?"
     font: '800 21px system-ui, sans-serif', // the "?"
-    frame: 'rgba(241,236,220,0.6)', // inner frame and the disc's ring
     frameInset: 4, // from the card's edge to the frame
-    mark: '#f1ecdc', // the "?"
-    pattern: 'rgba(255,255,255,0.13)', // diamond lines
-    patternStep: 9.5, // between diamond lines
-    top: '#3b82b8', // gradient, top end
+    pairs: {
+      // The pairs trial's: a sea blue gradient (top to bottom) with diamonds.
+      bottom: '#1f4a78',
+      disc: '#173a61',
+      edge: 'rgba(0,0,0,0.5)', // the card's border
+      frame: 'rgba(241,236,220,0.6)', // inner frame and the disc's ring
+      mark: '#f1ecdc', // the "?"
+      pattern: 'rgba(255,255,255,0.13)',
+      top: '#3b82b8'
+    },
+    patternStep: 9.5, // between diamond lines, and the width of a scale
+    prize: { border: 2, bottom: 0.1, disc: 0.08, frame: 0.45, pattern: 0.3, top: 0.26 }, // the prize cards', dark like their front, with scales: how much of the group's color each part has over `face`; the border (in pixels) and the "?" have all of it
     width: 46
   },
   botWaitMax: 1.6, // bots pick a random card after a random wait, in seconds
   botWaitMin: 0.7,
   doneTime: 2.5, // seconds the picked cards stay on screen before combat resumes
-  face: '#1b1b2a', // the front of the cards drawn on a canvas (the tutorial's and the pairs trial's; the HTML ones: --panel-solid)
+  face: '#1b1b2a', // the front of the cards drawn on a canvas (the tutorial's and the pairs trial's; the HTML ones: --panel-solid), and the base of the prize cards' back
   flip: { gap: 0.1, start: 0.4, time: 0.3 }, // the pick starts with the cards face down: after `start` s they turn over, one every `gap` s, each in `time` s; then the first turn starts
   groups: {
     food: { border: '#6ee07a', chance: 0.3 }, // border color, and chance of each card being of this group
     punishment: { border: '#b1b8c5', chance: 0.3 },
     upgrade: { border: '#ffd166', chance: 0.4 }
   },
-  hover: { scale: 1.12, time: 0.12 }, // the card under the pointer (prize cards and the pairs trial) grows this much, in this many seconds
+  hover: { maxScale: 1.6, scale: 1.12, time: 0.12 }, // the card under the pointer (prize cards and the pairs trial) grows this much, in this many seconds; prize cards made smaller to fit grow more, up to maxScale
   kinds: {
     bubble: { color: '#5ce1ff', group: 'upgrade', lasts: 'round', max: 1, min: 1, per: 0.5 }, // share of damage not taken until the next trial (the slash bubble does not stack: the stronger counts)
     chains: { color: '#b1b8c5', group: 'punishment', lasts: 'round', max: 1, min: 1, per: 5 }, // seconds without moving (attacks still work) at the start of the next combat
@@ -182,7 +188,11 @@ export const CARDS = {
     'red-knife': { color: '#ff5c5c', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.06 }, // damage per knife
     'rotten-krill': { color: '#b1b8c5', group: 'punishment', lasts: 'instant', max: 5, min: 2, per: 0.06 } // share of max health lost per krill (never kills: 1 health is left)
   },
-  pickTime: 10 // seconds each player has to pick; then a random card is picked for them
+  moveTime: 0.3, // seconds the cards take to slide when a taken one goes to the end
+  perPlayer: 1, // cards each player picks, unless the room admin picks another of perPlayerOptions
+  perPlayerOptions: [1, 2, 3],
+  pickTime: 10, // seconds each player has to pick; then a random card is picked for them
+  urgentTime: 3 // your last seconds to pick: a big 3, 2, 1 and the time bar blinks in red
 };
 
 /** Mouse controls that are not plain buttons. */
@@ -212,7 +222,7 @@ export const DAMAGE_FX = {
   hold: 0.5 // seconds the red part stays after the last hit
 };
 
-/** Unique id of this game: storage prefix and P2P appId. Set by the new-2d-game skill. */
+/** Unique id of this game: storage prefix and P2P appId. Set by the new-2d-game skill. It keeps the game's first name: a new id would lose the players' saved settings. */
 export const GAME_ID = 'knife-fight-q7m2';
 
 /** Health bar heal animation (scenes/hp-trail.js): the healed part shows light green, then settles. */
@@ -284,7 +294,7 @@ export const PICKUPS = {
   glowBlur: { fury: 10.5, heal: 8.4 }, // glow size at its brightest, per item
   glowHz: 1.25, // pulses per second of the glow around items on the floor (smooth, a sine)
   heal: { amount: 0.15, color: '#a6f2b2' }, // green krill: +15% of max health (lighter than the health bar)
-  max: 3, // most items waiting on the sand at once
+  max: 5, // most items waiting on the sand at once
   radius: 5,
   wetFade: { alpha: 0.35, from: 10 } // an item the water reaches is gone; it fades down to `alpha` as the shore gets closer than `from` (drawing only)
 };
@@ -330,10 +340,11 @@ export const SOUND_EVENTS = {
   'trial:done': 'powerup', // a player only hears their own trial events
   'trial:hit': 'coin',
   'trial:miss': { name: 'hit', volume: 0.5 },
-  'ui:action': 'select' // any menu button
+  'ui:action': 'select', // any menu button
+  'urchin:sting': 'hit'
 };
 
-export const TITLE = 'Knife Fight';
+export const TITLE = 'Crab Stab';
 
 /** Side panel of the trials and the card pick (ui/round-hud.js). */
 export const TRIAL_PANEL = {
@@ -513,6 +524,25 @@ export const TUTORIAL = {
   tapMax: 0.15, // a button held this long at most is a click ("Click!"), not a hold ("Hold", "Release!")
   tapTime: 0.1, // seconds the quick clicks of the attack videos hold the button down
   trialClip: 6 // seconds each trial's video plays before it starts again (a hard bot plays it)
+};
+
+/**
+ * Sea urchins of the combat (systems/urchins.js): how often they come and what they do. One comes
+ * every `every` s with no cards, and `perCard` of that rate more for each card of the living crabs,
+ * all together: with C cards, one every `every` / (1 + perCard * C) s.
+ */
+export const URCHINS = {
+  damage: 0.2, // share of the base max health a sting takes (shields make it less)
+  every: 20,
+  first: 0.5, // the first one of a match comes after this share of the wait
+  max: 20, // most urchins at once; when one stings and dies another can come
+  perCard: 0.2,
+  radius: 6,
+  random: 0.5, // each wait is the average one +-50%
+  safeTime: 0.7, // seconds after landing from a sting without another one: a group of urchins cannot keep a crab in the air
+  speed: CRAB.speed * 0.7, // on the sand, units per second: 30% slower than a crab with no upgrades (0: they rest there until the water is back)
+  stun: 0.3, // seconds in the air (a stab's)
+  waterSpeed: CRAB.speed * 2 // in the water: twice a crab's speed on the sand (a crab gets ARENA.ringSpeedBonus)
 };
 
 export const VIEW = {

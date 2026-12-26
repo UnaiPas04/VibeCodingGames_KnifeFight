@@ -34,9 +34,10 @@ export function createBrain(level) {
  * @param {import('./pickups.js').Pickup[]} pickups
  * @param {number} dt
  * @param {import('../core/rng.js').Rng} rng
+ * @param {import('./urchins.js').Urchin[]} [urchins] They steer away from the close ones.
  * @returns {import('../entities/crab.js').Intent}
  */
-export function botIntent(brain, self, crabs, pickups, dt, rng) {
+export function botIntent(brain, self, crabs, pickups, dt, rng, urchins = []) {
   const intent = brain.intent;
   intent.stab = false;
   intent.slash = false;
@@ -78,6 +79,16 @@ export function botIntent(brain, self, crabs, pickups, dt, rng) {
     const ny = dy / (dist || 1);
     mx = nx * toward - ny * brain.strafe * 0.7;
     my = ny * toward + nx * brain.strafe * 0.7;
+  }
+  const threat = nearest(self, urchins);
+  if (threat) {
+    const away = Math.hypot(self.x - threat.x, self.y - threat.y) || 1;
+    if (away - self.r - threat.r < BOT.urchinGap) {
+      // Directly away counts as much as where it was going: it goes around.
+      const go = Math.hypot(mx, my) || 1;
+      mx = mx / go + (self.x - threat.x) / away;
+      my = my / go + (self.y - threat.y) / away;
+    }
   }
   const len = Math.hypot(mx, my) || 1;
   intent.moveX = brain.skill.moves ? mx / len : 0;

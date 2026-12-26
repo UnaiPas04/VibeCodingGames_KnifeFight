@@ -1,4 +1,4 @@
-# Knife Fight
+# Crab Stab
 
 <!-- Prototype brief. Keep the top part to one page; the full design follows below. -->
 
@@ -33,7 +33,7 @@ Move, aim, stab, slash, spin. In a trial: click (current: move).
 
 Phase A combat (20 s by default; the room admin picks 10 to 60 s) → Phase B trial → Phase C card pick → back to combat with the new effects. The match ends when one crab is left.
 
-**Built so far:** Phase A combat and Phase B with all six trials, in online rooms (people plus bots the room admin adds); the last crab standing wins. In the room the admin picks how long each combat lasts and which trials the match plays (all by default, remembered for the next room; none means combat only); each Phase B draws one of them, never the same one twice in a row. After each trial its ranking shows for a few seconds, then Phase C: everyone picks a card in ranking order, and combat resumes with the new effects.
+**Built so far:** Phase A combat and Phase B with all six trials, in online rooms (people plus bots the room admin adds); the last crab standing wins. In the room the admin picks how long each combat lasts and which trials the match plays (all by default, remembered for the next room; none means combat only); each Phase B draws one of them, never the same one twice in a row. After each trial its ranking shows for a few seconds, then Phase C: everyone picks their cards (1 to 3, a room setting) in ranking order, and combat resumes with the new effects.
 
 ## Players
 
@@ -48,6 +48,12 @@ Props are shape art too (`source/assets/art/`, drawn by `scenes/prop-art.js`): `
 ## How to play
 
 The tutorial (`source/src/tutorial/`) teaches only what the player does on purpose, one step at a time: a short video and one sentence. The videos are scripted scenes played with the real game (`tutorial/demos.js`: held keys, pointer and buttons over time go through the real controls; bots, trials and drawing are the match's own), so they follow every rule change by themselves. Timings and colors: `TUTORIAL` in `config.js`. Before the trials, one step says what they all share: win 4 krill as fast as possible to rank higher and pick a card sooner (a race between three crabs that ends in the ranking).
+
+## Sea urchins (combat)
+
+They keep late duels moving, since healing upgrades can make them very long. They come out from behind the arena's wall, every point around it as likely, and go for the nearest crab: 30% slower than a base crab on the sand, and at twice a base crab's speed in the water. A slash pushes them and a stab lifts them, but nothing hurts them. Touching a crab they die: it loses 20% of the base health and is lifted 0.3 s (then 0.7 s safe from others). One in the air, or still coming out of the wall (0.1 s), stings nobody. Bots steer away from them.
+
+Average wait with C cards (of all the living crabs together): 20 / (1 + 0.2 C) s, each one +-50% at random; at most 20 at once (`URCHINS` in `config.js`). In a 20 s combat that is 1 urchin with no cards, 2 with 5, 3 with 10 and 5 with 20.
 
 ## Bots
 
@@ -69,7 +75,7 @@ Bombs, art, sound for gameplay.
 
 ## Tuning
 
-Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `AMMO`, `PICKUPS`, `BOT`, `MATCH`, `ROUNDS` (combat and ranking times), `TRIALS` (each trial, its bots and its look).
+Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `AMMO`, `PICKUPS`, `URCHINS`, `BOT`, `MATCH`, `ROUNDS` (combat and ranking times), `TRIALS` (each trial, its bots and its look).
 
 ---
 
@@ -99,17 +105,17 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 - Starts every 20 seconds of combat and pauses it (only the living crabs play; dead people watch).
 - Everyone plays the same trial at the same time; players enter a ranking table as they finish.
 - A 1.5 s countdown first; the trial ends when every player but one finished (the last one is last anyway), or after 30 s. Players who did not finish rank by score, then by who scored first.
-- A panel on the right shows the trial, how to play and everyone's progress; then the final ranking for 3.5 s, then combat resumes.
+- A panel on the right shows the trial, how to play and everyone's progress; then the final ranking for 3.5 s, then the card pick (Phase C).
 - Online: each person plays their own trial locally (it answers at once) and sends each action with its trial time; the host replays it with the same rules and timing, runs the bots and sends everyone's progress. Boards, sequences, waits, urchins and swimming krill come from a seed the host draws for each trial, so every machine sees the same. Fishing is shared: only the host decides catches (a guest's click that lands first on a krill the host already gave to someone else still misses). Current: each machine moves its own crab and reports crossings; the host ignores impossibly fast ones.
 - Local shortcut for checks: `?scene=play&trials=pairs,simon` plays only those trials.
 
 ## Phase C: Upgrade / punishment pick (built)
 
-- As many cards as players appear, random and with never two of the same kind (2 red knives and 3 red knives cannot both appear).
-- Players pick one each, in the order of the last trial's ranking. The last one gets what nobody wanted.
+- 1, 2 or 3 cards per player appear (the room admin picks; 1 by default), random; a kind repeats only when all 10 kinds are already out (2 red knives and 3 red knives count as the same kind).
+- Players pick one at a time, in the order of the last trial's ranking, as many rounds as cards each. The last pick is what nobody wanted.
 - Card odds: 40% upgrade, 30% food, 30% punishment (per card; a group with no kinds left gives its chance to the others).
-- 10 s per turn; then a random card is picked for that player (also for someone who left). The picked cards stay on screen 2.5 s, then combat resumes.
-- The cards show over the dimmed arena: a picture with one item per item on the card (placed like the dots of a die), then its effect and how long it lasts (instant, permanent or 1 round), without its name; every card has the same size, 1.6 times as tall as wide, a border in its group's color and the group at the top; a taken card gets a ring and a badge with the place of who took it, in their color. The panel on the left shows the ranking with everyone's crab, an arrow at who picks now, the time left and who took what (same look as the tutorial video). `npm run cards` shows every card, to judge their design. Each pick sounds by group (upgrade, food, punishment).
+- 10 s per turn; then a random card is picked for that player (also for someone who left). On your turn a time bar shows above the cards; in the last 3 s it turns red and blinks, with a big 3, 2, 1. The picked cards stay on screen 2.5 s, then combat resumes.
+- The cards show over the dimmed arena: a picture with one item per item on the card (placed like the dots of a die), then its effect and how long it lasts (instant, permanent or 1 round), without its name; every card has the same size, 1.6 times as tall as wide, a border in its group's color and the group at the top; a taken card turns see-through, slides to the end and gets a ring and a badge with the place of who took it, in their color. Cards shrink when they do not all fit. Face down, they are dark with scales, and the border and "?" have their group's color. The panel on the left shows the ranking with everyone's crab, an arrow at who picks now, the time left and who took what (same look as the tutorial video). `npm run cards` shows every card, to judge their design. Each pick sounds by group (upgrade, food, punishment).
 - Online: the host deals and sends the cards; guests send the card they want, the host checks it (their turn, a free card) and sends every pick to everyone, who apply the same effects. Health comes with the snapshots; chains show on every machine.
 - In combat, a chained crab has a grey ring of links (it can still aim and attack; its look is `chain-ring.json`, edited with `npm run art`) and the bubble card a thin cyan ring.
 
@@ -228,3 +234,15 @@ Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the ca
 | 2026-12-26 | Tide editor (npm run tide): the tide is a looping timeline saved as data; the tutorial's scripted videos have a still shore, so a new tide never changes them | - |
 | 2026-12-26 | No center circle any more: items drop inside 80% of the island, whatever its size now, and disappear when the water reaches them (they fade a bit just before) | to playtest: whether bots and people still meet, with items spread over more sand |
 | 2026-12-26 | Items drop 25% more often: every 2.8 s (was 3.5); still 3 at most on the sand | to playtest: whether the cap of 3 hides the change |
+| 2026-12-26 | Card pick: on your turn, a time bar over the cards, red and blinking in the last 3 s with a big 3, 2, 1. The trial ranking says "Card pick in N" (it said "Back to the fight") | - |
+| 2026-12-26 | Prize cards have their own back again: dark, scales, border and "?" in their group's color, so the group shows before they turn over (pairs keeps the sea blue one). Taken cards turn see-through and slide to the end | - |
+| 2026-12-26 | Room setting: 1, 2 or 3 cards per player (remembered by the admin; ?cards=N offline), picked in rounds in ranking order | to playtest: how long the pick gets with 3 cards and many people |
+| 2026-12-26 | A crab with full health does not take heals: they stay on the sand | to playtest: whether waiting heals fill the item cap and furies get rare |
+| 2026-12-26 | Menus and cards are always animated, even when the system asks for reduced motion (Windows with animations off hid the card flip) | - |
+| 2026-12-26 | At most 5 items on the sand (was 3), since heals can now stay there | to playtest: too many items at once |
+| 2026-12-26 | Sea urchins in the combat, more often with more cards (0.2 of the base rate per card) | to playtest: whether they are noticed early, and whether duels with +100% lifesteal end |
+| 2026-12-26 | Sea urchins walk on the sand too (base crab speed; twice that in the water, was 34 and still on the sand), sting for 20% (was 10%) and come in all around alike | to playtest: whether they can still be dodged |
+| 2026-12-26 | Sea urchins come by the cards of all living crabs together, not their average: more players, more urchins | to playtest: full rooms with 3 cards per round |
+| 2026-12-26 | Tutorial: a "Watch out for the urchins" step after the items: one stings the player, the next is kept away with slashes | - |
+| 2026-12-26 | Sea urchins come out from behind the wall instead of growing in | - |
+| 2026-12-26 | Sea urchins 30% slower on the sand (41.65 units/s, was 59.5); the same in the water | to playtest: whether they can be outrun on the sand |

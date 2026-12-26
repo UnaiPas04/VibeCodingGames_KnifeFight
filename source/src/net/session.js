@@ -1,12 +1,12 @@
 // The current online room, shared by the lobby, match and results scenes.
 
-import { GAME_ID, MATCH, ROUNDS } from '../config.js';
+import { CARDS, GAME_ID, MATCH, ROUNDS } from '../config.js';
 
 /**
- * The room, and the bots, trials and combat time of its next match (chosen by the host, copied to guests).
- * @type {{room: import('./room.js').Room | null, bots: import('../systems/lineup.js').Bot[], trials: string[], combatTime: number}}
+ * The room, and the bots, trials, combat time and cards per player of its next match (chosen by the host, copied to guests).
+ * @type {{room: import('./room.js').Room | null, bots: import('../systems/lineup.js').Bot[], trials: string[], combatTime: number, cardsPerPlayer: number}}
  */
-export const session = { room: null, bots: [], trials: [], combatTime: ROUNDS.combatTime };
+export const session = { room: null, bots: [], trials: [], combatTime: ROUNDS.combatTime, cardsPerPlayer: CARDS.perPlayer };
 
 /** Namespaced app id: rooms of different games never mix on public relays. */
 export const APP_ID = `web-2d-games/${GAME_ID}`;
@@ -32,5 +32,6 @@ export function leaveRoom() {
   session.bots = [];
   session.trials = [];
   session.combatTime = ROUNDS.combatTime;
+  session.cardsPerPlayer = CARDS.perPlayer;
   room?.leave();
 }

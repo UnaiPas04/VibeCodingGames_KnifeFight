@@ -3,7 +3,7 @@
 // A slash hurts each crab once at most: its push may end the contact while the knife still sweeps.
 
 import { ATTACKS, KNIFE } from '../config.js';
-import { damageCrab, healCrab, knifePose, knifeSegment, pushCrab, stunCrab } from '../entities/crab.js';
+import { damageCrab, healCrab, knifePose, knifeSegment, liftBody, pushCrab, stunCrab } from '../entities/crab.js';
 
 /** Largest angle step between two sampled knife poses when sweeping a fast knife. */
 const SWEEP_STEP = 0.25;
@@ -30,7 +30,7 @@ const angleDelta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
  * Does the attacker's knife touch the victim's body at any point of this step?
  * The blade is swept from its previous pose so a fast spin cannot jump over a crab.
  * @param {import('../entities/crab.js').Crab} attacker
- * @param {import('../entities/crab.js').Crab} victim
+ * @param {{x: number, y: number, r: number}} victim
  */
 export function knifeTouches(attacker, victim) {
   const now = knifePose(attacker);
@@ -93,17 +93,46 @@ function applyHit(attacker, victim, mode, events) {
     const time = ATTACKS.slash.bonusTime * (1 + ATTACKS.slash.chargeBonusTime * charge);
     attacker.slashBonus = time;
     attacker.shield = time;
-    // Away from where the attacker was when it started the slash (it may have moved since).
-    const from = { x: attacker.attack?.x ?? attacker.x, y: attacker.attack?.y ?? attacker.y };
-    if (victim.alive) pushCrab(victim, from, ATTACKS.slash.push * (1 + ATTACKS.slash.chargePush * charge), attacker.aim);
+    if (victim.alive) slashPush(attacker, victim);
   }
   events.push({ type: 'hit', attacker: attacker.id, victim: victim.id, mode, damage, x: victim.x, y: victim.y });
   if (!victim.alive) events.push({ type: 'death', crab: victim.id, by: attacker.id });
 }
 
 /**
- * Push overlapping living bodies apart (half each).
+ * A slash pushes a body away from where the attacker started it (it may have moved since).
+ * @param {import('../entities/crab.js').Crab} attacker
+ * @param {{x: number, y: number, push: import('../entities/crab.js').Push | null}} body
+ */
+function slashPush(attacker, body) {
+  const { attack } = attacker;
+  const from = { x: attack?.x ?? attacker.x, y: attack?.y ?? attacker.y };
+  pushCrab(body, from, ATTACKS.slash.push * (1 + ATTACKS.slash.chargePush * (attack?.charge ?? 0)), attacker.aim);
+}
+
+/**
+ * Knives never hurt urchins: a slash pushes them and a stab lifts them, once per attack each.
  * @param {import('../entities/crab.js').Crab[]} crabs
+ * @param {import('./urchins.js').Urchin[]} urchins
+ */
+export function moveUrchins(crabs, urchins) {
+  for (const c of crabs) {
+    if (!c.alive || !c.attack) {
+      c.movedUrchins.clear();
+      continue;
+    }
+    for (const u of urchins) {
+      if (!u.inside || c.movedUrchins.has(u.id) || !knifeTouches(c, u)) continue;
+      c.movedUrchins.add(u.id);
+      if (c.attack.kind === 'slash') slashPush(c, u);
+      else liftBody(u, ATTACKS.stab.stun);
+    }
+  }
+}
+
+/**
+ * Push overlapping living bodies apart (half each).
+ * @param {{x: number, y: number, r: number, alive: boolean}[]} crabs
  */
 export function separateBodies(crabs) {
   for (let i = 0; i < crabs.length; i++) {

@@ -65,6 +65,40 @@ body {
   text-shadow: 0 2px 0 #000;
 }
 
+/* Fullscreen button of a match, in the corner: faint until the pointer is on it. */
+.corner-button {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 2; /* over the panels */
+  width: 36px;
+  height: 36px;
+  padding: 6px;
+  background: var(--panel);
+  color: var(--text);
+  opacity: 0.6;
+  pointer-events: auto;
+}
+
+.corner-button:hover {
+  color: var(--accent-text);
+  opacity: 1;
+}
+
+.corner-button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+
+:root:not(:fullscreen) .corner-button .exit,
+:root:fullscreen .corner-button .enter {
+  display: none;
+}
+
 .screen {
   position: absolute;
   top: 50%;
@@ -123,6 +157,25 @@ button[aria-pressed='true'] {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* Title screen: clearly more room between blocks than between the buttons of one. */
+.menu-block + .menu-block {
+  margin-top: 22px;
+}
+
+@media (max-height: 480px) {
+  .menu-block {
+    gap: 6px;
+  }
+
+  .menu-block + .menu-block {
+    margin-top: 10px;
+  }
+
+  .menu-block button {
+    padding-block: 7px;
+  }
 }
 
 label {
@@ -394,6 +447,12 @@ button[aria-disabled='true'] {
   font-weight: 400;
 }
 
+.trial-panel.card-pick .several .score { /* several cards: one line, the table shows them all */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .trial-panel .picked {
   opacity: 0.6;
 }
@@ -523,32 +582,103 @@ button[aria-disabled='true'] {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *:not(.spinner) {
-    transition: none !important;
-    animation: none !important;
-  }
-
-  /* A still spinner looks frozen: it keeps turning, only slower. */
-  .spinner {
-    animation-duration: 2s;
-  }
-}
-
 /* Phase C cards: right of the ranking, over the dimmed arena. Border color: the card's group. */
-.card-picker {
-  position: absolute;
-  inset: 0 12px 0 calc(min(260px, 34vw) + 24px);
+.card-picker,
+.card-picker .table {
   display: flex;
   flex-wrap: wrap;
   align-content: center;
   justify-content: center;
-  --card: 116px; /* card width; the height follows, the same for every card */
   gap: 16px; /* room for the ring and badge of taken cards */
+}
+
+.card-picker .table {
+  position: relative; /* the cards' places are measured from it */
+  flex: 0 0 100%;
+}
+
+.card-picker {
+  position: absolute;
+  inset: 0 12px 0 calc(min(260px, 34vw) + 24px);
+  --card: 116px; /* card width; the height follows, the same for every card */
 }
 
 .card-picker[hidden] {
   display: none;
+}
+
+.pick-timer {
+  --count: 64px;
+  flex: 0 0 100%; /* a row of its own, above the cards */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-bottom: 10px; /* the card under the pointer grows */
+  height: calc(var(--count) + 26px); /* room for the countdown from the start: the cards never move */
+  visibility: hidden;
+}
+
+.pick-timer.on {
+  visibility: visible;
+}
+
+.pick-timer .bar {
+  width: min(420px, 90%);
+  height: 10px;
+  flex: none;
+  overflow: hidden;
+  background: var(--panel-solid);
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px var(--panel-solid);
+}
+
+.pick-timer .bar > div {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+/* The last seconds (CARDS.urgentTime): red, blinking twice a second. */
+.pick-timer.urgent .bar {
+  animation: pick-blink 0.5s ease-in-out infinite;
+}
+
+.pick-timer.urgent .bar > div {
+  background: var(--danger);
+}
+
+.pick-timer .count {
+  color: var(--danger);
+  font-size: var(--count);
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 2px 0 var(--panel-solid), 0 0 14px var(--panel-solid);
+  animation: pick-count 1s ease-out both;
+}
+
+@keyframes pick-blink {
+  50% {
+    box-shadow: 0 0 0 2px var(--danger), 0 0 16px var(--danger);
+    opacity: 0.45;
+  }
+}
+
+@keyframes pick-count {
+  0% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+
+  20% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.6;
+  }
 }
 
 .card-picker .card {
@@ -589,8 +719,9 @@ button[aria-disabled='true'] {
   opacity: 1;
 }
 
-/* Taken: a ring in the color of who took it (and a badge with their place). */
+/* Taken: see-through, with a ring in the color of who took it (and a badge with their place). */
 .card-picker .card.taken {
+  opacity: 0.65;
   outline: 3px solid var(--player);
   outline-offset: 2px;
 }
@@ -601,11 +732,19 @@ button[aria-disabled='true'] {
   height: auto;
 }
 
-/* Small windows: smaller cards, so a full room (10 cards) fits beside the panel. */
+/* Small windows: smaller cards, so a full room (10 cards) fits beside the panel (with more, ui/card-picker.js shrinks them). */
 @media (max-width: 1000px), (max-height: 560px) {
   .card-picker {
     --card: 92px;
+  }
+
+  .card-picker,
+  .card-picker .table {
     gap: 10px;
+  }
+
+  .pick-timer {
+    --count: 36px;
   }
 
   .trial-panel.card-pick {
@@ -626,7 +765,7 @@ button[aria-disabled='true'] {
 }
 
 /* The pick starts with the cards face down; each turns over in its turn (ui/card-view.js). The back
-   is hidden unless animated, so with reduced motion the cards are simply face up. */
+   is hidden unless animated. */
 .card-picker .card.flip {
   animation: card-flip var(--flip-time) ease-in-out var(--flip-delay) backwards;
 }

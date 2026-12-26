@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { TRIALS, TUTORIAL } from '../source/src/config.js';
+import { TRIALS, TUTORIAL, URCHINS } from '../source/src/config.js';
 import { TRIAL_KINDS } from '../source/src/systems/trial.js';
 import { attackReach } from '../source/src/entities/crab.js';
 import { isInRing } from '../source/src/systems/arena.js';
@@ -47,7 +47,7 @@ test('every step has a video, a title and a text in every language (a trial\'s s
 });
 
 test('steps: the basics, the race, one per trial (in menu order), then the cards; the dots group them', () => {
-  assert.deepEqual(DEMO_STEPS, ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', 'race', ...TRIAL_KINDS.map(trialStep), 'cards']);
+  assert.deepEqual(DEMO_STEPS, ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', 'urchins', 'race', ...TRIAL_KINDS.map(trialStep), 'cards']);
   assert.equal(stepGroup('race'), 'trials');
   assert.equal(stepTrialKind(trialStep('simon')), 'simon');
   assert.equal(stepTrialKind('stab'), null);
@@ -105,7 +105,7 @@ for (const kind of ['stab', 'slash']) {
 }
 
 test('attack videos: words say what a hit does, while it is true', () => {
-  assert.deepEqual(DEMO_STEPS.filter(hasEffectText), ['stab', 'slash']);
+  assert.deepEqual(DEMO_STEPS.filter(hasEffectText), ['stab', 'slash', 'urchins']);
   /** @param {string} id */
   const notesOf = (id) => {
     /** @type {Set<string>} */
@@ -122,6 +122,7 @@ test('attack videos: words say what a hit does, while it is true', () => {
   };
   assert.deepEqual(notesOf('stab'), ['1:stunned']);
   assert.deepEqual(notesOf('slash'), ['0:guarded', '1:pushed', '2:pushed']);
+  assert.deepEqual(notesOf('urchins'), ['0:stung']);
   assert.deepEqual(notesOf('goal'), [], 'a fight between bots has no words');
 });
 
@@ -173,6 +174,26 @@ test('items: walking over the shrimp heals and the claw gives fury', () => {
   assert.equal(demo.world?.pickups.items.length, 0);
   assert.ok(crabs(demo)[HERO_ID].hp > hp0);
   assert.ok(fury);
+});
+
+test('urchins: the first one stings and lifts the player; every slash pushes the next one away, and it never gets there', () => {
+  let stings = 0;
+  let pushes = 0;
+  let slashes = 0;
+  let pushed = false;
+  const demo = play('urchins', (d, events) => {
+    stings += events.filter((e) => e.type === 'urchin').length;
+    slashes += events.filter((e) => e.type === 'attack' && e.kind === 'slash').length;
+    if (events.some((e) => e.type === 'urchin')) assert.ok(crabs(d)[HERO_ID].stun > 0, 'lifted');
+    const now = Boolean(d.world?.urchins.items.some((u) => u.push));
+    if (now && !pushed) pushes++;
+    pushed = now;
+  });
+  const hero = crabs(demo)[HERO_ID];
+  assert.equal(stings, 1);
+  assert.equal(hero.hp, hero.maxHp * (1 - URCHINS.damage));
+  assert.equal(slashes, 3);
+  assert.equal(pushes, slashes);
 });
 
 test('each trial has its own video: a bot plays it from the start, and it starts over with the same trial', () => {

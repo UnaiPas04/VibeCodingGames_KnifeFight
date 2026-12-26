@@ -13,22 +13,29 @@ import {
   applyCard,
   cardFlip,
   cardGroup,
-  cardOf,
+  cardsOf,
   cardTurn,
   cardValue,
+  cleanCardsPerPlayer,
   createDeal,
   dealCards,
   endRoundCards,
   freeCards,
+  hasPicksLeft,
   isCard,
   isDealDone,
+  isPickOrder,
   isRevealed,
+  layoutOrder,
   pickCard,
+  pickOrder,
   revealTime,
   stepDeal,
+  turnCountdown,
+  turnShare,
   turnTimeLeft
 } from '../source/src/systems/cards.js';
-import { createMatch, followMatch, pickMatchCard, startCards, startTrial, stepMatch } from '../source/src/systems/match.js';
+import { createMatch, endTrial, followMatch, pickMatchCard, startCards, startTrial, stepMatch } from '../source/src/systems/match.js';
 
 const DT = 1 / 60;
 const key = (/** @type {{kind: string, count: number}} */ c) => `${c.kind}:${c.count}`;
@@ -67,7 +74,7 @@ test('cards: group odds follow CARDS.groups', () => {
 
 test('cards: a group with no cards left gives its turn to the others', () => {
   const rng = createRng(1);
-  const cards = dealCards(CARD_KINDS.length + 5, rng);
+  const cards = dealCards(CARD_KINDS.length, rng);
   assert.deepEqual(cards.map((c) => c.kind).sort(), [...CARD_KINDS].sort(), 'every kind, once');
 });
 
@@ -89,7 +96,7 @@ test('cards: players pick in order; the last one gets the card left; invalid pic
   );
   assert.ok(isDealDone(deal));
   assert.deepEqual(freeCards(deal), []);
-  assert.equal(cardOf(deal, 7), deal.cards[0]);
+  assert.deepEqual(cardsOf(deal, 7), [deal.cards[0]]);
   assert.deepEqual(pickCard(deal, 7, 0), []);
 });
 
@@ -268,7 +275,7 @@ test('net: guests follow the host into the card pick and apply the same picks', 
     { phase: 'cards', cards: [{ kind: 'nope', count: 1 }], order: [0] },
     { phase: 'cards', cards: [{ kind: 'bubble', count: 1 }], order: [9] },
     { phase: 'cards', cards: [{ kind: 'bubble', count: 1 }], order: [0, 1] },
-    { phase: 'cards', cards: [{ kind: 'bubble', count: 1 }, { kind: 'chains', count: 1 }], order: [0, 0] }
+    { phase: 'cards', cards: Array(3).fill({ kind: 'bubble', count: 1 }), order: [0, 0, 1] }
   ]) {
     assert.equal(applyPhaseMessage(guest, junk), false);
   }
@@ -305,4 +312,62 @@ test('cards: a card with several items has 2 to 5 of them; the best one is worth
   for (const k of several) assert.deepEqual([CARDS.kinds[k].min, CARDS.kinds[k].max], [2, 5], k);
   assert.deepEqual([2, 5].map((count) => cardValue({ kind: 'red-knife', count })), [12, 30]);
   assert.deepEqual([2, 5].map((count) => cardValue({ kind: 'golden-claw', count })), [8, 21]);
+});
+
+test('the end of a turn counts down 3, 2, 1 and the time bar empties', () => {
+  const deal = createDeal(dealCards(2, createRng(1)), [0, 1]);
+  deal.clock = -1; // still turning over
+  assert.equal(turnShare(deal), 1);
+  assert.equal(turnCountdown(deal), null);
+  /** @param {number} left Seconds left. */
+  const countAt = (left) => {
+    deal.clock = CARDS.pickTime - left;
+    return turnCountdown(deal);
+  };
+  assert.equal(countAt(CARDS.urgentTime + 0.5), null, 'not yet');
+  assert.deepEqual([CARDS.urgentTime, 2.5, 2, 1.5, 0.5].map(countAt), [CARDS.urgentTime, 3, 2, 2, 1]);
+  countAt(CARDS.pickTime / 2);
+  assert.equal(turnShare(deal), 0.5);
+  assert.equal(countAt(-1), 1, 'a guest waiting for the host');
+  assert.equal(turnShare(deal), 0);
+  pickCard(deal, 0, 0);
+  assert.equal(turnCountdown(deal), null, 'every card is taken');
+});
+
+test('cards: a kind repeats only once every kind is out (several cards per player)', () => {
+  const total = MATCH.maxCrabs * 3;
+  const cards = dealCards(total, createRng(1));
+  assert.equal(cards.length, total);
+  for (let i = 0; i + CARD_KINDS.length <= total; i += CARD_KINDS.length) {
+    assert.equal(new Set(cards.slice(i, i + CARD_KINDS.length).map((c) => c.kind)).size, CARD_KINDS.length);
+  }
+});
+
+test('cards: several per player: rounds in ranking order; taken cards go to the end as they are taken', () => {
+  assert.deepEqual([3, '2', 7, null].map(cleanCardsPerPlayer), [3, 2, CARDS.perPlayer, CARDS.perPlayer]);
+  assert.deepEqual(pickOrder([5, 2], 2), [5, 2, 5, 2]);
+  assert.ok([[5, 2], [5, 2, 5, 2], [1, 1, 1]].every(isPickOrder));
+  assert.ok(![[], [5, 2, 5], [5, 2, 2, 5], [1, 1, 1, 1]].some(isPickOrder));
+
+  const deal = createDeal(dealCards(4, createRng(1)), pickOrder([5, 2], 2));
+  pickCard(deal, 5, 2);
+  pickCard(deal, 2, 0);
+  assert.deepEqual(layoutOrder(deal), [1, 3, 2, 0]);
+  assert.ok(hasPicksLeft(deal, 5));
+  assert.equal(pickCard(deal, 5, 1).length, 2, 'the pick and the card left');
+  assert.ok(isDealDone(deal) && !hasPicksLeft(deal, 2));
+  assert.deepEqual(cardsOf(deal, 5), [deal.cards[2], deal.cards[1]]);
+  assert.deepEqual(cardsOf(deal, 2), [deal.cards[0], deal.cards[3]]);
+});
+
+test('match: the room setting decides how many cards are dealt, and guests accept them', () => {
+  const host = createMatch(lineup(3, 0), ['aim'], undefined, 3);
+  endTrial(host, [2, 0, 1]);
+  const rng = createRng(1);
+  while (host.phase === 'ranking') stepMatch(host, new Map(), DT, rng);
+  assert.deepEqual(host.deal?.order, [2, 0, 1, 2, 0, 1, 2, 0, 1]);
+  assert.equal(host.deal?.cards.length, 9);
+  const guest = createMatch(lineup(3, 0), ['aim'], undefined, 3);
+  assert.equal(applyPhaseMessage(guest, JSON.parse(JSON.stringify(phaseMessage(host)))), true);
+  assert.deepEqual(guest.deal?.order, host.deal?.order);
 });

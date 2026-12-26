@@ -21,7 +21,7 @@ export function createPickups() {
 
 /**
  * Drop a new item when the timer runs out, take away the ones the water reached, then let living
- * crabs collect the rest.
+ * crabs collect the rest (heals only if they are hurt).
  * @param {Pickups} state
  * @param {import('../entities/crab.js').Crab[]} crabs
  * @param {number} dt
@@ -42,7 +42,7 @@ export function updatePickups(state, crabs, dt, rng, events, time, tide) {
     if (!crab.alive) continue;
     state.items = state.items.filter((p) => {
       const r = p.r + crab.r;
-      if ((p.x - crab.x) ** 2 + (p.y - crab.y) ** 2 >= r * r) return true;
+      if ((p.x - crab.x) ** 2 + (p.y - crab.y) ** 2 >= r * r || !canUse(crab, p.kind)) return true;
       applyPickup(crab, p.kind);
       events.push({ type: 'pickup', crab: crab.id, kind: p.kind, x: p.x, y: p.y });
       return false;
@@ -60,6 +60,9 @@ function spawn(state, kind, rng, radius) {
   const at = randomPointWithin(rng, radius);
   state.items.push({ id: state.nextId++, kind, x: at.x, y: at.y, r: PICKUPS.radius });
 }
+
+/** A crab with full health leaves the heals on the sand. @param {import('../entities/crab.js').Crab} crab @param {PickupKind} kind */
+const canUse = (crab, kind) => kind !== 'heal' || crab.hp < crab.maxHp;
 
 /**
  * @param {import('../entities/crab.js').Crab} crab

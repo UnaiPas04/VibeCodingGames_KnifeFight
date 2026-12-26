@@ -192,6 +192,23 @@ test('pickups are applied on contact', () => {
   assert.equal(c.fury, PICKUPS.fury.duration);
 });
 
+test('a heal stays on the sand under a crab with full health, until someone hurt touches it; furies are always taken', () => {
+  const state = createPickups();
+  const c = createCrab({ id: 0, color: '#fff', x: ARENA.x, y: ARENA.y });
+  const at = { x: ARENA.x, y: ARENA.y, r: PICKUPS.radius };
+  state.items.push({ id: 98, kind: 'heal', ...at }, { id: 99, kind: 'fury', ...at });
+  /** @type {any[]} */
+  const events = [];
+  const step = () => updatePickups(state, [c], DT, createRng(3), events, 0, constantCurve(0.9));
+  step();
+  assert.deepEqual(state.items.map((p) => p.id), [98]);
+  assert.deepEqual(events.map((e) => e.kind), ['fury'], 'no heal event: no sound, no effect');
+  c.hp = c.maxHp - 1;
+  step();
+  assert.deepEqual(state.items, []);
+  assert.equal(c.hp, c.maxHp);
+});
+
 test('pickups drop inside 80% of the island at that moment, over all of it, and the water takes them', () => {
   const far = (/** @type {{x: number, y: number}} */ p) => Math.hypot(p.x - ARENA.x, p.y - ARENA.y);
   assert.equal(PICKUPS.dropZone, 0.8);

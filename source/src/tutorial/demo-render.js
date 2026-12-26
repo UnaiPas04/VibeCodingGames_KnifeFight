@@ -5,11 +5,11 @@
 import { CARDS, CRAB, CRAB_COLORS, TUTORIAL, VIEW } from '../config.js';
 import { createEffects, drawWorld } from '../scenes/play-render.js';
 import { drawCardArt } from '../scenes/card-art.js';
-import { drawCardBack } from '../scenes/card-back.js';
+import { drawPrizeBack } from '../scenes/card-back.js';
 import { CRAB_SHAPES, drawCrabArt } from '../scenes/crab-art.js';
 import { drawTrial } from '../scenes/trial-render.js';
 import { drawKrill } from '../scenes/trials/kit.js';
-import { cardFlip } from '../systems/cards.js';
+import { cardFlip, cardGroup } from '../systems/cards.js';
 import { cardTexts } from '../ui/card-view.js';
 import { CARD_DEMO, CARD_PLACES, HERO_ID, RACE_DEMO, TRIAL_GOAL, demoCue, demoFrame, demoNotes, pickTurn, raceAt } from './demos.js';
 
@@ -216,7 +216,7 @@ function drawCards(ctx, demo, artOf, t) {
     ctx.scale(Math.max(flip.width, 0.001), 1);
     ctx.translate(-x, 0);
     if (flip.up) drawCard(ctx, { card, x, y, w, h }, artOf, t);
-    else drawCardBack(ctx, { x: left, y: top, w, h }, 5);
+    else drawPrizeBack(ctx, { x: left - 1, y: top - 1, w: w + 2, h: h + 2 }, 6, cardGroup(/** @type {import('../systems/cards.js').CardKind} */ (card.kind))); // the front's border is half outside too
     ctx.restore();
     const by = demo.picks[i];
     if (by === null) return;

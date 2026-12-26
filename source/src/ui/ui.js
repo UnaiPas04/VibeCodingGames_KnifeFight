@@ -12,6 +12,7 @@ export function createUi({ root, onAction }) {
 
   root.addEventListener('click', (e) => {
     const button = /** @type {HTMLElement} */ (e.target).closest('[data-action]');
+    if (button instanceof HTMLElement && 'inGame' in button.dataset) button.blur(); // Space must not click it again in game
     if (button instanceof HTMLElement) onAction(button.dataset.action ?? '', button);
   });
 
@@ -46,6 +47,7 @@ export function createUi({ root, onAction }) {
         /** @type {HTMLElement} */ (el).hidden = el.getAttribute('data-screen') !== name;
       }
       active = name ? root.querySelector(`[data-screen="${name}"]`) : null;
+      for (const el of root.querySelectorAll('[data-in-game]')) /** @type {HTMLElement} */ (el).hidden = active !== null;
       // A hidden button must not keep the focus: Enter or Space would still click it in game.
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && root.contains(focused) && !active?.contains(focused)) focused.blur();

@@ -25,13 +25,13 @@ import { applyPhaseMessage, phaseMessage } from './match-sync.js';
 import { NET, leaveRoom, session } from './session.js';
 import { applySnapshot, decodeSnapshot, encodeSnapshot, extrapolate } from './snapshot.js';
 
-/** @typedef {{seed: number, lineup: import('../systems/lineup.js').Entry[], trials: string[], combatTime?: number}} StartData  trials and combatTime: the room admin's choice. */
+/** @typedef {{seed: number, lineup: import('../systems/lineup.js').Entry[], trials: string[], combatTime?: number, cardsPerPlayer?: number}} StartData  trials, combatTime and cardsPerPlayer: the room admin's choice. */
 
 /** Most trial actions one guest message may carry (more are dropped). */
 const MAX_ACTIONS = 8;
 
 /** Combat events the host forwards to guests (sounds, sparks). */
-const WORLD_EVENTS = new Set(['attack', 'hit', 'pickup', 'death']);
+const WORLD_EVENTS = new Set(['attack', 'hit', 'pickup', 'urchin', 'death']);
 
 /**
  * Host: a guest's intent message, cleaned (never trust guests).
@@ -75,6 +75,8 @@ export function createOnlinePlayScene(game) {
   const intents = new Map();
   /** @type {{x: number, y: number}[]} Guests: snapshot position of each crab. */
   let targets = [];
+  /** @type {Map<number, {x: number, y: number}>} Guests: snapshot position of each urchin, by id. */
+  let urchinTargets = new Map();
   /** @type {import('../entities/crab.js').GameEvent[]} Host: events since the last snapshot. */
   let pending = [];
   /** @type {(() => void)[]} */ let unsubscribe = [];
@@ -122,7 +124,7 @@ export function createOnlinePlayScene(game) {
       for (const crab of world.crabs) {
         if (!crab.alive) continue;
         const brain = brains.get(crab.id);
-        if (brain) intents.set(crab.id, botIntent(brain, crab, world.crabs, world.pickups.items, dt, rng));
+        if (brain) intents.set(crab.id, botIntent(brain, crab, world.crabs, world.pickups.items, dt, rng, world.urchins.items));
         else if (crab.id === selfId) intents.set(crab.id, readHumanIntent(controls, game.input, crab, dt));
         else intents.set(crab.id, guestIntents.get(crab.id) ?? { ...idleIntent(), aim: crab.aim });
       }
@@ -194,6 +196,12 @@ export function createOnlinePlayScene(game) {
       c.x = damp(c.x, t.x, NET.smoothing, dt);
       c.y = damp(c.y, t.y, NET.smoothing, dt);
     });
+    for (const u of world.urchins.items) {
+      const t = urchinTargets.get(u.id);
+      if (!t) continue;
+      u.x = damp(u.x, t.x, NET.smoothing, dt);
+      u.y = damp(u.y, t.y, NET.smoothing, dt);
+    }
   }
 
   /** Pointer updates go out NET.cursorHz times per second. @param {number} dt */
@@ -247,8 +255,9 @@ export function createOnlinePlayScene(game) {
       effects = createEffects();
       controls = createHumanControls();
       rng = createRng(data.seed);
-      match = createMatch(data.lineup, data.trials, data.combatTime);
+      match = createMatch(data.lineup, data.trials, data.combatTime, data.cardsPerPlayer);
       targets = match.world.crabs.map((c) => ({ x: c.x, y: c.y }));
+      urchinTargets.clear();
       brains.clear();
       crabOf.clear();
       guestIntents.clear();
@@ -288,6 +297,7 @@ export function createOnlinePlayScene(game) {
             if (snap.tick <= lastTick) return; // out of date
             lastTick = snap.tick;
             targets = applySnapshot(match.world, snap);
+            urchinTargets = new Map(snap.urchins.map((u) => [u.id, u]));
           }),
           room.on('events', (d, from) => from === room.hostId && Array.isArray(d) && play(d)),
           room.on('phase', (d, from) => from === room.hostId && applyPhaseMessage(match, d)),

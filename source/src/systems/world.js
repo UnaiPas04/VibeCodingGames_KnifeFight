@@ -1,12 +1,13 @@
-// Phase A combat world: crabs, pickups and the order of one simulation step. Pure logic.
+// Phase A combat world: crabs, pickups, sea urchins and the order of one simulation step. Pure logic.
 // The play scene gives it intents (input or bots) and turns its events into sounds and effects.
 
 import { ARENA, BOT_LEVELS, MATCH } from '../config.js';
 import { createCrab, idleIntent, updateCrab } from '../entities/crab.js';
 import { isInRing, keepInArena, spawnPoints } from './arena.js';
 import { TIDE } from './tide.js';
-import { resolveKnifeHits, separateBodies } from './combat.js';
+import { moveUrchins, resolveKnifeHits, separateBodies } from './combat.js';
 import { createPickups, updatePickups } from './pickups.js';
+import { createUrchins, updateUrchins } from './urchins.js';
 
 /**
  * Build a match from its lineup (systems/lineup.js). Crab ids are the lineup indexes, the same
@@ -21,6 +22,7 @@ export function createWorld(lineup) {
   return {
     crabs,
     pickups: createPickups(),
+    urchins: createUrchins(),
     time: 0,
     tide: TIDE, // the tutorial's videos use their own
     /** @type {number[]} Crab ids in the order they died. */
@@ -51,6 +53,8 @@ export function stepWorld(world, intents, dt, rng) {
   separateBodies(world.crabs);
   for (const crab of world.crabs) keepInArena(crab, dt);
   resolveKnifeHits(world.crabs, events);
+  moveUrchins(world.crabs, world.urchins.items);
+  updateUrchins(world.urchins, world.crabs, dt, rng, events, world.time, world.tide);
   for (const e of events) if (e.type === 'death') world.deaths.push(e.crab);
   updatePickups(world.pickups, world.crabs, dt, rng, events, world.time, world.tide);
   world.time += dt;

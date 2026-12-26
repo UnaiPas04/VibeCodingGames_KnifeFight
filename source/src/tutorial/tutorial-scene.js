@@ -3,7 +3,7 @@
 // click jumps to a step); Next goes on (and on the last step, back to the menu to play); Back or
 // Esc return to the title. The screen is HTML in index.html (data-screen="tutorial").
 
-import { VIEW } from '../config.js';
+import { URCHINS, VIEW } from '../config.js';
 import { createView } from '../core/canvas.js';
 import { createDemoPainter } from './demo-render.js';
 import { DEMO_STEPS, TRIAL_GOAL, createDemo, hasEffectText, stepDemo, stepGroup, stepTrialKind } from './demos.js';
@@ -52,8 +52,8 @@ export function createTutorialScene(game) {
     // A trial's step: its name and, in a few words, what to do. The race step before them
     // says what they all share (win the krill, fast) and, in a note, when trials happen.
     game.ui.set('tutorial-step-title', kind ? game.t('tutorial.trial-title', { name: game.t(`trial.${kind}.name`) }) : game.t(`tutorial.step.${id}.title`, { goal: TRIAL_GOAL }));
-    game.ui.set('tutorial-step-text', game.t(kind ? `tutorial.trial.${kind}` : `tutorial.step.${id}.text`));
-    // The attacks: what a hit does, in its own line.
+    game.ui.set('tutorial-step-text', game.t(kind ? `tutorial.trial.${kind}` : `tutorial.step.${id}.text`, { sting: URCHINS.damage * 100 }));
+    // The attacks and the urchins: what a hit does, in its own line.
     game.ui.set('tutorial-step-detail', id === 'race' ? game.t('tutorial.trials.note') : hasEffectText(id) ? game.t(`tutorial.step.${id}.effect`) : '');
     next.textContent = game.t(next.dataset.i18n ?? 'tutorial.next');
     dots.forEach((dot, i) => {

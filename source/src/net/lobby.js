@@ -1,12 +1,13 @@
 // Room lobby: create or join a room, pick your name and color (the color list opens from the
 // "Change color" button; colors other people took are crossed out), mark ready; the host (admin) adds and removes bots, sets their difficulty (one by
-// one or all at once), picks which trials (Phase B) the match plays and starts it. Bots are grey
+// one or all at once), picks which trials (Phase B) the match plays, how long each combat lasts and how many cards everyone gets, and starts it. Bots are grey
 // with a fixed name.
 // Lineup rules (unique colors, the 10-crab limit) live in systems/lineup.js; this file is the UI.
 // The room stays open between matches; it is left only through leaveRoom().
 
-import { CRAB, CRAB_COLORS, MATCH, ROUNDS, VIEW } from '../config.js';
+import { CARDS, CRAB, CRAB_COLORS, MATCH, ROUNDS, VIEW } from '../config.js';
 import { BOT_LEVEL_NAMES } from '../systems/bot.js';
+import { cleanCardsPerPlayer } from '../systems/cards.js';
 import { cleanCombatTime } from '../systems/match.js';
 import { TRIAL_KINDS, cleanTrialKinds, toggleTrialKind } from '../systems/trial.js';
 import {
@@ -48,6 +49,7 @@ export function createLobbyScene(game) {
   const lineupList = $('[data-lineup]');
   const trialPicks = $('[data-trial-picks]');
   const combatTime = /** @type {HTMLSelectElement} */ ($('[data-field="combat-time"]'));
+  const cardsPerPlayer = /** @type {HTMLSelectElement} */ ($('[data-field="cards-per-player"]'));
   const palette = $('[data-palette]');
   const colorToggle = $('[data-action="color-toggle"]');
   const statusLine = $('[data-bind="lobby-status"]');
@@ -167,6 +169,24 @@ export function createLobbyScene(game) {
     combatTime.disabled = !session.room?.isHost;
   }
 
+  // ---- Host: cards per player ----
+
+  /** Host: set how many cards each player picks after a trial, remember it and tell everyone. @param {unknown} count */
+  function setCardsPerPlayer(count) {
+    const room = session.room;
+    if (!room?.isHost) return;
+    session.cardsPerPlayer = cleanCardsPerPlayer(count);
+    game.storage.set('cards-per-player', session.cardsPerPlayer); // the admin's choice is kept for the next room
+    room.send('cards-per-player', session.cardsPerPlayer);
+    render();
+  }
+
+  /** The cards per player select: the admin picks; guests only see the choice. */
+  function renderCardsPerPlayer() {
+    cardsPerPlayer.value = String(session.cardsPerPlayer);
+    cardsPerPlayer.disabled = !session.room?.isHost;
+  }
+
   // ---- Drawing ----
 
   function render() {
@@ -181,6 +201,7 @@ export function createLobbyScene(game) {
     renderPalette();
     renderTrials();
     renderCombatTime();
+    renderCardsPerPlayer();
     $('[data-host-tools]').hidden = !room.isHost;
     const total = room.players.length + session.bots.length;
     /** @type {HTMLButtonElement} */ ($('[data-action="bot-add"]')).disabled = total >= MATCH.maxCrabs;
@@ -305,6 +326,7 @@ export function createLobbyScene(game) {
     session.bots = [];
     session.trials = room.isHost ? cleanTrialKinds(game.storage.get('trials', TRIAL_KINDS)) : [];
     session.combatTime = cleanCombatTime(room.isHost ? game.storage.get('combat-time', null) : null);
+    session.cardsPerPlayer = cleanCardsPerPlayer(room.isHost ? game.storage.get('cards-per-player', null) : null);
     showPalette(false);
     const onRoster = () => {
       const fix = humanColorFix(humans(), room.selfId);
@@ -317,6 +339,7 @@ export function createLobbyScene(game) {
         room.send('bots', fixed); // also brings new guests up to date
         room.send('trials', session.trials);
         room.send('combat-time', session.combatTime);
+        room.send('cards-per-player', session.cardsPerPlayer);
       }
       if (game.scenes.current === lobby) render();
     };
@@ -325,6 +348,11 @@ export function createLobbyScene(game) {
     room.on('combat-time', (seconds, from) => {
       if (from !== room.hostId) return;
       session.combatTime = cleanCombatTime(seconds);
+      if (game.scenes.current === lobby) render();
+    });
+    room.on('cards-per-player', (count, from) => {
+      if (from !== room.hostId) return;
+      session.cardsPerPlayer = cleanCardsPerPlayer(count);
       if (game.scenes.current === lobby) render();
     });
     room.on('trials', (list, from) => {
@@ -396,16 +424,19 @@ export function createLobbyScene(game) {
     room?.setProfile({ name });
   });
   combatTime.addEventListener('change', () => setCombatTime(combatTime.value));
+  cardsPerPlayer.addEventListener('change', () => setCardsPerPlayer(cardsPerPlayer.value));
   allLevels.addEventListener('change', () => {
     if (allLevels.value) setBots(setAllBotLevels(session.bots, /** @type {any} */ (allLevels.value)));
     allLevels.value = '';
   });
 
-  /** Fill the "all bots" and combat time selects (again when the language changes). */
+  /** Fill the "all bots", combat time and cards per player selects (again when the language changes). */
   function fillAllLevels() {
     allLevels.replaceChildren(new Option(t('lobby.all-bots-pick'), ''), ...BOT_LEVEL_NAMES.map((l) => new Option(t(`bots.${l}`), l)));
     combatTime.replaceChildren(...ROUNDS.combatTimes.map((s) => new Option(t('lobby.seconds', { n: s }), String(s))));
     combatTime.value = String(session.combatTime);
+    cardsPerPlayer.replaceChildren(...CARDS.perPlayerOptions.map((n) => new Option(String(n))));
+    cardsPerPlayer.value = String(session.cardsPerPlayer);
   }
   fillAllLevels();
   game.i18n.onChange(() => {
@@ -450,7 +481,8 @@ export function createLobbyScene(game) {
       players: session.room?.players.map((p) => ({ name: p.name, color: p.color, ready: p.ready })) ?? [],
       bots: session.bots.map((b) => ({ name: b.name, level: b.level })),
       trials: session.trials,
-      combatTime: session.combatTime
+      combatTime: session.combatTime,
+      cardsPerPlayer: session.cardsPerPlayer
     }),
     /** UI actions, merged into game.actions by install.js. */
     actions: {
@@ -477,7 +509,7 @@ export function createLobbyScene(game) {
           return;
         }
         // The lineup fixes every crab's id on every machine.
-        const data = { seed: Math.floor(Math.random() * 2 ** 31), lineup: buildLineup(humans(), session.bots), trials: session.trials, combatTime: session.combatTime };
+        const data = { seed: Math.floor(Math.random() * 2 ** 31), lineup: buildLineup(humans(), session.bots), trials: session.trials, combatTime: session.combatTime, cardsPerPlayer: session.cardsPerPlayer };
         room.send('start', data);
         game.scenes.switch(game.sceneList.online, data);
       },

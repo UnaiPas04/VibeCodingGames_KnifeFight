@@ -4,7 +4,7 @@
 
 import { CARDS } from '../config.js';
 import { drawCardArt } from '../scenes/card-art.js';
-import { drawCardBack } from '../scenes/card-back.js';
+import { drawPrizeBack } from '../scenes/card-back.js';
 import { cardGroup, cardValue } from '../systems/cards.js';
 
 /** @typedef {import('../i18n/i18n.js').I18n['t']} Translate */
@@ -72,9 +72,10 @@ export function createCardView(t, card, taken) {
  * Show a card face down and turn it over (CSS animation: .card.flip in style.css). The card must be
  * on the page already: its back is drawn at its size there.
  * @param {HTMLElement} button A createCardView.
+ * @param {import('../systems/cards.js').Card} card The card it shows: the back has its group's color.
  * @param {number} delay Seconds until it starts to turn (below 0: it started before).
  */
-export function flipCardView(button, delay) {
+export function flipCardView(button, card, delay) {
   const w = button.offsetWidth;
   const h = button.offsetHeight;
   const back = document.createElement('canvas');
@@ -83,7 +84,7 @@ export function flipCardView(button, delay) {
   back.height = h * scale;
   const ctx = /** @type {CanvasRenderingContext2D} */ (back.getContext('2d'));
   ctx.scale(scale, scale);
-  drawCardBack(ctx, { x: 0, y: 0, w, h }, parseFloat(getComputedStyle(button).borderTopLeftRadius));
+  drawPrizeBack(ctx, { x: 0, y: 0, w, h }, parseFloat(getComputedStyle(button).borderTopLeftRadius), cardGroup(card.kind));
   button.append(back);
   button.style.setProperty('--flip-delay', `${delay}s`);
   button.style.setProperty('--flip-time', `${CARDS.flip.time}s`);

@@ -31,7 +31,8 @@ export function createPlayScene(game) {
   let lineup = newLineup();
   const kinds = game.params.get('trials')?.split(',') ?? TRIAL_KINDS;
   const combatTime = game.params.get('combat'); // ?combat=10: seconds of combat per round (one of ROUNDS.combatTimes)
-  let match = createMatch(lineup, kinds, combatTime);
+  const cardsPerPlayer = game.params.get('cards'); // ?cards=3: cards each player picks (one of CARDS.perPlayerOptions)
+  let match = createMatch(lineup, kinds, combatTime, cardsPerPlayer);
   let effects = createEffects();
   /** @type {Map<number, import('../systems/bot.js').Brain>} */
   let brains = new Map();
@@ -46,7 +47,7 @@ export function createPlayScene(game) {
     name: 'play',
     enter() {
       lineup = newLineup();
-      match = createMatch(lineup, kinds, combatTime);
+      match = createMatch(lineup, kinds, combatTime, cardsPerPlayer);
       effects = createEffects();
       brains = new Map(lineup.flatMap((e, i) => (e.bot && e.level ? [/** @type {[number, import('../systems/bot.js').Brain]} */ ([i, createBrain(e.level)])] : [])));
       overTime = 0;
@@ -68,7 +69,7 @@ export function createPlayScene(game) {
         for (const crab of world.crabs) {
           if (!crab.alive) continue;
           const brain = brains.get(crab.id);
-          intents.set(crab.id, brain ? botIntent(brain, crab, world.crabs, world.pickups.items, dt, game.rng) : readHumanIntent(controls, game.input, crab, dt));
+          intents.set(crab.id, brain ? botIntent(brain, crab, world.crabs, world.pickups.items, dt, game.rng, world.urchins.items) : readHumanIntent(controls, game.input, crab, dt));
         }
       } else if (match.phase === 'trial' && match.trial) {
         emitMatchEvents(game.events, trialControl(match.trial, HUMAN_ID, readTrialInput(game.input, dt), true).events, HUMAN_ID);
@@ -120,7 +121,8 @@ export function createPlayScene(game) {
           input: { ...controls.intent, aim: Number(controls.intent.aim.toFixed(2)) }
         },
         crabs: world.crabs.map((c) => ({ id: c.id, x: Math.round(c.x), y: Math.round(c.y), hp: Math.round(c.hp), stun: Number(c.stun.toFixed(2)), alive: c.alive })),
-        pickups: world.pickups.items.length
+        pickups: world.pickups.items.length,
+        urchins: world.urchins.items.map((u) => ({ id: u.id, x: Math.round(u.x), y: Math.round(u.y), stun: u.stun }))
       };
     }
   };

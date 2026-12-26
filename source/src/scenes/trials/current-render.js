@@ -6,7 +6,8 @@
 import { TRIALS } from '../../config.js';
 import { krillSpot, startY, streamAt, urchins } from '../../systems/trials/current.js';
 import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from '../crab-art.js';
-import { circle, drawKrill } from './kit.js';
+import { drawUrchin } from '../urchin-art.js';
+import { drawKrill } from './kit.js';
 
 const CUR = TRIALS.current;
 const STRIP = CUR.strip;
@@ -85,7 +86,7 @@ export function drawCurrent(ctx, trial, me, colorOf) {
     }
   }
   if (!me) {
-    for (const u of urchins(trial.seed)) urchin(ctx, u.x, u.y, CUR.urchinRadius);
+    for (const u of urchins(trial.seed)) drawUrchin(ctx, u.x, u.y, CUR.urchinRadius);
     drawOthers(ctx, trial, me, colorOf);
     endFrame(trial);
     return;
@@ -97,7 +98,7 @@ export function drawCurrent(ctx, trial, me, colorOf) {
     const krill = krillSpot(s.crossings);
     drawKrill(ctx, krill.x, krill.y, CUR.krillRadius, true);
   }
-  for (const u of urchins(trial.seed)) urchin(ctx, u.x, u.y, CUR.urchinRadius);
+  for (const u of urchins(trial.seed)) drawUrchin(ctx, u.x, u.y, CUR.urchinRadius);
   drawOthers(ctx, trial, me, colorOf);
   const ouch = s.urchinAt !== null && t - s.urchinAt < OUCH;
   drawOwnRing(ctx, s.x, s.y, CUR.crabRadius);
@@ -120,22 +121,6 @@ function drawOthers(ctx, trial, me, colorOf) {
     drawTrialCrab(ctx, trial, p.id, p.cursor ?? { x: STRIP.x, y: startY(0) }, colorOf(p.id));
   }
   ctx.globalAlpha = 1;
-}
-
-/** A sea urchin: a dark ball with spines. @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} r */
-function urchin(ctx, x, y, r) {
-  ctx.strokeStyle = '#3d2152';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    ctx.moveTo(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6);
-    ctx.lineTo(x + Math.cos(a) * r * 1.35, y + Math.sin(a) * r * 1.35);
-  }
-  ctx.stroke();
-  ctx.fillStyle = '#5b2f7a';
-  circle(ctx, x, y, r * 0.75);
-  ctx.fill();
 }
 
 /**

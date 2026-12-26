@@ -7,6 +7,7 @@ const BUS_EVENTS = {
   hit: 'crab:hit',
   pickup: 'pickup:collected',
   death: 'crab:death',
+  urchin: 'urchin:sting',
   'trial-hit': 'trial:hit',
   'trial-miss': 'trial:miss',
   'trial-done': 'trial:done'

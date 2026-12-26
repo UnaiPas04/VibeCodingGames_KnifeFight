@@ -4,7 +4,7 @@
 
 import { CARDS as PRIZE_CARDS, TRIALS } from '../../config.js';
 import { CARDS, GOLD_PAIR, cardAt, cardRect, isFaceUp } from '../../systems/trials/pairs.js';
-import { drawCardBack } from '../card-back.js';
+import { drawPairsBack } from '../card-back.js';
 import { drawKrill } from './kit.js';
 
 const PAIRS = TRIALS.pairs;
@@ -86,7 +86,7 @@ function drawCard(ctx, trial, s, i) {
     return;
   }
   if (s && isFaceUp(s, i, trial.time)) drawFace(ctx, i, krillColor(s.board[i]), wrong ? PAIRS.wrongColor : null);
-  else drawCardBack(ctx, r, RADIUS);
+  else drawPairsBack(ctx, r, RADIUS);
 }
 
 /**

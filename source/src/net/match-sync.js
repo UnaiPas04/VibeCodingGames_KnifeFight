@@ -4,7 +4,7 @@
 // Pure: tested in tests/net.test.js. Never trust what arrives: every message is checked.
 
 import { BOT_LEVEL_NAMES } from '../systems/bot.js';
-import { isCard } from '../systems/cards.js';
+import { isCard, isPickOrder } from '../systems/cards.js';
 import { endTrial, resumeCombat, startCards, startTrial } from '../systems/match.js';
 import { TRIAL_KINDS } from '../systems/trial.js';
 
@@ -54,7 +54,7 @@ export function applyPhaseMessage(match, msg) {
   }
   if (msg?.phase === 'cards' && Array.isArray(msg.cards) && Array.isArray(msg.order)) {
     const order = msg.order.filter(isId);
-    if (order.length !== msg.order.length || new Set(order).size !== order.length || msg.cards.length !== order.length || !msg.cards.every(isCard)) return false;
+    if (order.length !== msg.order.length || !isPickOrder(order) || msg.cards.length !== order.length || !msg.cards.every(isCard)) return false;
     startCards(match, msg.cards.map((/** @type {any} */ c) => ({ kind: c.kind, count: c.count })), order);
     return true;
   }

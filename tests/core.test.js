@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { circleRectOverlap, circlesOverlap, clamp, rectsOverlap } from '../source/src/core/math.js';
+import { circleRectOverlap, circlesOverlap, clamp, fitGrid, rectsOverlap } from '../source/src/core/math.js';
 import { createRng } from '../source/src/core/rng.js';
 import { createEvents } from '../source/src/core/events.js';
 
@@ -46,4 +46,10 @@ test('events: on, emit, unsubscribe', () => {
   off();
   events.emit('hit', 5);
   assert.equal(got, 2);
+});
+
+test('fitGrid: boxes shrink only when they do not fit', () => {
+  const box = { w: 100, h: 100 };
+  assert.equal(fitGrid(4, { w: 1000, h: 1000 }, box, 10), 1);
+  assert.equal(fitGrid(4, { w: 105, h: 105 }, box, 10), 0.5, 'two rows of two');
 });

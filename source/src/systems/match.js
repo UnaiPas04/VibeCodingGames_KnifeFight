@@ -4,7 +4,7 @@
 // Pure logic: the machine that runs the match calls stepMatch; online guests only follow it.
 
 import { CARDS, MATCH, ROUNDS } from '../config.js';
-import { applyCard, cardTurn, createDeal, dealCards, endRoundCards, isDealDone, pickCard, revealTime, stepDeal } from './cards.js';
+import { applyCard, cardTurn, cleanCardsPerPlayer, createDeal, dealCards, endRoundCards, isDealDone, pickCard, pickOrder, revealTime, stepDeal } from './cards.js';
 import { TRIAL_KINDS, cleanTrialKinds, createTrial, isTrialOver, stepTrial, trialPlayer, trialRanking, trialRules } from './trial.js';
 import { createWorld, isOver, stepWorld } from './world.js';
 
@@ -21,12 +21,14 @@ export const cleanCombatTime = (value) => (ROUNDS.combatTimes.includes(Number(va
  * @param {import('./lineup.js').Entry[]} lineup
  * @param {string[]} [kinds] Trials this match plays (the room admin's choice); none: combat only.
  * @param {unknown} [combatTime] Seconds of combat before each trial (the room admin's choice).
+ * @param {unknown} [cardsPerPlayer] Cards each player picks after a trial (the room admin's choice).
  */
-export function createMatch(lineup, kinds = TRIAL_KINDS, combatTime = ROUNDS.combatTime) {
+export function createMatch(lineup, kinds = TRIAL_KINDS, combatTime = ROUNDS.combatTime, cardsPerPlayer = CARDS.perPlayer) {
   return {
     world: createWorld(lineup),
     kinds: cleanTrialKinds(kinds),
     combatTime: cleanCombatTime(combatTime),
+    cardsPerPlayer: cleanCardsPerPlayer(cardsPerPlayer),
     /** @type {string | null} The last trial played (the next one is another, if there is a choice). */
     lastKind: null,
     /** @type {(import('./bot.js').BotLevel | null)[]} Bot difficulty of each crab id, null for people. */
@@ -70,7 +72,8 @@ export function stepMatch(match, intents, dt, rng) {
       events.push({ type: 'phase', phase: 'ranking' });
     }
   } else if (match.phase === 'ranking' && match.clock >= ROUNDS.rankingTime) {
-    startCards(match, dealCards(match.ranking.length, rng), match.ranking);
+    const order = pickOrder(match.ranking, match.cardsPerPlayer);
+    startCards(match, dealCards(order.length, rng), order);
     events.push({ type: 'phase', phase: 'cards' });
   } else if (match.phase === 'cards' && match.deal) {
     events.push(...takeCards(match, stepDeal(match.deal, dt, rng, (id) => match.levels[id] != null)));
@@ -162,7 +165,7 @@ export function endTrial(match, ranking) {
  * Deal the cards, face down: they turn over, then players pick in this order.
  * @param {Match} match
  * @param {import('./cards.js').Card[]} cards
- * @param {number[]} order Crab ids.
+ * @param {number[]} order Crab ids, one per card (see pickOrder in systems/cards.js).
  */
 export function startCards(match, cards, order) {
   match.deal = createDeal(cards, order);

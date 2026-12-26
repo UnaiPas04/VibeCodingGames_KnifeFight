@@ -44,3 +44,19 @@ export function circleRectOverlap(c, r) {
 
 /** @param {Vec} p @param {Rect} r */
 export const pointInRect = (p, r) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+
+/**
+ * The scale (1 at most) that lets n equal boxes, in rows with a gap, fit in an area.
+ * @param {number} n
+ * @param {{w: number, h: number}} area
+ * @param {{w: number, h: number}} box
+ * @param {number} gap Between boxes; it scales with them.
+ */
+export function fitGrid(n, area, box, gap) {
+  let best = 0;
+  for (let columns = 1; columns <= n; columns++) {
+    const rows = Math.ceil(n / columns);
+    best = Math.max(best, Math.min(area.w / (columns * (box.w + gap) - gap), area.h / (rows * (box.h + gap) - gap)));
+  }
+  return Math.min(1, best);
+}

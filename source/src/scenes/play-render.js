@@ -9,6 +9,7 @@ import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from './crab-a
 import { PROP_ART, drawChainRingArt, drawIconArt } from './prop-art.js';
 import { shoreRadius, widestShore } from '../systems/arena.js';
 import { aimedFor, attackReach, canAttack, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
+import { drawUrchin } from './urchin-art.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
 
 const TAU = Math.PI * 2;
@@ -30,6 +31,7 @@ export function createEffects() {
     add(events) {
       for (const e of events) {
         if (e.type === 'hit') sparks.push({ x: e.x, y: e.y, t: 0, color: e.mode === 'stab' ? '#ffffff' : '#ffd6a5' });
+        if (e.type === 'urchin') sparks.push({ x: e.x, y: e.y, t: 0, color: '#c58af0' });
         if (e.type === 'pickup') sparks.push({ x: e.x, y: e.y, t: 0, color: PICKUPS[/** @type {'heal'} */ (e.kind)].color });
       }
     },
@@ -75,6 +77,7 @@ export function drawWorld(ctx, world, effects, humanId) {
   const human = world.crabs.find((c) => c.id === humanId);
   if (human?.alive && human.preview) drawPreview(ctx, human, human.preview);
   for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false, effects.walk(c.id), world.time);
+  drawUrchins(ctx, world.urchins.items);
   for (const c of world.crabs) if (c.alive) drawCrab(ctx, c, c.id === humanId, effects.walk(c.id), world.time);
   for (const c of world.crabs) if (c.alive) drawBars(ctx, c, world.time, effects.heal(c.id));
   for (const s of effects.sparks) {
@@ -98,6 +101,9 @@ const GRAINS = (() => {
     return { x: ARENA.x + Math.cos(a) * r, y: ARENA.y + Math.sin(a) * r, size: rng.range(0.8, 1.8) };
   });
 })();
+
+/** Thickness of the wall around the water. */
+const WALL_WIDTH = 3;
 
 /** Points around the shoreline path. */
 const SHORE_STEPS = 120;
@@ -159,7 +165,7 @@ function drawArena(ctx, time, tide) {
   wavyCircle(ctx, shore, time, 0);
   ctx.stroke();
   ctx.strokeStyle = ARENA.edge;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = WALL_WIDTH;
   circle(ctx, x, y, radius);
   ctx.stroke();
 }
@@ -212,6 +218,38 @@ function drawPickup(ctx, p, time) {
 }
 
 /**
+ * The shadow under a lifted body: smaller the higher it is.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{x: number, y: number, r: number}} body
+ * @param {number} height 0 on the ground, 1 at the peak.
+ */
+function drawLiftShadow(ctx, { x, y, r }, height) {
+  const size = 1 - height * 0.45;
+  ctx.fillStyle = LIFT.shadow;
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.5, r * size, r * 0.45 * size, 0, 0, TAU);
+  ctx.fill();
+}
+
+/** The sea urchins: those on the ground come out from behind the wall. @param {CanvasRenderingContext2D} ctx @param {import('../systems/urchins.js').Urchin[]} urchins */
+function drawUrchins(ctx, urchins) {
+  ctx.save();
+  circle(ctx, ARENA.x, ARENA.y, ARENA.radius - WALL_WIDTH / 2);
+  ctx.clip();
+  for (const u of urchins) if (u.stun <= 0) drawUrchin(ctx, u.x, u.y, u.r, u.id);
+  ctx.restore();
+  for (const u of urchins) if (u.stun > 0) drawLiftedUrchin(ctx, u);
+}
+
+/** It jumps like a crab. @param {CanvasRenderingContext2D} ctx @param {import('../systems/urchins.js').Urchin} u */
+function drawLiftedUrchin(ctx, u) {
+  const lift = liftHeight(u, LIFT.height);
+  const height = lift / LIFT.height;
+  if (lift > 0) drawLiftShadow(ctx, u, height);
+  drawUrchin(ctx, u.x, u.y - lift, u.r * (1 + height * LIFT.scale), u.id);
+}
+
+/**
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('../entities/crab.js').Crab} c
  * @param {boolean} isHuman
@@ -227,15 +265,10 @@ function drawCrab(ctx, c, isHuman, phase, time) {
     }
   }
   if (isHuman) drawOwnRing(ctx, c.x, c.y, c.r);
-  // Lifted by a stab: shadow on the ground, crab drawn higher up.
+  // Lifted: shadow on the ground, crab drawn higher up.
   const lift = c.alive ? liftHeight(c, LIFT.height) : 0;
   const height = lift / LIFT.height; // 0 on the ground, 1 at the peak
-  if (lift > 0) {
-    ctx.fillStyle = LIFT.shadow;
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y + c.r * 0.5, c.r * (1 - height * 0.45), c.r * 0.45 * (1 - height * 0.45), 0, 0, TAU);
-    ctx.fill();
-  }
+  if (lift > 0) drawLiftShadow(ctx, c, height);
   // Raise the crab and scale it around its own center.
   const scale = 1 + height * LIFT.scale;
   ctx.save();

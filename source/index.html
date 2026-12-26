@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Knife Fight</title>
+    <title>Crab Stab</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./style.css" />
     <script>
@@ -38,13 +38,26 @@
         <!-- Phase C cards (ui/card-picker.js). -->
         <div class="card-picker" data-card-picker hidden></div>
 
+        <!-- During a match, when no menu is open (ui/ui.js). Out of the Tab order: the keys play the game. -->
+        <button class="corner-button" data-action="fullscreen" data-in-game tabindex="-1" data-i18n-attr="aria-label:menu.fullscreen" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+            <path class="exit" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />
+          </svg>
+        </button>
+
         <section class="screen" data-screen="title" hidden>
-          <h1>Knife Fight</h1>
+          <h1>Crab Stab</h1>
           <p class="hint" data-i18n="title.hint"></p>
-          <button data-action="tutorial-open" data-i18n="tutorial.open"></button>
-          <button data-action="mute" aria-pressed="false" data-i18n="menu.sound"></button>
-          <button data-action="fullscreen" data-i18n="menu.fullscreen"></button>
-          <button data-action="language"><span data-i18n="menu.language"></span>: <span data-bind="language"></span></button>
+          <!-- Blocks of buttons with room between them; net/install.js adds the rooms' one after the tutorial's. -->
+          <div class="stack menu-block" data-menu-tutorial>
+            <button data-action="tutorial-open" data-i18n="tutorial.open"></button>
+          </div>
+          <div class="stack menu-block">
+            <button data-action="mute" aria-pressed="false" data-i18n="menu.sound"></button>
+            <button data-action="fullscreen" data-i18n="menu.fullscreen"></button>
+            <button data-action="language"><span data-i18n="menu.language"></span>: <span data-bind="language"></span></button>
+          </div>
         </section>
 
         <!-- How to play (tutorial/tutorial-scene.js): one step at a time, a short video of the real game and one sentence. -->

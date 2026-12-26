@@ -5,7 +5,7 @@
 
 import { CARDS, ROUNDS, TRIAL_PANEL } from '../config.js';
 import { CRAB_SHAPES, drawCrabArt } from '../scenes/crab-art.js';
-import { cardOf, cardTurn, turnTimeLeft } from '../systems/cards.js';
+import { cardTurn, cardsOf, dealPlayers, hasPicksLeft, turnTimeLeft } from '../systems/cards.js';
 import { combatTimeLeft } from '../systems/match.js';
 import { trialPlayer, trialRanking } from '../systems/trial.js';
 import { cardName } from './card-view.js';
@@ -78,12 +78,13 @@ export function createRoundHud(game) {
       turn === null ? game.t('round.back-to-combat', { s: left }) : turn === selfId ? game.t('card.your-turn', { s: left }) : game.t('card.turn-of', { name, s: left })
     );
     list.replaceChildren(
-      ...deal.order.map((id, i) => {
-        const card = cardOf(deal, id);
-        const status = card ? cardName(game.t, card) : game.t(id === turn ? 'card.picking' : 'card.waiting');
+      ...dealPlayers(deal).map((id, i) => {
+        const names = cardsOf(deal, id).map((card) => cardName(game.t, card));
+        const status = id === turn ? game.t('card.picking') : names.length ? names.join(', ') : game.t('card.waiting');
         const li = row(match, id, selfId, i + 1, status);
         li.classList.toggle('picking', id === turn);
-        li.classList.toggle('picked', card !== null);
+        li.classList.toggle('picked', !hasPicksLeft(deal, id));
+        li.classList.toggle('several', names.length > 1);
         return li;
       })
     );
@@ -114,7 +115,7 @@ export function createRoundHud(game) {
       if (panel.hidden || !trial) return;
       if (match.phase === 'ranking') {
         game.ui.set('trial-title', game.t('trial.ranking'));
-        game.ui.set('trial-help', game.t('round.back-to-combat', { s: Math.ceil(left) }));
+        game.ui.set('trial-help', game.t('round.next-cards', { s: Math.ceil(left) }));
       } else {
         game.ui.set('trial-title', game.t(`trial.${trial.kind}.name`));
         game.ui.set('trial-help', game.t(`trial.${trial.kind}.help`, { goal: trial.goal }));

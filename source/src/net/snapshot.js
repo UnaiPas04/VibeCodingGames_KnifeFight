@@ -1,8 +1,9 @@
 // Binary snapshot of the combat world, sent by the host ~20 times per second.
-// Layout (Float32): [tick, time, crabCount, pickupCount, CRAB_FIELDS * crabs, (kind, x, y) * pickups]
+// Layout (Float32): [tick, time, crabCount, pickupCount, urchinCount, CRAB_FIELDS * crabs, (kind, x, y) * pickups, (id, x, y, stun, stunTotal) * urchins]
 // Crabs are in lineup order (the same ids on every machine). Pure: tested in tests/net.test.js.
 
 import { ATTACKS, PICKUPS } from '../config.js';
+import { createUrchin } from '../systems/urchins.js';
 
 const ATTACK_KINDS = /** @type {const} */ ([null, 'stab', 'slash']);
 const PICKUP_KINDS = /** @type {const} */ (['heal', 'fury']);
@@ -14,7 +15,8 @@ const FLAG_FURY = 16; // fury on (guests only draw it)
 const FLAG_SHIELD = 32; // slash bubble on (guests only draw it)
 const FLAG_CHAINED = 64; // grey chains card on (guests only draw it)
 const CRAB_FIELDS = 16;
-const HEADER = 4;
+const URCHIN_FIELDS = 5;
+const HEADER = 5;
 
 /**
  * @typedef {object} CrabState
@@ -28,7 +30,7 @@ const HEADER = 4;
  * @property {{kind: 'stab' | 'slash', t: number, extend: number, arc: number} | null} attack
  * @property {number} cooldown @property {number} deadTime
  */
-/** @typedef {{tick: number, time: number, crabs: CrabState[], pickups: {kind: 'heal' | 'fury', x: number, y: number}[]}} Snapshot */
+/** @typedef {{tick: number, time: number, crabs: CrabState[], pickups: {kind: 'heal' | 'fury', x: number, y: number}[], urchins: {id: number, x: number, y: number, stun: number, stunTotal: number}[]}} Snapshot */
 
 /**
  * @param {import('../systems/world.js').World} world
@@ -37,12 +39,14 @@ const HEADER = 4;
 export function encodeSnapshot(world, tick) {
   const { crabs } = world;
   const items = world.pickups.items;
-  const out = new Float32Array(HEADER + crabs.length * CRAB_FIELDS + items.length * 3);
+  const urchins = world.urchins.items;
+  const out = new Float32Array(HEADER + crabs.length * CRAB_FIELDS + items.length * 3 + urchins.length * URCHIN_FIELDS);
   let i = 0;
   out[i++] = tick;
   out[i++] = world.time;
   out[i++] = crabs.length;
   out[i++] = items.length;
+  out[i++] = urchins.length;
   for (const c of crabs) {
     out[i++] = c.x;
     out[i++] = c.y;
@@ -66,6 +70,13 @@ export function encodeSnapshot(world, tick) {
     out[i++] = p.x;
     out[i++] = p.y;
   }
+  for (const u of urchins) {
+    out[i++] = u.id;
+    out[i++] = u.x;
+    out[i++] = u.y;
+    out[i++] = u.stun;
+    out[i++] = u.stunTotal;
+  }
   return out;
 }
 
@@ -81,6 +92,7 @@ export function decodeSnapshot(data) {
   const time = f[i++];
   const crabCount = f[i++];
   const pickupCount = f[i++];
+  const urchinCount = f[i++];
   /** @type {CrabState[]} */
   const crabs = [];
   for (let n = 0; n < crabCount; n++) {
@@ -117,7 +129,9 @@ export function decodeSnapshot(data) {
     const kind = PICKUP_KINDS[f[i++]] ?? 'heal';
     pickups.push({ kind, x: f[i++], y: f[i++] });
   }
-  return { tick, time, crabs, pickups };
+  const urchins = [];
+  for (let n = 0; n < urchinCount; n++) urchins.push({ id: f[i++], x: f[i++], y: f[i++], stun: f[i++], stunTotal: f[i++] });
+  return { tick, time, crabs, pickups, urchins };
 }
 
 /**
@@ -136,6 +150,9 @@ export function applySnapshot(world, snap) {
     Object.assign(c, rest);
   });
   world.pickups.items = snap.pickups.map((p, n) => ({ id: n, kind: p.kind, x: p.x, y: p.y, r: PICKUPS.radius }));
+  // A known urchin stays where it is drawn (the caller moves it smoothly too); a new one starts at its place.
+  const known = new Map(world.urchins.items.map((u) => [u.id, u]));
+  world.urchins.items = snap.urchins.map((s) => Object.assign(known.get(s.id) ?? createUrchin(s.id, s.x, s.y), { stun: s.stun, stunTotal: s.stunTotal }));
   return snap.crabs.map((s) => ({ x: s.x, y: s.y }));
 }
 
@@ -147,6 +164,9 @@ export function applySnapshot(world, snap) {
  */
 export function extrapolate(world, dt) {
   world.time += dt;
+  for (const u of world.urchins.items) {
+    u.stun = Math.max(0, u.stun - dt);
+  }
   for (const c of world.crabs) {
     if (!c.alive) {
       c.deadTime += dt;

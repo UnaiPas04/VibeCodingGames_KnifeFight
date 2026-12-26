@@ -33,6 +33,7 @@ const TAU = Math.PI * 2;
 /** @typedef {'rest' | 'stab' | 'slash' | 'spin'} KnifeMode */
 /** @typedef {{angle: number, offset: number, length: number, mode: KnifeMode}} KnifePose */
 /** @typedef {{kind: 'stab' | 'slash', t: number, extend: number, arc: number, charge?: number, x?: number, y?: number}} Attack  extend: knife travel, in knife lengths; arc: slash cone (radians); charge: 0 to 1; x, y: where the crab started it. */
+/** @typedef {{dx: number, dy: number, time: number}} Push  Being pushed along (dx, dy), its whole way, for `time` more seconds. */
 /** @typedef {{type: string, [key: string]: any}} GameEvent  World output, re-emitted on the event bus by the scene. */
 
 /** @returns {Intent} */
@@ -76,12 +77,14 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, a
     stun: 0, // cannot move nor attack while > 0 (lifted off the ground)
     stunTotal: 0, // length of the current stun, for the lift animation
     chains: 0, // grey chains card: cannot move while > 0, but still aims, attacks and spins
-    /** Slash hit: being pushed along (dx, dy), its whole way, for `time` more seconds. Cannot walk meanwhile. */
-    /** @type {{dx: number, dy: number, time: number} | null} */
+    /** Slash hit. Cannot walk meanwhile. */
+    /** @type {Push | null} */
     push: null,
     slashBonus: 0, // speed bonus time after a slash hit
     shield: 0, // bubble shield time after a slash hit (less damage taken)
     fury: 0, // reload bonus time
+    stingSafe: 0, // no sea urchin stings it while > 0 (it was just stung)
+    cards: 0, // cards picked so far (more cards, more urchins)
     inRing: false, // inside the outer ring (faster); set by the world every step
     /** @type {Attack | null} */
     attack: null,
@@ -104,7 +107,10 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, a
     /** @type {KnifePose | null} */
     prevKnife: null,
     /** Ids of crabs this knife is touching: a knife hurts again only after the contact ends. */
-    touching: new Set()
+    touching: new Set(),
+    /** Ids of the urchins the attack under way already moved. */
+    /** @type {Set<number>} */
+    movedUrchins: new Set()
   };
 }
 
@@ -128,7 +134,7 @@ export function reloadRate(c) {
   return AMMO.reload * c.stats.reloadMul * (c.fury > 0 ? 1 + PICKUPS.fury.reloadBonus : 1);
 }
 
-/** Height above the ground while lifted by a stun: 0 on the ground, peak mid-stun. @param {Crab} c @param {number} peak */
+/** Height above the ground while lifted by a stun: 0 on the ground, peak mid-stun. @param {{stun: number, stunTotal: number}} c A crab or an urchin. @param {number} peak */
 export function liftHeight(c, peak) {
   if (c.stun <= 0 || c.stunTotal <= 0) return 0;
   return Math.sin(Math.PI * (1 - c.stun / c.stunTotal)) * peak;
@@ -254,6 +260,7 @@ export function updateCrab(c, intent, dt, events) {
   c.slashBonus = Math.max(0, c.slashBonus - dt);
   c.shield = Math.max(0, c.shield - dt);
   c.fury = Math.max(0, c.fury - dt);
+  c.stingSafe = Math.max(0, c.stingSafe - dt);
   c.spinWanted = intent.spin;
   c.spinDir = intent.spinDir < 0 ? -1 : 1;
   c.preview = intent.preview;
@@ -313,10 +320,10 @@ export function updateCrab(c, intent, dt, events) {
 
 /**
  * Carry on with a push: fast at first, slowing down to a stop when its time is up.
- * @param {Crab} c
+ * @param {{x: number, y: number, push: Push | null}} c A crab or an urchin.
  * @param {number} dt
  */
-function movePushed(c, dt) {
+export function movePushed(c, dt) {
   if (!c.push) return;
   const { dx, dy, time } = c.push;
   const left = Math.max(0, time - dt);
@@ -404,7 +411,7 @@ export function healCrab(c, amount) {
 /**
  * Push a crab away from a point (slash hit), along the ground: it cannot walk until the push ends,
  * but it still aims, attacks and spins. A new push replaces the one under way.
- * @param {Crab} c
+ * @param {{x: number, y: number, push: Push | null}} c A crab or an urchin.
  * @param {{x: number, y: number}} from
  * @param {number} distance
  * @param {number} [fallback] Direction (radians) when the crab is right on that point.
@@ -415,15 +422,26 @@ export function pushCrab(c, from, distance, fallback = 0) {
 }
 
 /**
+ * Lift a body off the ground for a while; one already in the air stays as it was.
+ * @param {{stun: number, stunTotal: number}} body A crab or an urchin.
+ * @param {number} time
+ * @returns {boolean} Whether it was lifted.
+ */
+export function liftBody(body, time) {
+  if (body.stun > 0) return false;
+  body.stun = time;
+  body.stunTotal = time;
+  return true;
+}
+
+/**
  * Stop moving and attacking for a while (stab hit). Drawn as a lift off the ground. A crab already
  * in the air is not stunned again: only a stab on the ground stuns.
  * @param {Crab} c
  * @param {number} time
  */
 export function stunCrab(c, time) {
-  if (c.stun > 0) return; // already lifted in the air: a new stun only lands on the ground
-  c.stun = time;
-  c.stunTotal = time;
+  if (!liftBody(c, time)) return; // already in the air: a new stun only lands on the ground
   c.spinning = false;
   c.attack = null;
   c.vx = 0;
