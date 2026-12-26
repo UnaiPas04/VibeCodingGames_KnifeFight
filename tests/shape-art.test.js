@@ -17,13 +17,23 @@ import {
   poseOf,
   tintShade,
   tintValue,
+  toArt,
+  toLocal,
   topShapeAt
 } from '../source/src/core/shape-art.js';
 import { drawArt, resolveColor } from '../source/src/core/shape-art-draw.js';
 import { CRAB_ART, drawCrabArt } from '../source/src/scenes/crab-art.js';
 import {
+  MIXED,
+  commonValue,
   convertShape,
   copyFrame,
+  duplicateShape,
+  groupBox,
+  groupTurn,
+  reorderShapes,
+  toggleIndex,
+  turnAround,
   setAnimated,
   dragHandle,
   geometryAt,
@@ -342,6 +352,93 @@ test('shape editor: animated shapes keep every frame apart; posing a still shape
   assert.equal(poseOf(leg, 1).x, 5, 'so frame 1 edits no longer leak into frame 2');
 });
 
+test('shape art: the offset follows the shape\'s own axes: drawing, clicks and handles agree', () => {
+  const s = normalizeShape({ type: 'rect', x: 5, y: 0, offsetX: 40, w: 10, h: 4, rotation: 90, fill: '#ffffff', stroke: null });
+  const center = toArt(s, 0, 0);
+  close(center.x, 5);
+  close(center.y, 40);
+  const back = toLocal(s, center.x, center.y);
+  close(back.x, 0);
+  close(back.y, 0);
+  assert.ok(hitShape(s, 5, 40) && !hitShape(s, 5, 0), 'touched where it is drawn, not at its x, y');
+  const f = fakeContext();
+  /** @type {any[]} */
+  const ops = [];
+  for (const op of ['translate', 'rotate']) f.ctx[op] = (/** @type {number[]} */ ...args) => ops.push([op, ...args]);
+  drawArt(f.ctx, normalizeArt({ name: 'a', shapes: [s] }));
+  assert.deepEqual(ops.slice(2), [['translate', 5, 0], ['rotate', Math.PI / 2], ['translate', 40, 0]]);
+  assert.deepEqual([normalizeShape({ type: 'circle' }).offsetX, normalizeShape({ type: 'circle' }).offsetY], [0, 0], 'old files: none');
+});
+
+test('shape art: the offset is posed per frame and blends; mirrored and turned shapes keep it', () => {
+  const s = normalizeShape({ type: 'circle', offsetX: 10, offsetY: 4, poses: [{ offsetX: 20 }] }, 'shape', 2);
+  const mid = poseAtPhase(s, { from: 0, to: 1, k: 0.5 });
+  assert.deepEqual([mid.offsetX, mid.offsetY], [15, 4]);
+  const g = geometryAt(s, 1);
+  g.offsetX = 30;
+  setGeometry(s, 1, g);
+  assert.deepEqual([s.offsetX, poseOf(s, 1).offsetX], [10, 30]);
+  // The mirrored center is the center mirrored, whatever the rotation.
+  const tilted = normalizeShape({ type: 'rect', x: 3, y: 7, offsetX: 10, offsetY: 4, rotation: 30 });
+  const [a, b] = [toArt(tilted, 0, 0), toArt(mirrorCopy(tilted, 1), 0, 0)];
+  close(a.x, b.x);
+  close(a.y, -b.y);
+  const turned = toArt(turnAround(tilted, { x: 3, y: 7 }, 90), 0, 0);
+  close(turned.x - 3, -(a.y - 7));
+  close(turned.y - 7, a.x - 3);
+});
+
+test('shape editor: the rotate handle stays straight above the point an offset shape turns around', () => {
+  for (const offsetY of [-50, 0, 50]) {
+    const g = createShape('rect');
+    Object.assign(g, { x: 2, y: 3, offsetX: 25, offsetY });
+    const rotate = /** @type {any} */ (handlesOf(g, 1).find((h) => h.kind === 'rotate'));
+    close(rotate.x, 2);
+    assert.ok(rotate.y < 3 && rotate.y < 3 + offsetY - g.h / 2);
+    dragHandle(g, rotate, rotate.x, rotate.y);
+    assert.equal(g.rotation, 0, 'grabbing it does not turn the shape');
+  }
+});
+
+test('shape editor: a group turns around the middle of its box, each shape turning as much', () => {
+  const a = normalizeShape({ type: 'rect', x: 0, y: 0, w: 10, h: 10, rotation: 170 });
+  const b = normalizeShape({ type: 'line', x: 20, y: 0, points: [[-5, -5], [5, 5]] });
+  const box = groupBox([normalizeShape({ ...a, rotation: 0 }), b]);
+  assert.deepEqual(box, { x: 10, y: 0, w: 30, h: 10 });
+  const turned = [a, b].map((s) => turnAround(s, box, 90));
+  assert.deepEqual(turned.map((g) => [g.x, g.y, g.rotation]), [[10, -10, -100], [10, 10, 90]]);
+  assert.deepEqual([a.x, a.rotation], [0, 170], 'the original is untouched');
+  const wide = groupBox([normalizeShape({ type: 'rect', w: 20, h: 4, rotation: 90 })]);
+  close(wide.w, 4);
+  close(wide.h, 20);
+  assert.equal(groupTurn(box, 100, 0), 90, 'handle dragged from the top to the right');
+  assert.equal(groupTurn(box, 100, 5, true), 90, 'Shift: 15 degree steps');
+});
+
+test('shape editor: a group moves in the drawing order together and stops at the ends', () => {
+  const shapes = ['a', 'b', 'c', 'd'].map((name) => normalizeShape({ type: 'circle', name }));
+  const order = () => shapes.map((s) => s.name).join('');
+  assert.deepEqual(reorderShapes(shapes, [0, 1], 1), [1, 2]);
+  assert.equal(order(), 'cabd');
+  assert.deepEqual(reorderShapes(shapes, [1, 2], 1), [2, 3]);
+  assert.deepEqual(reorderShapes(shapes, [2, 3], 1), [2, 3], 'at the top: nothing moves');
+  assert.equal(order(), 'cdab');
+  assert.deepEqual(reorderShapes(shapes, [0, 2], -1), [0, 1]);
+  assert.equal(order(), 'cadb');
+});
+
+test('shape editor: Ctrl+click toggles; shared values show, different ones are mixed; duplicates move in every frame', () => {
+  assert.deepEqual(toggleIndex([1, 4], 2), [1, 2, 4]);
+  assert.deepEqual(toggleIndex([1, 2, 4], 2), [1, 4]);
+  assert.equal(commonValue([3, 3]), 3);
+  assert.equal(commonValue([null, null]), null);
+  assert.equal(commonValue(['#ffffff', null]), MIXED);
+  const s = normalizeShape({ type: 'rect', x: 1, poses: [{ x: 5 }, null] }, 'shape', 3);
+  const copy = duplicateShape(s, 6);
+  assert.deepEqual([copy.x, copy.poses[0]?.x, copy.poses[1]], [7, 11, null]);
+  assert.deepEqual([s.x, s.poses[0]?.x], [1, 5]);
+});
+
 test('crab art: the arm part is stretched from the arm anchor to the wrist, with its own look', () => {
   const art = normalizeArt({
     name: 'crab',
@@ -487,6 +584,30 @@ test('prop art: krill glow in their color or show dim; every card kind draws its
   }
 });
 
+test('card art: the halo goes once around the whole picture, not around each shape', async () => {
+  // Bug: every chain link glowed by itself, so its halo covered the link drawn before it.
+  const { drawCardArt } = await import('../source/src/scenes/card-art.js');
+  const { CARDS } = await import('../source/src/config.js');
+  for (const kind of /** @type {const} */ (['chains', 'rotten-krill', 'red-knife'])) {
+    const f = fakeContext();
+    /** @type {unknown[]} */
+    const glowing = [];
+    for (const op of ['fill', 'stroke']) f.ctx[op] = () => glowing.push(f.ctx.shadowBlur);
+    drawCardArt(f.ctx, { kind, count: CARDS.kinds[kind].min }, CARDS.artWidth, CARDS.artHeight);
+    assert.ok(glowing.length > 0 && glowing.every((blur) => typeof blur !== 'number' || blur === 0), `${kind}: no shape glows by itself`);
+    assert.equal(f.calls.filter((c) => c === 'drawImage').length, 1, `${kind}: one halo`);
+  }
+});
+
+test('card art: several items sit like the dots of a die, for every number a card can have', async () => {
+  const { dieSpots } = await import('../source/src/scenes/card-art.js');
+  const { CARDS } = await import('../source/src/config.js');
+  for (const { min, max } of Object.values(CARDS.kinds)) for (let n = min; n <= max; n++) assert.equal(dieSpots(n).length, n);
+  assert.deepEqual(dieSpots(1), [[0, 0]]);
+  assert.deepEqual(dieSpots(5).filter(([x, y]) => x && y).length, 4, 'four corners and the middle');
+  assert.throws(() => dieSpots(9), /no die face/);
+});
+
 test('prop art: the heal krill and fury claw on the arena floor are the krill and claw designs, in their colors', async () => {
   const { createWorld } = await import('../source/src/systems/world.js');
   const { createEffects, drawWorld } = await import('../source/src/scenes/play-render.js');
@@ -502,6 +623,41 @@ test('prop art: the heal krill and fury claw on the arena floor are the krill an
     if (tinted) assert.ok(f.paints.some((p) => p.endsWith(PICKUPS[kind].color)), `${kind}: its design in its color`);
   }
   assert.ok(f.paints.length > 0);
+});
+
+test('prop art: a chained crab in combat wears the chain ring design, at its body size, only while chained', async () => {
+  const { createWorld } = await import('../source/src/systems/world.js');
+  const { createEffects, drawWorld } = await import('../source/src/scenes/play-render.js');
+  const { drawChainRingArt } = await import('../source/src/scenes/prop-art.js');
+  const { CARDS, CRAB } = await import('../source/src/config.js');
+  const world = createWorld([{ id: 'p0', name: 'P0', color: '#ff0000', bot: false }]);
+  const paintsWith = (/** @type {number} */ chains) => {
+    world.crabs[0].chains = chains;
+    const f = fakeContext();
+    drawWorld(f.ctx, world, createEffects(), 0);
+    return f.paints;
+  };
+  const own = fakeContext();
+  drawChainRingArt(own.ctx, 0, 0, CRAB.radius, 0);
+  assert.ok(own.paints.length > 0);
+  assert.equal(paintsWith(1).length - paintsWith(0).length, own.paints.length);
+  // A design of its own (the saved one is the user's and changes): size, color and animation.
+  const art = normalizeArt({ name: 'chain-ring', radius: 36, easing: 'step', shapes: [{ type: 'rect', x: 44, fill: 'tint', stroke: null }] });
+  setFrameCount(art, 2);
+  setAnimated(art.shapes[0], true);
+  moveShape(art.shapes[0], 1, 6, 0);
+  const f = fakeContext();
+  /** @type {number[][]} */
+  const scales = [];
+  /** @type {number[][]} */
+  const moves = [];
+  f.ctx.scale = (/** @type {number[]} */ ...args) => scales.push(args);
+  f.ctx.translate = (/** @type {number[]} */ ...args) => moves.push(args);
+  drawChainRingArt(f.ctx, 0, 0, 9, 0, { art });
+  drawChainRingArt(f.ctx, 0, 0, 9, art.frameTime * 1.5, { art });
+  assert.deepEqual(scales[0], [0.25, 0.25], 'the design radius is the crab body');
+  assert.deepEqual(f.paints[0], `fill ${CARDS.kinds.chains.color}`);
+  assert.deepEqual([moves[1], moves[3]], [[44, 0], [50, 0]], 'key frames play over time');
 });
 
 test('aim trial: the krill at the center is golden, 20% smaller, on a red center ring', async () => {

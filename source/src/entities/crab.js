@@ -32,7 +32,7 @@ const TAU = Math.PI * 2;
 
 /** @typedef {'rest' | 'stab' | 'slash' | 'spin'} KnifeMode */
 /** @typedef {{angle: number, offset: number, length: number, mode: KnifeMode}} KnifePose */
-/** @typedef {{kind: 'stab' | 'slash', t: number, extend: number, arc: number, charge?: number}} Attack  extend: knife travel, in knife lengths; arc: slash cone (radians); charge: 0 to 1. */
+/** @typedef {{kind: 'stab' | 'slash', t: number, extend: number, arc: number, charge?: number, x?: number, y?: number}} Attack  extend: knife travel, in knife lengths; arc: slash cone (radians); charge: 0 to 1; x, y: where the crab started it. */
 /** @typedef {{type: string, [key: string]: any}} GameEvent  World output, re-emitted on the event bus by the scene. */
 
 /** @returns {Intent} */
@@ -75,7 +75,10 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, a
     cooldown: 0, // counts down from the longest attack cooldown after each mouse attack (see cooldownLeft)
     stun: 0, // cannot move nor attack while > 0 (lifted off the ground)
     stunTotal: 0, // length of the current stun, for the lift animation
-    chains: 0, // grey chains card: cannot move nor attack while > 0 (on the ground, unlike a stun)
+    chains: 0, // grey chains card: cannot move while > 0, but still aims, attacks and spins
+    /** Slash hit: being pushed along (dx, dy), its whole way, for `time` more seconds. Cannot walk meanwhile. */
+    /** @type {{dx: number, dy: number, time: number} | null} */
+    push: null,
     slashBonus: 0, // speed bonus time after a slash hit
     shield: 0, // bubble shield time after a slash hit (less damage taken)
     fury: 0, // reload bonus time
@@ -184,7 +187,7 @@ export function aimAttack(c, preview, dt) {
  * @param {Crab} c
  * @param {'stab' | 'slash'} kind
  */
-export const canAttack = (c, kind) => c.alive && c.armed && c.stun <= 0 && c.chains <= 0 && !c.spinning && !c.attack && cooldownLeft(c, kind) <= 0 && c.ammo >= ATTACKS[kind].cost;
+export const canAttack = (c, kind) => c.alive && c.armed && c.stun <= 0 && !c.spinning && !c.attack && cooldownLeft(c, kind) <= 0 && c.ammo >= ATTACKS[kind].cost;
 
 /** The longest mouse attack cooldown: what c.cooldown restarts from after each attack. */
 const LONGEST_COOLDOWN = Math.max(ATTACKS.stab.cooldown, ATTACKS.slash.cooldown);
@@ -254,7 +257,7 @@ export function updateCrab(c, intent, dt, events) {
   c.spinWanted = intent.spin;
   c.spinDir = intent.spinDir < 0 ? -1 : 1;
   c.preview = intent.preview;
-  const stunned = c.stun > 0 || c.chains > 0; // either way: no moving, attacking nor spinning
+  const stunned = c.stun > 0; // no moving, attacking nor spinning
 
   if (c.attack) {
     c.attack.t += dt;
@@ -264,7 +267,7 @@ export function updateCrab(c, intent, dt, events) {
 
   updateSpin(c, intent.spin && !stunned && !c.attack, dt);
 
-  // The knife points at the aim, except while a stab or slash is under way (chained crabs still aim).
+  // The knife points at the aim, except while a stab or slash is under way.
   if (c.stun <= 0 && !c.attack) c.aim = intent.aim;
 
   const requested = intent.stab ? 'stab' : intent.slash ? 'slash' : null;
@@ -276,7 +279,7 @@ export function updateCrab(c, intent, dt, events) {
     if (canAttack(c, kind)) {
       c.queued = null;
       c.ammo -= ATTACKS[kind].cost;
-      c.attack = { kind, t: 0, extend: attackExtend(c, kind, aimed), arc: kind === 'slash' ? slashArc(aimed) : 0, charge: attackCharge(kind, aimed) };
+      c.attack = { kind, t: 0, extend: attackExtend(c, kind, aimed), arc: kind === 'slash' ? slashArc(aimed) : 0, charge: attackCharge(kind, aimed), x: c.x, y: c.y };
       c.cooldown = LONGEST_COOLDOWN;
       c.touching.clear(); // a new attack is a new contact
       events.push({ type: 'attack', crab: c.id, kind });
@@ -288,7 +291,7 @@ export function updateCrab(c, intent, dt, events) {
 
   c.ammo = Math.min(AMMO.max, c.ammo + reloadRate(c) * dt);
 
-  const canMove = !stunned && c.attack?.kind !== 'stab';
+  const canMove = !stunned && !c.push && c.chains <= 0 && c.attack?.kind !== 'stab';
   if (!canMove) {
     c.vx = 0;
     c.vy = 0;
@@ -305,6 +308,22 @@ export function updateCrab(c, intent, dt, events) {
   }
   c.x += c.vx * dt;
   c.y += c.vy * dt;
+  movePushed(c, dt);
+}
+
+/**
+ * Carry on with a push: fast at first, slowing down to a stop when its time is up.
+ * @param {Crab} c
+ * @param {number} dt
+ */
+function movePushed(c, dt) {
+  if (!c.push) return;
+  const { dx, dy, time } = c.push;
+  const left = Math.max(0, time - dt);
+  const share = (time ** 2 - left ** 2) / ATTACKS.slash.pushTime ** 2; // of the whole way, covered this step
+  c.x += dx * share;
+  c.y += dy * share;
+  c.push = left > 0 ? { dx, dy, time: left } : null;
 }
 
 /**
@@ -351,7 +370,7 @@ function updateSpin(c, wanted, dt) {
 export function spinBlockReason(c) {
   if (!c.spinWanted || c.spinning) return null;
   if (!c.alive) return 'dead';
-  if (c.stun > 0 || c.chains > 0) return 'stunned';
+  if (c.stun > 0) return 'stunned';
   if (c.attack) return 'attacking';
   return 'no-ammo';
 }
@@ -380,6 +399,19 @@ export function damageCrab(c, amount) {
 /** @param {Crab} c @param {number} amount */
 export function healCrab(c, amount) {
   if (c.alive) c.hp = Math.min(c.maxHp, c.hp + amount);
+}
+
+/**
+ * Push a crab away from a point (slash hit), along the ground: it cannot walk until the push ends,
+ * but it still aims, attacks and spins. A new push replaces the one under way.
+ * @param {Crab} c
+ * @param {{x: number, y: number}} from
+ * @param {number} distance
+ * @param {number} [fallback] Direction (radians) when the crab is right on that point.
+ */
+export function pushCrab(c, from, distance, fallback = 0) {
+  const angle = c.x === from.x && c.y === from.y ? fallback : Math.atan2(c.y - from.y, c.x - from.x);
+  c.push = { dx: Math.cos(angle) * distance, dy: Math.sin(angle) * distance, time: ATTACKS.slash.pushTime };
 }
 
 /**

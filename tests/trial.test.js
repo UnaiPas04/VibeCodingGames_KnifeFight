@@ -496,7 +496,7 @@ test('current: the urchins stay put for every crossing, so every crab dodges the
 test('current: everyone sees the other crabs; bots move like a player (crab speed, stream, urchins)', () => {
   // Bug: bots slid along their route at whatever speed fitted their timer, faster or slower than a crab.
   const trial = createTrial('current', [{ id: 0, bot: null }, { id: 1, bot: 'easy' }, { id: 2, bot: 'hard' }, { id: 3, bot: 'static' }, { id: 4, bot: 'unarmed' }], 5);
-  const rng = createRng(1);
+  const rng = createRng(2);
   playTo(trial, 0.5);
   trialControl(trial, 0, input({ moveY: -1 }), true);
   const me = trialPlayer(trial, 0);
@@ -504,7 +504,7 @@ test('current: everyone sees the other crabs; bots move like a player (crab spee
   const touch = TRIALS.current.urchinRadius + TRIALS.current.crabRadius;
   const field = urchins(trial.seed);
   const bots = [1, 2, 3, 4].map((id) => /** @type {any} */ (trialPlayer(trial, id)));
-  const seen = { cross: 0, urchin: 0, paused: 0 };
+  const seen = { cross: 0, urchin: 0, drifted: 0 };
   for (let step = 0; step < 40 / DT && bots.some((b) => b.doneAt === null); step++) {
     const before = bots.map((b) => ({ x: b.state.x, y: b.state.y, crossings: b.state.crossings, done: b.doneAt !== null }));
     const t = trial.time;
@@ -519,28 +519,46 @@ test('current: everyone sees the other crabs; bots move like a player (crab spee
       const ownY = (b.state.y - before[i].y) / DT;
       const own = Math.hypot(ownX, ownY);
       assert.ok(own <= TRIALS.current.speed + 1e-6, `bot ${b.id} moves at ${own.toFixed(1)}`);
-      if (Math.hypot(b.state.x - before[i].x, b.state.y - before[i].y) < 1e-6) seen.paused++;
+      if (own < 1e-6) seen.drifted++; // paused: only the stream moves it
       const closest = Math.min(...field.map((u) => Math.hypot(u.x - b.state.x, u.y - b.state.y)));
       assert.ok(closest >= touch, 'a bot only touches an urchin when it fails, and then goes back');
     });
   }
   assert.ok(bots.every((b) => b.doneAt !== null), 'the bots finish the trial');
-  assert.ok(seen.cross >= 16 && seen.urchin > 0 && seen.paused > 0, JSON.stringify(seen));
+  assert.ok(seen.cross >= 16 && seen.urchin > 0 && seen.drifted > 0, JSON.stringify(seen));
 });
 
-test('current: a bot leans into the stream to keep its line, and holds its place when it pauses', () => {
-  const x = TRIALS.current.strip.x;
-  const s = /** @type {any} */ ({ x, y: startY(0), crossings: 0, botStep: 0, botPauseEnd: 0 });
+test('current: the stream drags a bot sideways, walking or paused; it only fights it next to an urchin', () => {
+  // Bug: bots cancelled the stream exactly, so they walked as if there was none.
+  const C = TRIALS.current;
+  const x = C.strip.x;
+  const s = () => /** @type {any} */ ({ x, y: startY(0), crossings: 0, botWay: 0, botPauseEnd: 0 });
   const route = [{ x, y: startY(0) }, { x, y: krillY(0) }];
   const t = 0.4; // the stream is pushing
-  const push = streamAt(s.y, t);
+  const push = streamAt(startY(0), t);
   assert.ok(Math.abs(push) > 10);
-  const go = botSteer(s, route, t, DT);
-  assert.ok(Math.abs(go.moveX * TRIALS.current.speed + push) < 1e-6, 'no sideways drift');
-  assert.ok(Math.abs(Math.hypot(go.moveX, go.moveY) - 1) < 1e-6, 'full speed, like a held key');
-  assert.ok(go.moveY < 0, 'up to the krill');
-  const hold = botSteer({ ...s, botPauseEnd: 1 }, route, t, DT);
-  assert.ok(Math.abs(hold.moveX * TRIALS.current.speed + push) < 1e-6 && hold.moveY === 0, 'a pause stays put against the stream');
+  const go = botSteer(s(), route, t, []);
+  assert.ok(Math.abs(go.moveX * C.speed + push) > 10, 'drifts while it walks');
+  assert.ok(Math.abs(Math.hypot(go.moveX, go.moveY) - 1) < 1e-6 && go.moveY < 0, 'full speed up to the krill');
+  assert.deepEqual(botSteer({ ...s(), botPauseEnd: 1 }, route, t, []), { moveX: 0, moveY: 0 }, 'a pause presses nothing: it drifts');
+  const dragged = botSteer({ ...s(), x: x + 15 }, route, t, []);
+  assert.ok(dragged.moveX < 0, 'dragged off its route, it walks back to it');
+  const urchin = { x: x + Math.sign(push) * (C.urchinRadius + C.crabRadius + C.botClearance + 1), y: startY(0) - (C.speed * C.botAhead) / 2 }; // beside it, in the way of drifting and of walking on
+  const danger = botSteer({ ...s(), botPauseEnd: 1 }, route, t, [urchin]);
+  assert.ok(Math.abs(danger.moveX * C.speed + push) < 1e-6, 'no drift into an urchin');
+});
+
+test('current: solo bots take about 15 s (50% longer than when they ignored the stream)', () => {
+  const bots = /** @type {const} */ (['hard', 'normal', 'easy']);
+  const total = { hard: 0, normal: 0, easy: 0 };
+  const runs = 60;
+  for (let seed = 1; seed <= runs; seed++) {
+    const trial = createTrial('current', bots.map((bot, id) => ({ id, bot })), seed);
+    const rng = createRng(seed);
+    while (trial.time < TRIALS.maxTime && trial.players.some((p) => p.doneAt === null)) stepTrial(trial, DT, rng);
+    trial.players.forEach((p, i) => (total[bots[i]] += p.doneAt ?? TRIALS.maxTime));
+  }
+  for (const bot of bots) assert.ok(total[bot] / runs > 13 && total[bot] / runs < 18.5, `${bot}: ${(total[bot] / runs).toFixed(1)} s`);
 });
 
 test('current: bot routes go around the urchins, and a failing attempt ends touching one', () => {

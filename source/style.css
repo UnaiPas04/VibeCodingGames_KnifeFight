@@ -349,7 +349,62 @@ button[aria-disabled='true'] {
 }
 
 .trial-panel .players li {
+  position: relative; /* the pick arrow hangs from it */
+  padding: 1px 6px;
+  border-left: 0;
   font-size: 14px;
+}
+
+.trial-panel .place {
+  min-width: 1.2em;
+  text-align: right;
+  font-weight: 800;
+}
+
+.trial-panel canvas {
+  flex: none;
+}
+
+/* Card pick: like the tutorial's video, the ranking on the left with an arrow at who picks now. */
+.trial-panel.card-pick {
+  right: auto;
+  left: 12px;
+}
+
+.trial-panel.card-pick .players {
+  padding-left: 10px;
+}
+
+.trial-panel.card-pick .players li {
+  display: grid; /* the card goes under the name: both can be long */
+  grid-template-columns: auto auto 1fr;
+  gap: 0 8px;
+  line-height: 1.15;
+}
+
+.trial-panel.card-pick .place,
+.trial-panel.card-pick .players canvas {
+  grid-row: 1 / 3;
+}
+
+.trial-panel.card-pick .score {
+  grid-column: 3;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.trial-panel .picked {
+  opacity: 0.6;
+}
+
+.trial-panel .picking::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  border: 5px solid transparent;
+  border-left: 8px solid var(--accent);
+  border-right: 0;
 }
 
 .trial-panel .who {
@@ -480,15 +535,16 @@ button[aria-disabled='true'] {
   }
 }
 
-/* Phase C cards: left of the side panel, over the dimmed arena. Border color: the card's group. */
+/* Phase C cards: right of the ranking, over the dimmed arena. Border color: the card's group. */
 .card-picker {
   position: absolute;
-  inset: 0 calc(min(260px, 34vw) + 24px) 0 12px;
+  inset: 0 12px 0 calc(min(260px, 34vw) + 24px);
   display: flex;
   flex-wrap: wrap;
   align-content: center;
   justify-content: center;
-  gap: 10px;
+  --card: 116px; /* card width; the height follows, the same for every card */
+  gap: 16px; /* room for the ring and badge of taken cards */
 }
 
 .card-picker[hidden] {
@@ -496,18 +552,20 @@ button[aria-disabled='true'] {
 }
 
 .card-picker .card {
+  position: relative; /* the badge hangs from its corner */
+  flex: none;
   pointer-events: auto;
-  width: 116px;
-  min-height: 168px;
+  width: var(--card);
+  height: calc(var(--card) * 1.6);
   margin: 0;
-  padding: 8px 6px;
+  padding: 6px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   background: var(--panel-solid);
   color: var(--text);
-  border: 3px solid var(--group);
+  border: 2px solid var(--group);
   border-radius: 10px;
   font-size: 12px;
   text-align: center;
@@ -525,40 +583,39 @@ button[aria-disabled='true'] {
   opacity: 1;
 }
 
-/* Taken: the card stays opaque (the arena must not show through), its contents dim. */
-.card-picker .card.taken > :not(.by) {
-  opacity: 0.4;
-}
-
-.card-picker .card.mine {
-  box-shadow: 0 0 0 2px var(--text), 0 0 18px var(--group);
-}
-
-.card-picker .card.mine.taken > :not(.by) {
-  opacity: 1;
+/* Taken: a ring in the color of who took it (and a badge with their place). */
+.card-picker .card.taken {
+  outline: 3px solid var(--player);
+  outline-offset: 2px;
 }
 
 .card-picker canvas {
-  max-width: 100%;
+  flex: none;
+  width: 100%;
   height: auto;
 }
 
 /* Small windows: smaller cards, so a full room (10 cards) fits beside the panel. */
 @media (max-width: 1000px), (max-height: 560px) {
   .card-picker {
-    gap: 6px;
+    --card: 92px;
+    gap: 10px;
+  }
+
+  .trial-panel.card-pick {
+    gap: 4px;
+    padding: 8px;
   }
 
   .card-picker .card {
-    width: 92px;
-    min-height: 0;
-    padding: 5px 4px;
+    height: calc(var(--card) * 1.7); /* the text wraps into more lines here */
+    padding: 4px 3px;
     gap: 2px;
     font-size: 10px;
   }
 
-  .card-picker .name {
-    font-size: 11px;
+  .card-picker .lasts {
+    font-size: 10px;
   }
 }
 
@@ -570,23 +627,36 @@ button[aria-disabled='true'] {
   letter-spacing: 0.08em;
 }
 
-.card-picker .name {
-  font-weight: 700;
-  font-size: 13px;
-}
-
 .card-picker .effect {
+  white-space: pre-line; /* cards that say several things: one per line */
   color: var(--muted);
   line-height: 1.25;
 }
 
+@media (max-width: 1000px), (max-height: 560px) {
+  .card-picker .effect {
+    line-height: 1.15;
+  }
+}
+
+.card-picker .lasts {
+  margin-top: auto; /* at the bottom, at the same height on every card */
+  font-size: 11px;
+  font-weight: 700;
+}
+
 .card-picker .by {
-  margin-top: auto;
-  padding: 1px 6px;
-  border-radius: 4px;
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
   background: var(--player);
   color: var(--accent-text);
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 24px;
 }
 
 /* How to play (tutorial/tutorial-scene.js) */

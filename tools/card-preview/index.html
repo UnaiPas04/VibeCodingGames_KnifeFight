@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Card preview</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      /* The cards keep the game's own styles (.card-picker in style.css); only the page around them is here. */
+      html { overflow: auto; }
+      body { height: auto; overflow: visible; padding: 0 20px 40px; }
+      .toolbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 0 -20px; padding: 12px 20px; background: var(--panel-solid); }
+      .toolbar h1 { margin: 0; font-size: 18px; color: var(--accent); }
+      .toolbar label { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 14px; }
+      .toolbar button { width: auto; margin: 0; padding: 5px 12px; font-size: 14px; }
+      #cards { transform-origin: top left; }
+      #cards h2 { margin: 26px 0 14px; font-size: 16px; }
+      #cards .card-picker { position: static; justify-content: flex-start; align-content: flex-start; margin-bottom: 18px; }
+      #cards .deal { justify-content: center; max-width: 960px; }
+    </style>
+  </head>
+  <body>
+    <header class="toolbar">
+      <h1>Card preview</h1>
+      <label>View
+        <select id="view">
+          <option value="all">Every card</option>
+          <option value="deal">A random deal</option>
+        </select>
+      </label>
+      <label id="players-label">Players <input id="players" type="range" min="2" /> <output id="players-value"></output></label>
+      <button id="again">Deal again</button>
+      <label>Language <select id="language"></select></label>
+      <label>Zoom <input id="zoom" type="range" min="0.5" max="3" step="0.25" /> <output id="zoom-value"></output></label>
+      <label><input id="taken" type="checkbox" /> Taken</label>
+    </header>
+    <main id="cards"></main>
+    <script type="module" src="./preview.js"></script>
+  </body>
+</html>

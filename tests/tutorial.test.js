@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { TRIAL_KINDS } from '../source/src/systems/trial.js';
+import { isInRing } from '../source/src/systems/arena.js';
 import { CARD_DEMO, CARD_PLACES, CUES, DEMO_STEPS, HERO_ID, TRIAL_DEMO, cardAt, createDemo, demoCue, demoDuration, demoFrame, pathAt, pickTurn, scriptedControls, stepDemo, stepGroup, stepTrialKind, trialStep } from '../source/src/tutorial/demos.js';
 
 const DT = 1 / 60;
@@ -42,7 +43,7 @@ test('every step has a video, a title and a text in every language (a trial\'s s
 });
 
 test('steps: the basics, one per trial (in menu order), then the cards; the dots group them', () => {
-  assert.deepEqual(DEMO_STEPS, ['goal', 'move', 'stab', 'slash', 'spin', 'items', ...TRIAL_KINDS.map(trialStep), 'cards']);
+  assert.deepEqual(DEMO_STEPS, ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', ...TRIAL_KINDS.map(trialStep), 'cards']);
   assert.equal(stepTrialKind(trialStep('simon')), 'simon');
   assert.equal(stepTrialKind('stab'), null);
   assert.deepEqual([...new Set(DEMO_STEPS.map(stepGroup))], ['basics', 'trials', 'cards']);
@@ -75,6 +76,18 @@ test('move: the crab walks a square with WASD and comes back near the start', ()
   const end = crabs(demo)[HERO_ID];
   assert.ok(far > 40, `walked ${far}`);
   assert.ok(Math.hypot(end.x - start.x, end.y - start.y) < 15);
+});
+
+test('water: the crab leaves the sand and runs clearly faster in the water', () => {
+  let sand = 0;
+  let water = 0;
+  play('water', (d) => {
+    const c = crabs(d)[HERO_ID];
+    const speed = Math.hypot(c.vx, c.vy);
+    if (isInRing(c, d.world?.time ?? 0)) water = Math.max(water, speed);
+    else sand = Math.max(sand, speed);
+  });
+  assert.ok(sand > 0 && water > sand * 1.5, `sand ${sand}, water ${water}`);
 });
 
 for (const kind of ['stab', 'slash']) {

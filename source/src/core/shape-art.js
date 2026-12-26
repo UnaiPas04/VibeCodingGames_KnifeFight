@@ -7,8 +7,10 @@
 // Coordinates are art units around (0, 0), the object's center; +x is the way it faces (angle 0 in
 // the game) and +y is down, like the canvas. `radius` is the object's size in art units: the game
 // scales the drawing so that this radius matches the object's radius in the world (a crab's body).
+// A shape turns around its (x, y). Its offset moves what is drawn away from there along the shape's
+// own axes, which turn with it: a link with offset 40 and rotation 90 sits 40 below its (x, y).
 // Frames: key frames of a looping animation. Frame 0 is the base drawing; in a later frame a shape
-// may have its own pose (position, size, rotation, points), for example the legs of a walk cycle.
+// may have its own pose (position, offset, size, rotation, points), for example the legs of a walk cycle.
 // Colors, outline and texture are shared. Between key frames the poses are interpolated (easing).
 
 export const ART_VERSION = 1;
@@ -46,7 +48,7 @@ export const tintValue = (shade) => {
   return s === 0 ? TINT : `tint:${s}`;
 };
 /** The geometry a frame can change; colors, outline and texture stay the same in every frame. */
-export const POSE_KEYS = ['x', 'y', 'w', 'h', 'rotation', 'points'];
+export const POSE_KEYS = ['x', 'y', 'offsetX', 'offsetY', 'w', 'h', 'rotation', 'points'];
 export const MAX_FRAMES = 12;
 /** How the animation goes from one key frame to the next: jump, straight, or slow-in slow-out. */
 export const EASINGS = ['step', 'linear', 'smooth'];
@@ -72,6 +74,8 @@ const DEG = Math.PI / 180;
  * @typedef {object} Pose
  * @property {number} x
  * @property {number} y
+ * @property {number} offsetX
+ * @property {number} offsetY
  * @property {number} w
  * @property {number} h
  * @property {number} rotation Degrees.
@@ -85,11 +89,13 @@ const DEG = Math.PI / 180;
  * @property {string} part A group the game can hide or move (claw-left, claw-right, pincer...).
  * @property {number} x
  * @property {number} y
+ * @property {number} offsetX How far from (x, y) it is drawn, along its own (rotated) axes.
+ * @property {number} offsetY
  * @property {number} w Width (box shapes; a circle's diameter).
  * @property {number} h Height (a circle keeps h = w).
- * @property {number} rotation Degrees, around (x, y).
+ * @property {number} rotation Degrees, around (x, y), offset included.
  * @property {number} corner Rounded corner radius (rect).
- * @property {number[][]} points [x, y] relative to (x, y) (polygon, line).
+ * @property {number[][]} points [x, y] relative to the shape's center: (x, y) plus the offset (polygon, line).
  * @property {boolean} smooth Draw the points as a smooth curve.
  * @property {string | null} fill '#rrggbb', TINT or null (none). Lines have no fill.
  * @property {string | null} stroke '#rrggbb', TINT or null (no outline).
@@ -116,7 +122,7 @@ export const isArtName = (name) => typeof name === 'string' && name.length <= MA
 
 const TEXTURE_DEFAULTS = { kind: 'none', color: '#000000', scale: 8, angle: 45, width: 1.5, opacity: 0.35 };
 /** @type {Record<string, any>} */
-const SHAPE_DEFAULTS = { name: '', part: '', x: 0, y: 0, w: 30, h: 30, rotation: 0, corner: 0, smooth: false, fill: '#d9d9e0', stroke: '#000000', lineWidth: 2, opacity: 1 };
+const SHAPE_DEFAULTS = { name: '', part: '', x: 0, y: 0, offsetX: 0, offsetY: 0, w: 30, h: 30, rotation: 0, corner: 0, smooth: false, fill: '#d9d9e0', stroke: '#000000', lineWidth: 2, opacity: 1 };
 /** @type {Record<string, number[][]>} */
 const DEFAULT_POINTS = { polygon: [[-15, 12], [15, 12], [0, -14]], line: [[-15, 0], [15, 0]] };
 
@@ -185,7 +191,7 @@ function texture(raw, path) {
 /**
  * A frame's pose: missing fields keep the base shape's value.
  * @param {any} raw
- * @param {Pick<Shape, 'type' | 'x' | 'y' | 'w' | 'h' | 'rotation' | 'points'>} base
+ * @param {Pick<Shape, 'type' | keyof Pose>} base
  * @param {string} path
  * @returns {Pose}
  */
@@ -197,6 +203,8 @@ function pose(raw, base, path) {
   return {
     x: number(get('x'), `${path}.x`),
     y: number(get('y'), `${path}.y`),
+    offsetX: number(get('offsetX'), `${path}.offsetX`),
+    offsetY: number(get('offsetY'), `${path}.offsetY`),
     w,
     h: base.type === 'circle' ? w : number(get('h'), `${path}.h`, 0.1),
     rotation: number(get('rotation'), `${path}.rotation`, -360, 360),
@@ -226,6 +234,8 @@ export function normalizeShape(raw, path = 'shape', frames = 1) {
     part: text(get('part'), `${path}.part`),
     x: number(get('x'), `${path}.x`),
     y: number(get('y'), `${path}.y`),
+    offsetX: number(get('offsetX'), `${path}.offsetX`),
+    offsetY: number(get('offsetY'), `${path}.offsetY`),
     w,
     h: type === 'circle' ? w : number(get('h'), `${path}.h`, 0.1),
     rotation: number(get('rotation'), `${path}.rotation`, -360, 360),
@@ -369,6 +379,8 @@ export function poseAtPhase(s, { from, to, k }) {
     ...a,
     x: lerp(a.x, b.x, k),
     y: lerp(a.y, b.y, k),
+    offsetX: lerp(a.offsetX, b.offsetX, k),
+    offsetY: lerp(a.offsetY, b.offsetY, k),
     w: lerp(a.w, b.w, k),
     h: lerp(a.h, b.h, k),
     rotation: a.rotation + turn * k,
@@ -392,8 +404,8 @@ export function artToWorld(art, p, { x = 0, y = 0, angle = 0, size = art.radius,
 }
 
 /**
- * A point in the shape's own frame (centered on it, unrotated).
- * @param {Pick<Shape, 'x' | 'y' | 'rotation'>} s
+ * A point in the shape's own frame (centered on it, offset included, unrotated).
+ * @param {Pick<Shape, 'x' | 'y' | 'offsetX' | 'offsetY' | 'rotation'>} s
  * @param {number} px
  * @param {number} py
  */
@@ -401,18 +413,20 @@ export function toLocal(s, px, py) {
   const a = -s.rotation * DEG;
   const dx = px - s.x;
   const dy = py - s.y;
-  return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) };
+  return { x: dx * Math.cos(a) - dy * Math.sin(a) - s.offsetX, y: dx * Math.sin(a) + dy * Math.cos(a) - s.offsetY };
 }
 
 /**
  * A point of the shape's own frame back in art units.
- * @param {Pick<Shape, 'x' | 'y' | 'rotation'>} s
+ * @param {Pick<Shape, 'x' | 'y' | 'offsetX' | 'offsetY' | 'rotation'>} s
  * @param {number} lx
  * @param {number} ly
  */
 export function toArt(s, lx, ly) {
   const a = s.rotation * DEG;
-  return { x: s.x + lx * Math.cos(a) - ly * Math.sin(a), y: s.y + lx * Math.sin(a) + ly * Math.cos(a) };
+  const x = lx + s.offsetX;
+  const y = ly + s.offsetY;
+  return { x: s.x + x * Math.cos(a) - y * Math.sin(a), y: s.y + x * Math.sin(a) + y * Math.cos(a) };
 }
 
 /** How far the shape reaches from its center, in its own frame. @param {Shape} s */

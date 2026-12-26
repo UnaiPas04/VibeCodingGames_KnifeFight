@@ -3,15 +3,21 @@
 // source/assets/art/<name>.json. Thin layer: the rules live in edit.js and the game modules.
 
 import { ARENA, CARDS, CRAB, CRAB_COLORS, TRIALS } from '../../source/src/config.js';
-import { MAX_FRAMES, POINT_TYPES, TEXTURE_KINDS, TINT, artParts, extent, isArtName, normalizeArt, phaseAt, tintShade, tintValue, topShapeAt } from '../../source/src/core/shape-art.js';
-import { drawArt, resolveColor, tracePath } from '../../source/src/core/shape-art-draw.js';
+import { MAX_FRAMES, POINT_TYPES, TEXTURE_KINDS, TINT, artParts, extent, isArtName, normalizeArt, phaseAt, tintShade, tintValue, toArt, topShapeAt } from '../../source/src/core/shape-art.js';
+import { drawArt, enterShape, resolveColor, tracePath } from '../../source/src/core/shape-art-draw.js';
 import { CRAB_ART, CRAB_SHAPES, drawCrabArt } from '../../source/src/scenes/crab-art.js';
-import { PROPS, drawIconArt, drawKnifeArt, drawKrillArt } from '../../source/src/scenes/prop-art.js';
+import { PROPS, drawChainRingArt, drawIconArt, drawKnifeArt, drawKrillArt } from '../../source/src/scenes/prop-art.js';
 import { createAttackPreview, lookOf, startMove, stepAttackPreview } from './attack-preview.js';
 import {
+  MIXED,
+  commonValue,
   copyFrame,
   dragHandle,
+  duplicateShape,
   geometryAt,
+  groupBox,
+  groupHandle,
+  groupTurn,
   handlesOf,
   insertPoint,
   BOX_TYPES,
@@ -21,13 +27,17 @@ import {
   moveShape,
   removeFrame,
   removePoint,
+  reorderShapes,
   setFrameCount,
   setAnimated,
   setGeometry,
   shapeFromBox,
   shapeFromPoints,
   shapeLabel,
-  snapTo
+  snapTo,
+  toggleIndex,
+  turnAround,
+  turnPoint
 } from './edit.js';
 
 // ---- Settings ----
@@ -37,11 +47,14 @@ const HIT_PX = 4; // extra reach when clicking thin shapes, in screen pixels
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 60;
 const HISTORY_MAX = 200;
+const DUPLICATE_OFFSET = 6; // art units a duplicate is moved, so it does not hide the original
+const MIXED_TEXT = '_'; // shown in the shape form when the selected shapes have different values
 const ACCENT = '#f4d35e';
 const ANCHOR_COLOR = '#5ad1ff';
 const STAGE_BG = ARENA.floor; // the sand, so the design shows as in the game
 /** Preview crabs: how much bigger than in the world each one is drawn. */
 const PREVIEW_SCALES = [1, 2, 3];
+const GUIDE_ALPHA = 0.35; // the crab shown under the chain ring while editing it
 const PREVIEW_LEFT = 0.2; // where the crabs stand, as a share of the preview width (unless turning around)
 // Player colors, the bot grey, then the krill gold and the card colors (for props).
 const TINTS = [...new Set([...CRAB_COLORS, CRAB.botColor, TRIALS.gold, ...Object.values(CARDS.kinds).map((k) => k.color)])];
@@ -50,9 +63,12 @@ const PROP_KNIFE = { card: 20, trial: 30 };
 
 /** The prop this design is (knife, krill, a card icon), or null: the crab or anything else. */
 const propOf = () => (Object.hasOwn(PROPS, art.name) ? /** @type {keyof typeof PROPS} */ (art.name) : null);
+/** The color of tint shapes: the one the game always gives this prop, or the one picked for the preview. */
+const artTint = () => PROPS[/** @type {keyof typeof PROPS} */ (propOf())]?.tint ?? tint;
 const BOX_TOOLS = ['circle', 'ellipse', 'rect'];
 const HINTS = {
-  select: 'Click a shape to select it, drag to move it in this frame (Alt+drag: in every frame). Drag the square to resize, the round handle to rotate (Shift: 15°). Points: drag them, double click a side to add one, Alt+click to delete one. Drag the empty canvas to pan, wheel to zoom.',
+  select: 'Click a shape to select it (Ctrl+click: select several, Ctrl+A: all), drag to move it in this frame (Alt+drag: in every frame). Drag the square to resize, the round handle to rotate (Shift: 15°). Points: drag them, double click a side to add one, Alt+click to delete one. Drag the empty canvas to pan, wheel to zoom.',
+  group: 'Several shapes: drag any of them to move them all, the round handle to rotate them together (Shift: 15°). Ctrl+D duplicates them, M mirrors them, Del deletes them. Ctrl+click adds or removes one, Esc clears. The panel on the right changes them all (_ = different values).',
   box: 'Drag a box to draw the shape (Shift for a square), or click to drop one of the default size.',
   points: 'Click to place points. Double click or Enter to finish, Backspace removes the last point, Esc cancels.'
 };
@@ -61,7 +77,8 @@ const HINTS = {
 
 /** @type {import('../../source/src/core/shape-art.js').Art} */
 let art = normalizeArt({ name: 'new-prop' });
-/** @type {{kind: 'shape', index: number} | {kind: 'anchor', name: string} | null} */
+/** Selected shapes (their indexes, ascending) or one anchor. */
+/** @type {{kind: 'shape', indexes: number[]} | {kind: 'anchor', name: string} | null} */
 let selection = null;
 let tool = 'select';
 let frame = 0;
@@ -123,7 +140,16 @@ const ui = {
 // ---- Helpers ----
 
 const snapStep = () => Number(ui.snap.value);
-const selectedShape = () => (selection?.kind === 'shape' ? art.shapes[selection.index] ?? null : null);
+const selectedIndexes = () => (selection?.kind === 'shape' ? selection.indexes : []);
+const selectedShapes = () => selectedIndexes().map((i) => art.shapes[i]);
+/** The selected shape when it is the only one (its own handles and points can be edited). */
+const selectedShape = () => (selectedIndexes().length === 1 ? selectedShapes()[0] : null);
+/** @param {number[]} indexes Ascending. */
+function selectShapes(indexes) {
+  selection = indexes.length ? { kind: 'shape', indexes } : null;
+}
+/** The box around the selected shapes when there are several, or null. */
+const selectedBox = () => (selectedIndexes().length > 1 ? groupBox(selectedShapes().map((s) => geometryAt(s, frame))) : null);
 const isTyping = (/** @type {EventTarget | null} */ t) => t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement;
 
 /** @param {string} text @param {'ok' | 'error' | ''} [kind] */
@@ -177,7 +203,7 @@ function travel(step) {
   if (at < 0 || at >= history.length) return;
   historyAt = at;
   art = normalizeArt(JSON.parse(history[at]));
-  if (selection?.kind === 'shape' && selection.index >= art.shapes.length) selection = null;
+  if (selection?.kind === 'shape') selectShapes(selection.indexes.filter((i) => i < art.shapes.length));
   if (selection?.kind === 'anchor' && !art.anchors[selection.name]) selection = null;
   frame = Math.min(frame, art.frames - 1);
   refresh();
@@ -200,27 +226,24 @@ function setArt(next) {
 
 // ---- Shape actions ----
 
-/** @param {import('../../source/src/core/shape-art.js').Shape} shape */
-function addShape(shape) {
-  art.shapes.push(shape);
-  selection = { kind: 'shape', index: art.shapes.length - 1 };
+/** Add shapes on top and select them. @param {import('../../source/src/core/shape-art.js').Shape[]} shapes */
+function addShapes(...shapes) {
+  if (!shapes.length) return;
+  const first = art.shapes.length;
+  art.shapes.push(...shapes);
+  selectShapes(shapes.map((_, i) => first + i));
   commit();
 }
 
 /** @type {Record<string, () => void>} */
 const ACTIONS = {
-  duplicate() {
-    const s = selectedShape();
-    if (s) addShape({ ...structuredClone(s), x: s.x + 6, y: s.y + 6, poses: s.poses.map((p) => p && { ...structuredClone(p), x: p.x + 6, y: p.y + 6 }) });
-  },
-  mirror() {
-    const s = selectedShape();
-    if (s) addShape(mirrorCopy(s, art.frames));
-  },
+  duplicate: () => addShapes(...selectedShapes().map((s) => duplicateShape(s, DUPLICATE_OFFSET))),
+  mirror: () => addShapes(...selectedShapes().map((s) => mirrorCopy(s, art.frames))),
   up: () => reorder(1),
   down: () => reorder(-1),
   delete() {
-    if (selection?.kind === 'shape') art.shapes.splice(selection.index, 1);
+    const gone = selectedShapes();
+    if (gone.length) art.shapes = art.shapes.filter((s) => !gone.includes(s));
     else if (selection?.kind === 'anchor') delete art.anchors[selection.name];
     else return;
     selection = null;
@@ -263,21 +286,16 @@ const ACTIONS = {
     commit();
   },
   'reset-pose'() {
-    const s = selectedShape();
-    if (!s || frame === 0) return;
-    s.poses[frame - 1] = null;
+    if (frame === 0) return;
+    for (const s of selectedShapes()) s.poses[frame - 1] = null;
     commit();
   }
 };
 
-/** Move the selected shape one step up (towards the top) or down the drawing order. @param {number} step */
+/** Move the selected shapes one step up (towards the top) or down the drawing order. @param {number} step */
 function reorder(step) {
   if (selection?.kind !== 'shape') return;
-  const to = selection.index + step;
-  if (to < 0 || to >= art.shapes.length) return;
-  const [s] = art.shapes.splice(selection.index, 1);
-  art.shapes.splice(to, 0, s);
-  selection = { kind: 'shape', index: to };
+  selectShapes(reorderShapes(art.shapes, selection.indexes, step));
   commit();
 }
 
@@ -289,7 +307,7 @@ function setTool(name) {
 }
 
 function fitView() {
-  const reach = Math.max(art.radius * 1.3, ...art.shapes.map((s) => Math.hypot(s.x, s.y) + extent(s) + s.lineWidth / 2));
+  const reach = Math.max(art.radius * 1.3, ...art.shapes.map((s) => Math.hypot(s.x, s.y) + Math.hypot(s.offsetX, s.offsetY) + extent(s) + s.lineWidth / 2));
   view.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (Math.min(stage.clientWidth, stage.clientHeight) * 0.45) / reach));
   view.panX = 0;
   view.panY = 0;
@@ -309,16 +327,21 @@ function finishDraft() {
     return refresh();
   }
   tool = 'select';
-  addShape(shapeFromPoints(type, pts, snapStep(), art.frames));
+  addShapes(shapeFromPoints(type, pts, snapStep(), art.frames));
 }
 
 // ---- Pointer input ----
 
-/** The handle (of the selected shape) or anchor under a screen point. @param {{x: number, y: number}} sp */
+/** The handle (of the selected shape or group) or anchor under a screen point. @param {{x: number, y: number}} sp */
 function grabAt(sp) {
   for (const [name, a] of Object.entries(art.anchors)) {
     const s = toScreen(a);
     if (Math.hypot(s.x - sp.x, s.y - sp.y) <= HANDLE_PX + 2) return { kind: 'anchor', name };
+  }
+  const box = selectedBox();
+  if (box) {
+    const s = toScreen(groupHandle(box, view.zoom));
+    return Math.hypot(s.x - sp.x, s.y - sp.y) <= HANDLE_PX + 2 ? { kind: 'turn', box } : null;
   }
   const shape = selectedShape();
   if (!shape) return null;
@@ -347,7 +370,12 @@ stage.addEventListener('pointerdown', (e) => {
     draft.pts.push(snapPoint(p));
     return refresh();
   }
-  const grab = grabAt(sp);
+  const adding = e.ctrlKey || e.metaKey; // Ctrl picks shapes, never handles
+  const grab = adding ? null : grabAt(sp);
+  if (grab?.kind === 'turn') {
+    drag = { mode: 'turn', box: grab.box, deg: 0, from: selectedShapes().map((s) => ({ shape: s, geometry: geometryAt(s, frame) })) };
+    return;
+  }
   if (grab?.kind === 'anchor') {
     selection = { kind: 'anchor', name: grab.name };
     drag = { mode: 'anchor', name: grab.name };
@@ -368,10 +396,13 @@ stage.addEventListener('pointerdown', (e) => {
   }
   const index = topShapeAt(art, p.x, p.y, HIT_PX / view.zoom, frame);
   if (index >= 0) {
-    selection = { kind: 'shape', index };
-    drag = { mode: 'move', start: p, applied: { x: 0, y: 0 } };
+    const inGroup = selectedIndexes().length > 1 && selectedIndexes().includes(index);
+    if (adding) selectShapes(toggleIndex(selectedIndexes(), index));
+    else if (!inGroup) selectShapes([index]);
+    // A click (no drag) on a shape of the group selects it alone.
+    if (selectedIndexes().includes(index)) drag = { mode: 'move', start: p, applied: { x: 0, y: 0 }, alone: inGroup && !adding ? index : null };
   } else {
-    selection = null;
+    if (!adding) selection = null;
     drag = { mode: 'pan', start: sp, pan: { x: view.panX, y: view.panY } };
   }
   refresh();
@@ -382,7 +413,7 @@ stage.addEventListener('pointermove', (e) => {
   const p = toArtPoint(sp);
   cursor = p;
   if (!drag) {
-    updateCursor(sp, p);
+    updateCursor(sp, p, e.ctrlKey || e.metaKey);
     if (draft) draw();
     return;
   }
@@ -400,10 +431,18 @@ stage.addEventListener('pointermove', (e) => {
   } else if (drag.mode === 'anchor') {
     art.anchors[drag.name] = snapPoint(p);
     syncAnchorForm();
-  } else if (drag.mode === 'move' && shape) {
+  } else if (drag.mode === 'turn') {
+    // Always from where the drag started, so small steps never add up rounding errors.
+    drag.deg = groupTurn(drag.box, p.x, p.y, e.shiftKey);
+    for (const { shape: s, geometry } of drag.from) setGeometry(s, frame, turnAround(geometry, drag.box, drag.deg));
+    syncForm();
+  } else if (drag.mode === 'move') {
     const want = { x: snapTo(p.x - drag.start.x, snapStep()), y: snapTo(p.y - drag.start.y, snapStep()) };
-    moveShape(shape, frame, want.x - drag.applied.x, want.y - drag.applied.y, e.altKey);
+    const [dx, dy] = [want.x - drag.applied.x, want.y - drag.applied.y];
+    if (!dx && !dy) return;
+    for (const s of selectedShapes()) moveShape(s, frame, dx, dy, e.altKey);
     drag.applied = want;
+    drag.alone = null;
     syncForm();
   } else if (drag.mode === 'handle' && shape) {
     const g = geometryAt(shape, frame);
@@ -420,8 +459,9 @@ stage.addEventListener('pointerup', () => {
   drag = null;
   if (done.mode === 'box') {
     tool = 'select';
-    return addShape(shapeFromBox(done.type, done.a, done.b, snapStep(), art.frames));
+    return addShapes(shapeFromBox(done.type, done.a, done.b, snapStep(), art.frames));
   }
+  if (done.mode === 'move' && done.alone !== null) selectShapes([done.alone]);
   if (done.mode !== 'pan') commit();
   else draw();
 });
@@ -455,10 +495,10 @@ stage.addEventListener(
   { passive: false }
 );
 
-/** @param {{x: number, y: number}} sp @param {{x: number, y: number}} p */
-function updateCursor(sp, p) {
+/** @param {{x: number, y: number}} sp @param {{x: number, y: number}} p @param {boolean} adding Ctrl held: picks shapes, not handles. */
+function updateCursor(sp, p, adding) {
   if (tool !== 'select') stage.style.cursor = 'crosshair';
-  else if (grabAt(sp)) stage.style.cursor = 'pointer';
+  else if (!adding && grabAt(sp)) stage.style.cursor = 'pointer';
   else stage.style.cursor = topShapeAt(art, p.x, p.y, HIT_PX / view.zoom, frame) >= 0 ? 'move' : 'grab';
 }
 
@@ -486,6 +526,11 @@ window.addEventListener('keydown', (e) => {
   if (ctrl && key === 'd') {
     e.preventDefault();
     return ACTIONS.duplicate();
+  }
+  if (ctrl && key === 'a') {
+    e.preventDefault();
+    selectShapes(art.shapes.map((_, i) => i));
+    return refresh();
   }
   if (ctrl) return;
   if (draft) {
@@ -518,8 +563,8 @@ window.addEventListener('keydown', (e) => {
   if (nudge) {
     e.preventDefault();
     const step = (snapStep() || 1) * (e.shiftKey ? 10 : 1);
-    const shape = selectedShape();
-    if (shape) moveShape(shape, frame, nudge[0] * step, nudge[1] * step, e.altKey);
+    const shapes = selectedShapes();
+    if (shapes.length) for (const s of shapes) moveShape(s, frame, nudge[0] * step, nudge[1] * step, e.altKey);
     else if (selection?.kind === 'anchor') {
       const a = art.anchors[selection.name];
       art.anchors[selection.name] = { x: a.x + nudge[0] * step, y: a.y + nudge[1] * step };
@@ -533,10 +578,12 @@ window.addEventListener('keydown', (e) => {
 const isBox = (/** @type {any} */ s) => !POINT_TYPES.includes(s.type);
 const hasTexture = (/** @type {any} */ s) => s.type !== 'line' && s.texture.kind !== 'none';
 
+const OFFSET_HELP = 'Moves the shape along its own axes, which turn with its rotation. It rotates around X, Y.';
+
 /**
  * Every field of the shape form. geo: geometry that each frame can pose (edited in the current
  * frame); the rest is shared by all frames.
- * @type {{key: string, label: string, kind: string, geo?: boolean, min?: number, max?: number, step?: number, options?: string[], noNone?: boolean, show?: (s: any) => boolean}[]}
+ * @type {{key: string, label: string, kind: string, geo?: boolean, min?: number, max?: number, step?: number, options?: string[], title?: string, noNone?: boolean, show?: (s: any) => boolean}[]}
  */
 const FIELDS = [
   { key: 'type', label: 'Type', kind: 'select', options: BOX_TYPES, show: isBox },
@@ -545,6 +592,8 @@ const FIELDS = [
   { key: 'part', label: 'Part', kind: 'text' },
   { key: 'x', label: 'X', kind: 'number', geo: true, step: 0.5 },
   { key: 'y', label: 'Y', kind: 'number', geo: true, step: 0.5 },
+  { key: 'offsetX', label: 'Offset X', kind: 'number', geo: true, step: 0.5, title: OFFSET_HELP },
+  { key: 'offsetY', label: 'Offset Y', kind: 'number', geo: true, step: 0.5, title: OFFSET_HELP },
   { key: 'w', label: 'Width', kind: 'number', geo: true, min: 1, step: 0.5, show: isBox },
   { key: 'h', label: 'Height', kind: 'number', geo: true, min: 1, step: 0.5, show: (s) => s.type === 'ellipse' || s.type === 'rect' },
   { key: 'rotation', label: 'Rotation', kind: 'range', geo: true, min: -180, max: 180, step: 1 },
@@ -571,31 +620,46 @@ function setPath(obj, path, value) {
   keys.reduce((o, k) => o[k], obj)[last] = value;
 }
 
-/** @type {{field: typeof FIELDS[number], row: HTMLElement, read: () => unknown, write: (v: any) => void}[]} */
+/** write shows a value; mixed shows MIXED_TEXT (the selected shapes differ), starting from the first one's value. */
+/** @type {{field: typeof FIELDS[number], row: HTMLElement, read: () => unknown, write: (v: any) => void, mixed: (first: any) => void}[]} */
 const formRows = [];
 
-/** Build the shape form once; syncForm fills it in for the selected shape. */
+/** The entry a list shows while the selected shapes differ: it cannot be picked. */
+const mixedOption = () => Object.assign(new Option(MIXED_TEXT, MIXED_TEXT), { hidden: true, disabled: true });
+
+/** Build the shape form once; syncForm fills it in for the selected shapes. */
 function buildForm() {
   for (const field of FIELDS) {
     const row = document.createElement('div');
     row.className = field.kind === 'check' ? 'row check' : 'row';
     const label = document.createElement('span');
     label.textContent = field.label;
+    if (field.title) row.title = field.title;
     row.append(label);
     /** @type {() => unknown} */ let read;
     /** @type {(v: any) => void} */ let write;
+    /** @type {(first: any) => void} */ let mixed;
     if (field.kind === 'text') {
       const input = Object.assign(document.createElement('input'), { type: 'text', spellcheck: false, maxLength: 40 });
       if (field.key === 'part') input.setAttribute('list', 'part-names');
       row.append(input);
       read = () => input.value;
-      write = (v) => (input.value = v);
+      write = (v) => {
+        input.value = v;
+        input.placeholder = '';
+      };
+      mixed = () => {
+        input.value = '';
+        input.placeholder = MIXED_TEXT;
+      };
     } else if (field.kind === 'number') {
       const input = Object.assign(document.createElement('input'), { type: 'number', step: String(field.step ?? 1) });
       if (field.min !== undefined) input.min = String(field.min);
       row.append(input);
       read = () => input.valueAsNumber;
       write = (v) => (input.value = String(Math.round(v * 100) / 100));
+      mixed = () => (input.value = '');
+      input.placeholder = MIXED_TEXT; // only shows while empty
     } else if (field.kind === 'range') {
       const range = Object.assign(document.createElement('input'), { type: 'range', min: String(field.min), max: String(field.max), step: String(field.step) });
       const num = Object.assign(document.createElement('input'), { type: 'number', step: String(field.step) });
@@ -604,20 +668,35 @@ function buildForm() {
       row.append(range, num);
       read = () => num.valueAsNumber;
       write = (v) => (range.value = num.value = String(Math.round(v * 100) / 100));
+      mixed = (first) => {
+        range.value = String(first);
+        num.value = '';
+      };
+      num.placeholder = MIXED_TEXT; // only shows while empty
     } else if (field.kind === 'check') {
       const input = Object.assign(document.createElement('input'), { type: 'checkbox' });
       row.append(input);
       read = () => input.checked;
-      write = (v) => (input.checked = v);
+      write = (v) => {
+        input.checked = v;
+        input.indeterminate = false;
+      };
+      mixed = () => {
+        input.checked = false;
+        input.indeterminate = true; // drawn as a dash
+      };
     } else if (field.kind === 'select') {
       const select = document.createElement('select');
+      select.append(mixedOption());
       for (const o of field.options ?? []) select.append(new Option(o, o));
       row.append(select);
       read = () => select.value;
       write = (v) => (select.value = v);
+      mixed = () => (select.value = MIXED_TEXT);
     } else {
       // paint: none, a color, or the object's own color (tint), darker or lighter by a shade
       const mode = document.createElement('select');
+      mode.append(mixedOption());
       if (!field.noNone) mode.append(new Option('None', 'none'));
       mode.append(new Option('Color', 'color'), new Option('Crab color', TINT));
       const color = Object.assign(document.createElement('input'), { type: 'color', value: '#000000' });
@@ -645,11 +724,16 @@ function buildForm() {
         else if (v) color.value = v;
         show();
       };
+      mixed = (first) => {
+        write(first); // picking Color or Crab color starts from the first shape's
+        mode.value = MIXED_TEXT;
+        show();
+      };
     }
     row.addEventListener('input', () => applyField(field, read()));
     row.addEventListener('change', () => commit());
     ui.props.append(row);
-    formRows.push({ field, row, read, write });
+    formRows.push({ field, row, read, write, mixed });
   }
   const reset = Object.assign(document.createElement('button'), { textContent: 'Same as frame 1', title: 'Drop this frame’s pose of the shape' });
   reset.dataset.action = 'reset-pose';
@@ -657,50 +741,58 @@ function buildForm() {
   ui.props.append(reset);
 }
 
-/** @param {typeof FIELDS[number]} field @param {unknown} value */
+/** Give every selected shape this value. @param {typeof FIELDS[number]} field @param {unknown} value */
 function applyField(field, value) {
-  const s = selectedShape();
-  if (!s || (typeof value === 'number' && !Number.isFinite(value))) return;
+  const shapes = selectedShapes();
+  if (!shapes.length || (typeof value === 'number' && !Number.isFinite(value))) return;
   if (field.key === 'animated') {
-    setAnimated(s, /** @type {boolean} */ (value));
+    for (const s of shapes) setAnimated(s, /** @type {boolean} */ (value));
     syncForm();
     renderLayers();
     renderFrames();
     return draw();
   }
   if (field.key === 'type') {
-    convertShape(s, /** @type {string} */ (value));
+    for (const s of shapes) convertShape(s, /** @type {string} */ (value));
     syncForm();
     renderLayers();
     return draw();
   }
-  if (field.geo) {
-    const g = geometryAt(s, frame);
-    setPath(g, field.key, value);
-    setGeometry(s, frame, g);
-  } else setPath(s, field.key, value);
+  for (const s of shapes) {
+    if (field.geo) {
+      const g = geometryAt(s, frame);
+      setPath(g, field.key, value);
+      setGeometry(s, frame, g);
+    } else setPath(s, field.key, value);
+  }
   if (field.key === 'texture.kind' || field.key === 'part') syncForm();
   draw();
   if (field.key === 'name' || field.key === 'part' || field.key === 'fill') renderLayers();
 }
 
+/** Fill the form in: only the fields every selected shape has. */
 function syncForm() {
-  const s = selectedShape();
-  ui.props.querySelectorAll('.row, button').forEach((el) => ((/** @type {HTMLElement} */ (el)).hidden = !s));
-  if (!s) {
+  const shapes = selectedShapes();
+  ui.props.querySelectorAll('.row, button').forEach((el) => ((/** @type {HTMLElement} */ (el)).hidden = !shapes.length));
+  if (!shapes.length) {
     ui.propsFrame.textContent = selection?.kind === 'anchor' ? '' : 'nothing selected';
     return;
   }
-  const g = geometryAt(s, frame);
-  ui.propsFrame.textContent = art.frames > 1 ? `${s.type} · position in frame ${frame + 1}, look in all frames` : s.type;
-  for (const { field, row, write } of formRows) {
-    const visible = !field.show || field.show(s);
+  const geometries = shapes.map((s) => geometryAt(s, frame));
+  const what = shapes.length > 1 ? `${shapes.length} shapes` : shapes[0].type;
+  ui.propsFrame.textContent = art.frames > 1 ? `${what} · position in frame ${frame + 1}, look in all frames` : what;
+  for (const { field, row, write, mixed } of formRows) {
+    const visible = shapes.every((s) => !field.show || field.show(s));
     row.hidden = !visible;
-    if (visible && !row.contains(document.activeElement)) write(field.key === 'animated' ? isAnimated(s) : getPath(field.geo ? g : s, field.key));
+    if (!visible || row.contains(document.activeElement)) continue;
+    const values = shapes.map((s, i) => (field.key === 'animated' ? isAnimated(s) : getPath(field.geo ? geometries[i] : s, field.key)));
+    const value = commonValue(values);
+    if (value === MIXED) mixed(values[0]);
+    else write(value);
   }
   const reset = /** @type {HTMLButtonElement} */ ($('reset-pose'));
   reset.hidden = frame === 0;
-  reset.disabled = !s.poses[frame - 1];
+  reset.disabled = !shapes.some((s) => s.poses[frame - 1]);
 }
 
 // ---- Lists ----
@@ -711,11 +803,11 @@ function renderLayers() {
   for (let i = art.shapes.length - 1; i >= 0; i--) {
     const s = art.shapes[i];
     const b = document.createElement('button');
-    b.className = selection?.kind === 'shape' && selection.index === i ? 'on' : '';
+    b.className = selectedIndexes().includes(i) ? 'on' : '';
     const dot = document.createElement('span');
     dot.className = 'dot';
     const fill = s.fill ?? s.stroke;
-    dot.style.background = resolveColor(fill, tint) ?? 'transparent';
+    dot.style.background = resolveColor(fill, artTint()) ?? 'transparent';
     const label = document.createElement('span');
     label.textContent = shapeLabel(s);
     const tag = document.createElement('span');
@@ -723,8 +815,8 @@ function renderLayers() {
     tag.textContent = [s.type, s.part && s.part !== label.textContent ? s.part : ''].filter(Boolean).join(' · ');
     b.append(dot, label, tag);
     if (isAnimated(s)) b.append(Object.assign(document.createElement('span'), { className: 'anim', textContent: '~', title: 'Moves in the animation' }));
-    b.addEventListener('click', () => {
-      selection = { kind: 'shape', index: i };
+    b.addEventListener('click', (e) => {
+      selectShapes(e.ctrlKey || e.metaKey ? toggleIndex(selectedIndexes(), i) : [i]);
       refresh();
     });
     ui.layers.append(b);
@@ -818,12 +910,12 @@ function renderSwatches() {
 /** Update every panel and redraw. */
 function refresh() {
   document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.tool === tool));
-  const shape = selectedShape();
-  for (const a of ['duplicate', 'mirror', 'up', 'down']) /** @type {HTMLButtonElement} */ (document.querySelector(`[data-action=${a}]`)).disabled = !shape;
+  const count = selectedIndexes().length;
+  for (const a of ['duplicate', 'mirror', 'up', 'down']) /** @type {HTMLButtonElement} */ (document.querySelector(`[data-action=${a}]`)).disabled = !count;
   /** @type {HTMLButtonElement} */ (document.querySelector('[data-action=delete]')).disabled = !selection;
   /** @type {HTMLButtonElement} */ (document.querySelector('[data-action=undo]')).disabled = historyAt <= 0;
   /** @type {HTMLButtonElement} */ (document.querySelector('[data-action=redo]')).disabled = historyAt >= history.length - 1;
-  ui.hint.textContent = tool === 'select' ? HINTS.select : BOX_TOOLS.includes(tool) ? HINTS.box : HINTS.points;
+  ui.hint.textContent = tool === 'select' ? (count > 1 ? HINTS.group : HINTS.select) : BOX_TOOLS.includes(tool) ? HINTS.box : HINTS.points;
   if (document.activeElement !== ui.radius) ui.radius.value = String(art.radius);
   const dirty = snapshot() !== savedJson;
   document.title = `${dirty ? '• ' : ''}${art.name} - Shape editor`;
@@ -901,20 +993,66 @@ function drawGrid() {
 function drawFrame(f, alpha) {
   const o = origin();
   sctx.globalAlpha = alpha;
-  drawArt(sctx, art, { x: o.x, y: o.y, size: art.radius * view.zoom, tint, frame: f });
+  drawArt(sctx, art, { x: o.x, y: o.y, size: art.radius * view.zoom, tint: artTint(), frame: f });
+  sctx.globalAlpha = 1;
+}
+
+/** The chain ring goes around the crab: show it faintly under the design, at the size it has there. */
+function drawCrabGuide() {
+  if (propOf() !== 'chain-ring') return;
+  const o = origin();
+  sctx.globalAlpha = GUIDE_ALPHA;
+  drawCrabArt(sctx, CRAB_SHAPES, { x: o.x, y: o.y, r: art.radius * view.zoom, facing: 0, tint, armed: false });
   sctx.globalAlpha = 1;
 }
 
 function drawSelection() {
+  for (const s of selectedShapes()) drawOutline(geometryAt(s, frame));
   const shape = selectedShape();
-  if (!shape) return;
-  const g = geometryAt(shape, frame);
+  if (shape) for (const h of handlesOf(geometryAt(shape, frame), view.zoom)) drawHandle(h);
+  if (shape) drawPivot(geometryAt(shape, frame));
+  // While turning, the box turns with the shapes.
+  const box = drag?.mode === 'turn' ? drag.box : selectedBox();
+  if (box) drawGroupBox(box, drag?.mode === 'turn' ? drag.deg : 0);
+}
+
+/** With an offset: the point the shape turns around, joined to its center. @param {import('../../source/src/core/shape-art.js').Shape} g */
+function drawPivot(g) {
+  if (!g.offsetX && !g.offsetY) return;
+  const p = toScreen(g);
+  const c = toScreen(toArt(g, 0, 0));
+  sctx.strokeStyle = ACCENT;
+  sctx.lineWidth = 1;
+  sctx.beginPath();
+  sctx.moveTo(c.x, c.y);
+  sctx.lineTo(p.x, p.y);
+  sctx.moveTo(p.x - HANDLE_PX, p.y);
+  sctx.lineTo(p.x + HANDLE_PX, p.y);
+  sctx.moveTo(p.x, p.y - HANDLE_PX);
+  sctx.lineTo(p.x, p.y + HANDLE_PX);
+  sctx.stroke();
+}
+
+/** The box around a group and its rotate handle. @param {ReturnType<typeof groupBox>} box @param {number} deg */
+function drawGroupBox(box, deg) {
+  const c = toScreen(box);
+  sctx.save();
+  sctx.translate(c.x, c.y);
+  sctx.rotate((deg * Math.PI) / 180);
+  sctx.strokeStyle = ACCENT;
+  sctx.lineWidth = 1;
+  sctx.strokeRect((-box.w * view.zoom) / 2, (-box.h * view.zoom) / 2, box.w * view.zoom, box.h * view.zoom);
+  sctx.restore();
+  drawHandle({ kind: 'rotate', ...turnPoint(groupHandle(box, view.zoom), box, deg) });
+}
+
+/** @param {import('../../source/src/core/shape-art.js').Shape} g */
+function drawOutline(g) {
   const o = origin();
   sctx.save();
   sctx.translate(o.x, o.y);
   sctx.scale(view.zoom, view.zoom);
-  sctx.translate(g.x, g.y);
-  sctx.rotate((g.rotation * Math.PI) / 180);
+  enterShape(sctx, g);
   tracePath(sctx, g);
   sctx.restore();
   sctx.strokeStyle = ACCENT;
@@ -922,17 +1060,19 @@ function drawSelection() {
   sctx.setLineDash([5, 4]);
   sctx.stroke();
   sctx.setLineDash([]);
-  for (const h of handlesOf(g, view.zoom)) {
-    const s = toScreen(h);
-    sctx.fillStyle = h.kind === 'rotate' ? STAGE_BG : ACCENT;
-    sctx.strokeStyle = ACCENT;
-    sctx.lineWidth = 1.5;
-    sctx.beginPath();
-    if (h.kind === 'size') sctx.rect(s.x - HANDLE_PX / 2, s.y - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
-    else sctx.arc(s.x, s.y, HANDLE_PX / 2 + (h.kind === 'rotate' ? 1 : 0), 0, Math.PI * 2);
-    sctx.fill();
-    sctx.stroke();
-  }
+}
+
+/** @param {import('./edit.js').Handle} h */
+function drawHandle(h) {
+  const s = toScreen(h);
+  sctx.fillStyle = h.kind === 'rotate' ? STAGE_BG : ACCENT;
+  sctx.strokeStyle = ACCENT;
+  sctx.lineWidth = 1.5;
+  sctx.beginPath();
+  if (h.kind === 'size') sctx.rect(s.x - HANDLE_PX / 2, s.y - HANDLE_PX / 2, HANDLE_PX, HANDLE_PX);
+  else sctx.arc(s.x, s.y, HANDLE_PX / 2 + (h.kind === 'rotate' ? 1 : 0), 0, Math.PI * 2);
+  sctx.fill();
+  sctx.stroke();
 }
 
 function drawAnchors() {
@@ -984,6 +1124,7 @@ function draw() {
   sctx.fillStyle = STAGE_BG;
   sctx.fillRect(0, 0, stage.clientWidth, stage.clientHeight);
   drawGrid();
+  drawCrabGuide();
   if (art.frames > 1 && ui.onion.checked) drawFrame((frame - 1 + art.frames) % art.frames, 0.25);
   drawFrame(frame, 1);
   drawSelection();
@@ -1012,7 +1153,7 @@ function drawPreview() {
   const armed = ui.armed.checked || prop === 'knife';
   const look = lookOf(attacks, r, armed ? Number(ui.stretch.value) * 1.5 : 0);
   document.querySelectorAll('[data-move]').forEach((b) => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.move === attacks.move));
-  // One row per size. The crab (or, for the knife, the game's crab holding it) on the left facing
+  // One row per size. The crab (or, for the knife and the chain ring, the game's crab with it) on the left facing
   // right: room for the stab to reach out. Other props: the prop itself as the game draws it.
   const total = PREVIEW_SCALES.reduce((sum, s) => sum + s, 0);
   const x = ui.spin.checked ? w / 2 : w * PREVIEW_LEFT;
@@ -1022,15 +1163,17 @@ function drawPreview() {
     pctx.save();
     pctx.translate(x, y + row / 2); // the crab's knife is worked out around (0, 0)
     pctx.scale(scale, scale);
-    if (!prop || prop === 'knife') {
-      const crab = prop === 'knife' ? CRAB_SHAPES : art;
-      drawCrabArt(pctx, crab, { x: 0, y: 0, r, facing: look.facing, tint, knife: look.knife, armed, phase, knifeArt: prop === 'knife' ? art : undefined });
+    if (!prop || prop === 'knife' || prop === 'chain-ring') {
+      const crab = prop ? CRAB_SHAPES : art;
+      drawCrabArt(pctx, crab, { x: 0, y: 0, r, facing: look.facing, tint, knife: look.knife, armed, phase: prop === 'chain-ring' ? undefined : phase, knifeArt: prop === 'knife' ? art : undefined });
     }
     if (prop === 'knife') {
       // As in the trials (pointing down) and on a card.
       const kx = (w * 0.72 - x) / scale;
       drawKnifeArt(pctx, { x: kx, y: -PROP_KNIFE.trial / 2 }, { x: kx, y: PROP_KNIFE.trial / 2 }, tint, { art });
       drawKnifeArt(pctx, { x: kx + 26, y: -PROP_KNIFE.card / 2 }, { x: kx + 26, y: PROP_KNIFE.card / 2 }, tint, { art });
+    } else if (prop === 'chain-ring') {
+      drawChainRingArt(pctx, 0, 0, r, previewTime, { art, phase });
     } else if (prop === 'krill') {
       drawKrillArt(pctx, (w * 0.3 - x) / scale, 0, 9, true, tint, art);
       drawKrillArt(pctx, (w * 0.55 - x) / scale, 0, 9, false, tint, art);

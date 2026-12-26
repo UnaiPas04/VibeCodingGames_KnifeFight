@@ -361,3 +361,66 @@ test('a fully charged slash still hits a crab right next to the attacker', () =>
   }
   assert.ok(events.some((e) => e.type === 'hit' && e.mode === 'slash'));
 });
+
+/**
+ * A slash aimed this many seconds hits a crab at (d, 0); the attacker walks up meanwhile.
+ * @param {number} aimed
+ * @param {Partial<import('../source/src/entities/crab.js').Intent>} [victimIntent]
+ */
+function slashPush(aimed, victimIntent = {}) {
+  const [a, v] = pair(TOUCH);
+  v.aim = Math.PI / 2;
+  for (let i = 0; i < Math.round(aimed / DT); i++) updateCrab(a, { ...idleIntent(), preview: 'slash' }, DT, []);
+  /** @type {import('../source/src/entities/crab.js').GameEvent[]} */
+  const events = [];
+  updateCrab(a, { ...idleIntent(), slash: true }, DT, events);
+  let pushedSteps = 0;
+  for (let i = 0; i < 40; i++) {
+    resolveKnifeHits([a, v], events);
+    if (v.push) pushedSteps++;
+    else if (pushedSteps) break;
+    updateCrab(a, { ...idleIntent(), moveY: -1 }, DT, events);
+    updateCrab(v, { ...idleIntent(), aim: Math.PI / 2, ...(v.push ? victimIntent : {}) }, DT, events);
+  }
+  return { a, v, events, pushedSteps };
+}
+
+test('a slash hit pushes the victim away from where the slash started, further when charged', () => {
+  const quick = slashPush(0);
+  assert.ok(Math.abs(quick.v.x - TOUCH - ATTACKS.slash.push) < 1e-6, `pushed ${quick.v.x - TOUCH}`);
+  assert.ok(quick.a.y < 0 && Math.abs(quick.v.y) < 1e-6, 'the attacker moved; the push still goes from where it was');
+  assert.equal(quick.v.stun, 0, 'not lifted off the ground');
+  assert.ok(Math.abs(quick.pushedSteps * DT - ATTACKS.slash.pushTime) <= DT + 1e-9);
+  const full = slashPush(ATTACKS.slash.chargeTime);
+  assert.ok(Math.abs(full.v.x - TOUCH - ATTACKS.slash.push * (1 + ATTACKS.slash.chargePush)) < 1e-6);
+  for (const { events } of [quick, full]) assert.equal(events.filter((e) => e.type === 'hit' && e.mode === 'slash' && e.victim === 1).length, 1, 'one hit per slash');
+});
+
+test('a pushed crab cannot walk, but it aims and attacks', () => {
+  const still = slashPush(0);
+  const { v, events } = slashPush(0, { moveX: -1, moveY: 1, aim: 1, slash: true });
+  assert.deepEqual([v.x, v.y], [still.v.x, still.v.y], 'its controls do not move it');
+  assert.ok(events.some((e) => e.type === 'attack' && e.crab === 1), 'it attacked');
+  assert.equal(v.aim, 1);
+  updateCrab(v, { ...idleIntent(), moveY: 1 }, DT, []);
+  assert.ok(v.y > still.v.y, 'it walks again when the push ends');
+});
+
+test('a push stops at the arena wall; the dead are not pushed', () => {
+  const world = createWorld(bots(2));
+  const [a, v] = world.crabs;
+  Object.assign(v, { x: ARENA.x + ARENA.radius - v.r - 2, y: ARENA.y, aim: 0 });
+  Object.assign(a, { x: v.x - TOUCH, y: ARENA.y, aim: 0 });
+  const rng = createRng(1);
+  stepWorld(world, new Map([[0, { ...idleIntent(), slash: true }]]), DT, rng);
+  for (let i = 0; i < 30; i++) {
+    stepWorld(world, new Map(), DT, rng);
+    assert.ok(Math.hypot(v.x - ARENA.x, v.y - ARENA.y) <= ARENA.radius - v.r + 1e-6);
+  }
+  const [b, w] = pair(TOUCH);
+  w.hp = 0.1;
+  b.attack = { kind: 'slash', t: ATTACKS.slash.duration / 2, extend: ATTACKS.slash.extend, arc: ATTACKS.slash.arc };
+  resolveKnifeHits([b, w], []);
+  assert.equal(w.alive, false);
+  assert.equal(w.push, null);
+});

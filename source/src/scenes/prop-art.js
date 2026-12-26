@@ -1,22 +1,24 @@
 // Props drawn from their shape art (assets/art/<name>.json, made with npm run art): the knife (in
 // combat, in the trials and on knife cards), the krill (trial prizes, the fishing and pairs krill,
-// krill cards, the heal krill in the arena), the claw (claw cards, the fury claw in the arena) and
-// the chains and bubble card icons. Tint shapes take the color the game gives: the player's color
+// krill cards, the heal krill in the arena), the claw (claw cards, the fury claw in the arena), the
+// chain ring (around a chained crab in combat) and the chains and bubble card icons. Tint shapes take the color the game gives: the player's color
 // on a knife, the krill, card or pickup color on the rest.
 // What each design must name (anchors) is in PROPS; the shape editor reads it too.
 
 import bubbleDesign from '../../assets/art/bubble.json' with { type: 'json' };
+import chainRingDesign from '../../assets/art/chain-ring.json' with { type: 'json' };
 import chainsDesign from '../../assets/art/chains.json' with { type: 'json' };
 import clawDesign from '../../assets/art/claw.json' with { type: 'json' };
 import knifeDesign from '../../assets/art/knife.json' with { type: 'json' };
 import krillDesign from '../../assets/art/krill.json' with { type: 'json' };
-import { TRIALS } from '../config.js';
-import { normalizeArt } from '../core/shape-art.js';
+import { CARDS, TRIALS } from '../config.js';
+import { normalizeArt, phaseAt } from '../core/shape-art.js';
 import { drawArt } from '../core/shape-art-draw.js';
 
 /** The prop designs the game draws (checked at load: a broken file fails right away, clearly). */
 export const PROP_ART = {
   bubble: normalizeArt(bubbleDesign),
+  'chain-ring': normalizeArt(chainRingDesign),
   chains: normalizeArt(chainsDesign),
   claw: normalizeArt(clawDesign),
   knife: normalizeArt(knifeDesign),
@@ -26,12 +28,18 @@ export const PROP_ART = {
 /** @typedef {keyof typeof PROP_ART} PropName */
 
 /**
- * What each prop design is for, and the anchors it needs (shown in the shape editor).
- * @type {Record<PropName, {anchors: string[], note: string}>}
+ * What each prop design is for, the anchors it needs (shown in the shape editor) and, when the game
+ * always draws it in the same color, that tint.
+ * @type {Record<PropName, {anchors: string[], note: string, tint?: string}>}
  */
 export const PROPS = {
   bubble: { anchors: [], note: 'Bubble card icon. Art units are card pixels; tint shapes take the card color.' },
-  chains: { anchors: [], note: 'Chains card icon. Art units are card pixels; tint shapes take the card color.' },
+  'chain-ring': {
+    anchors: [],
+    note: 'Ring around a chained crab in combat, drawn over it (it does not turn with the crab). art.radius = the crab body; key frames play in a loop. Tint shapes take the chains card color.',
+    tint: CARDS.kinds.chains.color
+  },
+  chains: { anchors: [], note: 'Chains card icon (the ring in combat is chain-ring). Art units are card pixels; tint shapes take the card color.' },
   claw: { anchors: [], note: 'Claw: card icon (one per claw; art units are card pixels) and the fury claw that drops in the arena (art.radius = its pickup radius). Tint shapes take the card or pickup color.' },
   knife: {
     anchors: ['base', 'tip'],
@@ -86,6 +94,19 @@ export function drawKrillArt(ctx, x, y, r, won, color = TRIALS.gold, art = PROP_
   } else ctx.globalAlpha *= UNWON.alpha;
   drawArt(ctx, art, { x, y, size: r, tint: won ? color : UNWON.tint });
   ctx.restore();
+}
+
+/**
+ * The ring of chains around a chained crab, in the chains card color; its key frames play in a loop.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x
+ * @param {number} y
+ * @param {number} r The crab's body radius (the design's radius maps to it).
+ * @param {number} time Seconds, for the animation.
+ * @param {{art?: import('../core/shape-art.js').Art, phase?: import('../core/shape-art.js').Phase}} [look] phase: that moment instead of time's.
+ */
+export function drawChainRingArt(ctx, x, y, r, time, { art = PROP_ART['chain-ring'], phase = phaseAt(art, time) } = {}) {
+  drawArt(ctx, art, { x, y, size: r, tint: PROPS['chain-ring'].tint, phase });
 }
 
 /**

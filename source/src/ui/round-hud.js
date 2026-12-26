@@ -3,11 +3,25 @@
 // ranking, then the pick order and who took what during the card pick (the cards: ui/card-picker.js).
 // Shared by the local and the online match scenes. Its elements are in index.html.
 
-import { CARDS, ROUNDS } from '../config.js';
+import { CARDS, ROUNDS, TRIAL_PANEL } from '../config.js';
+import { CRAB_SHAPES, drawCrabArt } from '../scenes/crab-art.js';
 import { cardOf, cardTurn, turnTimeLeft } from '../systems/cards.js';
 import { combatTimeLeft } from '../systems/match.js';
 import { trialPlayer, trialRanking } from '../systems/trial.js';
-import { cardName } from './card-picker.js';
+import { cardName } from './card-view.js';
+
+/** A small picture of a crab in its color. @param {string} tint */
+function crabPicture(tint) {
+  const { crabRadius, crabSize } = TRIAL_PANEL;
+  const scale = 2; // drawn at twice the size: sharp on high-density screens
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = crabSize * scale;
+  canvas.style.width = canvas.style.height = `${crabSize}px`;
+  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+  ctx.scale(scale, scale);
+  drawCrabArt(ctx, CRAB_SHAPES, { x: crabSize / 2, y: crabSize / 2, r: crabRadius, facing: 0, tint, armed: false });
+  return canvas;
+}
 
 /** @param {import('../main.js').Game} game */
 export function createRoundHud(game) {
@@ -18,24 +32,27 @@ export function createRoundHud(game) {
   let shown = '';
 
   /**
-   * One row of the panel: the crab's color, its name and its progress (or place).
+   * One row of the panel: the place, the crab, its name and its progress (or place).
    * @param {import('../systems/match.js').Match} match
    * @param {number} id
    * @param {number} selfId
+   * @param {number} place From 1.
    * @param {string} status
    */
-  function row(match, id, selfId, status) {
+  function row(match, id, selfId, place, status) {
     const crab = match.world.crabs[id];
     const li = document.createElement('li');
-    li.style.setProperty('--player', crab.color);
     li.classList.toggle('me', id === selfId);
+    const number = document.createElement('span');
+    number.className = 'place';
+    number.textContent = String(place);
     const who = document.createElement('span');
     who.className = 'who';
     who.textContent = id === selfId ? game.t('net.player-you', { name: crab.name }) : crab.name;
     const score = document.createElement('span');
     score.className = 'score';
     score.textContent = status;
-    li.append(who, score);
+    li.append(number, crabPicture(crab.color), who, score);
     return li;
   }
 
@@ -53,6 +70,7 @@ export function createRoundHud(game) {
     shown = key;
     timer.hidden = true;
     panel.hidden = false;
+    panel.classList.add('card-pick');
     game.ui.set('trial-title', game.t('card.title'));
     const name = turn === null ? '' : (match.world.crabs[turn]?.name ?? '');
     game.ui.set(
@@ -60,10 +78,13 @@ export function createRoundHud(game) {
       turn === null ? game.t('round.back-to-combat', { s: left }) : turn === selfId ? game.t('card.your-turn', { s: left }) : game.t('card.turn-of', { name, s: left })
     );
     list.replaceChildren(
-      ...deal.order.map((id) => {
+      ...deal.order.map((id, i) => {
         const card = cardOf(deal, id);
-        const status = card ? cardName(game, card) : game.t(id === turn ? 'card.picking' : 'card.waiting');
-        return row(match, id, selfId, status);
+        const status = card ? cardName(game.t, card) : game.t(id === turn ? 'card.picking' : 'card.waiting');
+        const li = row(match, id, selfId, i + 1, status);
+        li.classList.toggle('picking', id === turn);
+        li.classList.toggle('picked', card !== null);
+        return li;
       })
     );
   }
@@ -85,6 +106,7 @@ export function createRoundHud(game) {
       const key = `${game.i18n.language}|${match.phase}|${Math.ceil(left)}|${order.join(',')}|${progress}`;
       if (key === shown) return;
       shown = key;
+      panel.classList.remove('card-pick');
 
       timer.hidden = match.phase !== 'combat' || !match.kinds.length;
       game.ui.set('round-timer', game.t('round.next-trial', { s: Math.ceil(left) }));
@@ -103,7 +125,7 @@ export function createRoundHud(game) {
         ...order.map((id, i) => {
           const p = trialPlayer(trial, id);
           const placed = match.phase === 'ranking' || done.includes(id);
-          return row(match, id, selfId, placed ? game.t('trial.place', { n: i + 1 }) : game.t('trial.score', { score: p?.score ?? 0, goal: trial.goal }));
+          return row(match, id, selfId, i + 1, placed ? game.t('trial.place', { n: i + 1 }) : game.t('trial.score', { score: p?.score ?? 0, goal: trial.goal }));
         })
       );
     },

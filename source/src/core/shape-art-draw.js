@@ -57,6 +57,17 @@ export function resolveColor(value, tint) {
 }
 
 /**
+ * Move the canvas into the shape's own frame: its center (offset included), turned with it.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('./shape-art.js').Shape} s
+ */
+export function enterShape(ctx, s) {
+  ctx.translate(s.x, s.y);
+  ctx.rotate(s.rotation * DEG);
+  if (s.offsetX || s.offsetY) ctx.translate(s.offsetX, s.offsetY);
+}
+
+/**
  * Draw one shape, in art units (the caller sets the transform).
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('./shape-art.js').Shape} s
@@ -64,8 +75,7 @@ export function resolveColor(value, tint) {
  */
 export function drawShape(ctx, s, tint) {
   ctx.save();
-  ctx.translate(s.x, s.y);
-  ctx.rotate(s.rotation * DEG);
+  enterShape(ctx, s);
   ctx.globalAlpha *= s.opacity;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';

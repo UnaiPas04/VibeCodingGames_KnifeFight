@@ -5,7 +5,9 @@
 // - Live reload: HTML pages reload when a file under the root changes (disable with --no-live).
 // - If the port is already serving this game, it reports the URL and exits instead of failing.
 //
-// Usage: node tools/dev-server.mjs [--port 5180] [--root source] [--no-live]
+// - --mount <folder>: also serves a tool page from outside the root, at /__tool/ (and / opens it).
+//
+// Usage: node tools/dev-server.mjs [--port 5180] [--root source] [--mount folder] [--no-live]
 
 import { createReadStream, existsSync, statSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
@@ -20,6 +22,8 @@ const option = (name, fallback) => {
 const PORT = Number(option('port', process.env.PORT ?? 5180));
 const HOST = '127.0.0.1';
 const ROOT = resolve(option('root', 'source'));
+const MOUNT = option('mount', '') && resolve(option('mount', ''));
+const MOUNT_URL = '/__tool/';
 const LIVE = !args.includes('--no-live');
 const MARKER = 'x-web-2d-games-dev';
 
@@ -54,8 +58,9 @@ const LIVE_SNIPPET = `<script>(() => { const es = new EventSource('/__live'); es
 /** @type {Set<import('node:http').ServerResponse>} */
 const clients = new Set();
 
-if (!existsSync(ROOT)) {
-  console.error(`Root folder not found: ${ROOT}`);
+for (const folder of [ROOT, ...(MOUNT ? [MOUNT] : [])]) {
+  if (existsSync(folder)) continue;
+  console.error(`Folder not found: ${folder}`);
   process.exit(1);
 }
 
@@ -72,8 +77,14 @@ const server = createServer((req, res) => {
     return;
   }
 
-  let filePath = normalize(join(ROOT, decodeURIComponent(url.pathname)));
-  if (filePath !== ROOT && !filePath.startsWith(ROOT + sep)) {
+  if (MOUNT && url.pathname === '/') {
+    res.writeHead(302, { Location: MOUNT_URL }).end();
+    return;
+  }
+  const inMount = MOUNT && url.pathname.startsWith(MOUNT_URL);
+  const base = inMount ? MOUNT : ROOT;
+  let filePath = normalize(join(base, decodeURIComponent(inMount ? url.pathname.slice(MOUNT_URL.length) : url.pathname)));
+  if (filePath !== base && !filePath.startsWith(base + sep)) {
     res.writeHead(403).end('Forbidden');
     return;
   }
@@ -118,10 +129,11 @@ server.listen(PORT, HOST, () => {
 
 if (LIVE) {
   let timer;
-  watch(ROOT, { recursive: true }, () => {
+  const reload = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       for (const res of clients) res.write('data: reload\n\n');
     }, 100);
-  });
+  };
+  for (const folder of [ROOT, ...(MOUNT ? [MOUNT] : [])]) watch(folder, { recursive: true }, reload);
 }

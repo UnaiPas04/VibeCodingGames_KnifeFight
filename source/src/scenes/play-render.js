@@ -1,11 +1,11 @@
 // Draws the Phase A combat world on the canvas (crabs from their shape art, the rest greybox).
 // Reads world data, never changes it.
 
-import { AMMO, ARENA, ATTACKS, BARS, CARDS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
+import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
 import { mixHex } from '../core/color.js';
 import { createRng } from '../core/rng.js';
 import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from './crab-art.js';
-import { PROP_ART, drawIconArt } from './prop-art.js';
+import { PROP_ART, drawChainRingArt, drawIconArt } from './prop-art.js';
 import { lowestShore, shoreRadius } from '../systems/arena.js';
 import { aimedFor, attackReach, canAttack, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
@@ -66,8 +66,8 @@ export function drawWorld(ctx, world, effects, humanId) {
   for (const p of world.pickups.items) drawPickup(ctx, p, world.time);
   const human = world.crabs.find((c) => c.id === humanId);
   if (human?.alive && human.preview) drawPreview(ctx, human, human.preview);
-  for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false, effects.walk(c.id));
-  for (const c of world.crabs) if (c.alive) drawCrab(ctx, c, c.id === humanId, effects.walk(c.id));
+  for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false, effects.walk(c.id), world.time);
+  for (const c of world.crabs) if (c.alive) drawCrab(ctx, c, c.id === humanId, effects.walk(c.id), world.time);
   for (const c of world.crabs) if (c.alive) drawBars(ctx, c, world.time, effects.heal(c.id));
   for (const s of effects.sparks) {
     const k = s.t / SPARK_TIME;
@@ -206,8 +206,9 @@ function drawPickup(ctx, p, time) {
  * @param {import('../entities/crab.js').Crab} c
  * @param {boolean} isHuman
  * @param {import('../core/shape-art.js').Phase} phase Where its walk animation is.
+ * @param {number} time World time, for the chain ring's animation.
  */
-function drawCrab(ctx, c, isHuman, phase) {
+function drawCrab(ctx, c, isHuman, phase, time) {
   if (!c.alive) {
     ctx.globalAlpha = Math.max(0, 1 - c.deadTime / CRAB.deathFade) * 0.6;
     if (ctx.globalAlpha <= 0) {
@@ -262,15 +263,7 @@ function drawCrab(ctx, c, isHuman, phase) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
-  if (c.alive && c.chains > 0) {
-    // Grey chains card: a ring of chain links around the crab.
-    ctx.setLineDash([5, 3]);
-    circle(ctx, c.x, c.y, c.r + 2);
-    ctx.strokeStyle = CARDS.kinds.chains.color;
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  if (c.alive && c.chains > 0) drawChainRingArt(ctx, c.x, c.y, c.r, time); // grey chains card (assets/art/chain-ring.json)
   ctx.restore();
   ctx.globalAlpha = 1;
 }

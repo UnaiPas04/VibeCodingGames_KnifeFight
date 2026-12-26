@@ -1,8 +1,9 @@
 // Knife hits and body pushes between crabs. Pure functions over crab data.
 // Contact rule: a knife hurts a crab once per contact; it hurts again only after the contact ends.
+// A slash hurts each crab once at most: its push may end the contact while the knife still sweeps.
 
 import { ATTACKS, KNIFE } from '../config.js';
-import { damageCrab, healCrab, knifePose, knifeSegment, stunCrab } from '../entities/crab.js';
+import { damageCrab, healCrab, knifePose, knifeSegment, pushCrab, stunCrab } from '../entities/crab.js';
 
 /** Largest angle step between two sampled knife poses when sweeping a fast knife. */
 const SWEEP_STEP = 0.25;
@@ -66,7 +67,7 @@ export function resolveKnifeHits(crabs, events) {
     }
     const mode = knifePose(attacker).mode;
     /** @type {Set<number>} */
-    const touching = new Set();
+    const touching = new Set(mode === 'slash' ? attacker.touching : []);
     for (const victim of crabs) {
       if (victim === attacker || !victim.alive || !knifeTouches(attacker, victim)) continue;
       touching.add(victim.id);
@@ -88,9 +89,13 @@ function applyHit(attacker, victim, mode, events) {
   if (mode === 'stab' && victim.alive) stunCrab(victim, ATTACKS.stab.stun);
   if (mode === 'slash') {
     // A more charged slash makes its speed bonus and shield last longer.
-    const time = ATTACKS.slash.bonusTime * (1 + ATTACKS.slash.chargeBonusTime * (attacker.attack?.charge ?? 0));
+    const charge = attacker.attack?.charge ?? 0;
+    const time = ATTACKS.slash.bonusTime * (1 + ATTACKS.slash.chargeBonusTime * charge);
     attacker.slashBonus = time;
     attacker.shield = time;
+    // Away from where the attacker was when it started the slash (it may have moved since).
+    const from = { x: attacker.attack?.x ?? attacker.x, y: attacker.attack?.y ?? attacker.y };
+    if (victim.alive) pushCrab(victim, from, ATTACKS.slash.push * (1 + ATTACKS.slash.chargePush * charge), attacker.aim);
   }
   events.push({ type: 'hit', attacker: attacker.id, victim: victim.id, mode, damage, x: victim.x, y: victim.y });
   if (!victim.alive) events.push({ type: 'death', crab: victim.id, by: attacker.id });

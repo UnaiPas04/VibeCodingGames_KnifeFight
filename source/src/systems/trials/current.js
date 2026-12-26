@@ -33,8 +33,8 @@ const MIN_CROSS = ((STRIP.h - CUR.crabRadius - KRILL_INSET - GRAB) / CUR.speed) 
  * @property {number} lastCross Time of the last crossing.
  * @property {number | null} urchinAt Time of the last urchin touch (drawn).
  * @property {number | null} botNext Bots: when their current attempt is planned to end (null: none yet).
- * @property {number} botStep Bots: the point of their route they are heading for.
- * @property {number} botPauseEnd Bots: they hold their place until this time.
+ * @property {number} botWay Bots: the distance they have walked along their route.
+ * @property {number} botPauseEnd Bots: they press nothing (and drift) until this time.
  * @property {number} botStartX Bots: where on the start line their current attempt began.
  * @property {number | null} botT Bots: the time of their last step (null: none yet).
  * @property {boolean} botFails Bots: the current attempt ends on an urchin.
@@ -104,9 +104,9 @@ export function moveCrab(trial, s, moveX, moveY, dt) {
 }
 
 // ---- Bot paths ----
-// Bots move like players: the same speed, stream and urchins (moveCrab), steering along a path that
-// weaves between the urchins (a failing attempt runs into one), pausing now and then when they are
-// ahead of their planned time.
+// Bots move like players: the same speed, stream and urchins (moveCrab), following a path that
+// weaves between the urchins (a failing attempt runs into one) while the stream drags them off it,
+// pausing now and then when they are ahead of their planned time.
 
 /** @typedef {{x: number, y: number}} Point */
 
@@ -265,33 +265,62 @@ export function botRoute(seed, crossings, fromX = STRIP.x) {
 
 /** A bot still on its way this long after its planned time gives up the attempt (a safety net). */
 const BOT_GIVE_UP = 3;
-/** A bot is at a point of its route when this close (then it heads for the next one). */
-const BOT_REACH = 3;
+/**
+ * How far along a path the closest point to p is, looking only a bit back and ahead of `from` (so
+ * a path that comes back near itself is not cut short).
+ * @param {Point[]} path
+ * @param {Point} p
+ * @param {number} from Distance walked so far.
+ */
+function progressOn(path, p, from) {
+  const d = walked(path);
+  const total = d[d.length - 1];
+  let best = { at: from, d: Infinity };
+  for (let at = Math.max(0, from - CUR.botLook); at <= Math.min(total, from + CUR.botLook); at += 1) {
+    const q = along(path, total ? at / total : 1);
+    const off = Math.hypot(q.x - p.x, q.y - p.y);
+    if (off < best.d) best = { at, d: off };
+  }
+  return best.at;
+}
 
 /**
- * A bot's input this step, like a player's keys: full speed towards the next point of its route,
- * leaning into the stream so it stays on the route, or holding its place during a pause.
- * Advances s.botStep past the points it has reached.
+ * A bot's input this step, like a player's keys. The stream drags it off its route, sideways, and
+ * it walks back towards the route a bit ahead; during a pause it presses nothing and drifts. Only
+ * when the drift would take it into an urchin it leans fully into the stream.
+ * Updates s.botWay, the distance walked along the route.
  * @param {CurrentPlayer} s
  * @param {Point[]} route
  * @param {number} t
- * @param {number} dt
+ * @param {readonly Point[]} field The urchins to avoid.
  * @returns {{moveX: number, moveY: number}}
  */
-export function botSteer(s, route, t, dt) {
+export function botSteer(s, route, t, field) {
   const stream = streamAt(s.y, t);
-  if (t < s.botPauseEnd) return { moveX: -stream / CUR.speed, moveY: 0 };
-  while (s.botStep < route.length - 1 && Math.hypot(route[s.botStep].x - s.x, route[s.botStep].y - s.y) < BOT_REACH) s.botStep++;
-  const goal = route[s.botStep];
-  const dist = Math.hypot(goal.x - s.x, goal.y - s.y);
-  if (dist < 1e-6) return { moveX: -stream / CUR.speed, moveY: 0 };
-  const dx = (goal.x - s.x) / dist;
-  const dy = (goal.y - s.y) / dist;
-  // Fastest speed along (dx, dy) once the stream is added: |v*d - stream| = speed.
-  const lean = dx * stream;
-  const fastest = lean + Math.sqrt(lean * lean - stream * stream + CUR.speed * CUR.speed);
-  const v = Math.min(fastest, dist / Math.max(dt, 1e-6)); // never past the point
-  return { moveX: (v * dx - stream) / CUR.speed, moveY: (v * dy) / CUR.speed };
+  const d = walked(route);
+  const total = d[d.length - 1];
+  s.botWay = progressOn(route, s, s.botWay);
+  const safe = (/** @type {number} */ vx, /** @type {number} */ vy) => {
+    const next = { x: s.x + vx * CUR.botAhead, y: s.y + vy * CUR.botAhead };
+    return field.every((u) => {
+      const after = Math.hypot(u.x - next.x, u.y - next.y);
+      return after >= BOT_GAP || after >= Math.hypot(u.x - s.x, u.y - s.y); // far enough, or going away
+    });
+  };
+  if (t < s.botPauseEnd && safe(stream, 0)) return { moveX: 0, moveY: 0 };
+
+  const towards = (/** @type {number} */ look) => {
+    const goal = along(route, total ? (s.botWay + look) / total : 1);
+    const dist = Math.hypot(goal.x - s.x, goal.y - s.y) || 1;
+    return { x: (goal.x - s.x) / dist, y: (goal.y - s.y) / dist };
+  };
+  const free = towards(CUR.botLook);
+  if (safe(free.x * CUR.speed + stream, free.y * CUR.speed)) return { moveX: free.x, moveY: free.y };
+  // Danger: back to the route, with the stream fully countered: |v*dir - stream| = speed.
+  const dir = towards(CUR.botLook / 4);
+  const lean = dir.x * stream;
+  const v = lean + Math.sqrt(lean * lean - stream * stream + CUR.speed * CUR.speed);
+  return { moveX: (v * dir.x - stream) / CUR.speed, moveY: (v * dir.y) / CUR.speed };
 }
 
 /**
@@ -300,19 +329,14 @@ export function botSteer(s, route, t, dt) {
  * @param {Point[]} route
  * @param {number} t
  */
-function botSlack(s, route, t) {
-  const d = walked(route);
-  const goal = route[s.botStep];
-  const rest = Math.hypot(goal.x - s.x, goal.y - s.y) + d[d.length - 1] - d[s.botStep];
-  return (s.botNext ?? t) - t - rest / CUR.speed;
-}
+const botSlack = (s, route, t) => (s.botNext ?? t) - t - ((walked(route).at(-1) ?? 0) - s.botWay) / CUR.speed;
 
 /** @type {import('../trial.js').TrialRules} */
 export const currentRules = {
   goal: CUR.goal,
   predict: true,
   cursors: true,
-  createPlayer: () => /** @type {CurrentPlayer} */ ({ x: STRIP.x, y: startY(0), crossings: 0, lastCross: 0, urchinAt: null, botNext: null, botFails: false, botStep: 0, botPauseEnd: 0, botStartX: STRIP.x, botT: null }),
+  createPlayer: () => /** @type {CurrentPlayer} */ ({ x: STRIP.x, y: startY(0), crossings: 0, lastCross: 0, urchinAt: null, botNext: null, botFails: false, botWay: 0, botPauseEnd: 0, botStartX: STRIP.x, botT: null }),
   control(trial, p, input) {
     const what = moveCrab(trial, p.state, input.moveX, input.moveY, input.dt);
     p.cursor = { x: p.state.x, y: p.state.y }; // the others see the crab here
@@ -340,7 +364,7 @@ export const currentRules = {
       // A new attempt: planned time (a failing one is cut short), and whether it hits an urchin.
       s.botFails = rng.chance(CUR.botFail[level] ?? CUR.botFail.normal);
       s.botNext = t + rng.range(CUR.botTimeMin, CUR.botTimeMax) * (s.botFails ? 0.5 : 1);
-      s.botStep = 0;
+      s.botWay = 0;
       s.botPauseEnd = 0;
       s.botStartX = s.x; // its route starts where it stands
     }
@@ -350,7 +374,10 @@ export const currentRules = {
     if (t >= s.botPauseEnd && botSlack(s, way, t) > CUR.botPauseMin && rng.chance(dt * CUR.botPauseRate)) {
       s.botPauseEnd = t + Math.min(botSlack(s, way, t), rng.range(CUR.botPauseMin, CUR.botPauseMax));
     }
-    const { moveX, moveY } = botSteer(s, way, t, dt);
+    const end = way[way.length - 1];
+    // A failing attempt does not avoid the urchin it ends on.
+    const avoid = urchins(trial.seed).filter((u) => Math.hypot(u.x - end.x, u.y - end.y) >= CUR.urchinRadius + CUR.crabRadius);
+    const { moveX, moveY } = botSteer(s, way, t, avoid);
     let what = moveCrab(trial, s, moveX, moveY, dt);
     if (!what && t > s.botNext + BOT_GIVE_UP) {
       what = s.botFails ? 'urchin' : 'cross';

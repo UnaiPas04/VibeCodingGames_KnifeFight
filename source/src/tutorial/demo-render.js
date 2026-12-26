@@ -7,6 +7,7 @@ import { createEffects, drawWorld } from '../scenes/play-render.js';
 import { drawCardArt } from '../scenes/card-art.js';
 import { CRAB_SHAPES, drawCrabArt } from '../scenes/crab-art.js';
 import { drawPhase } from '../scenes/trial-render.js';
+import { cardTexts } from '../ui/card-view.js';
 import { CARD_DEMO, CARD_PLACES, HERO_ID, demoCue, demoFrame, pickTurn } from './demos.js';
 
 const TAU = Math.PI * 2;
@@ -14,7 +15,7 @@ const TAU = Math.PI * 2;
 const ART_SCALE = 3;
 
 /**
- * @param {(key: string) => string} t Translates a text key (card names, words some trials draw).
+ * @param {import('../ui/card-view.js').Translate} t Translates a text key (card groups, words some trials draw).
  */
 export function createDemoPainter(t) {
   let effects = createEffects();
@@ -153,7 +154,7 @@ function drawRanking(ctx, demo, t) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {(number | null)[]} picks
  * @param {(card: import('../systems/cards.js').Card, w: number, h: number) => HTMLCanvasElement} artOf
- * @param {(key: string) => string} t
+ * @param {import('../ui/card-view.js').Translate} t
  */
 function drawCards(ctx, picks, artOf, t) {
   CARD_DEMO.cards.forEach(({ card, x, y, w, h }, i) => {
@@ -168,16 +169,23 @@ function drawCards(ctx, picks, artOf, t) {
     ctx.roundRect(left, top, w, h, 5);
     ctx.fill();
     ctx.stroke();
-    ctx.drawImage(artOf(card, w, h * 0.6), left, top + 4, w, h * 0.6);
-    ctx.fillStyle = TUTORIAL.key.text;
-    ctx.font = TUTORIAL.card.font;
+    // Like the game's cards (ui/card-view.js): group, picture, effect and how long it lasts.
+    const { effect, lasts } = cardTexts(t, card);
+    const { effectFont, groupFont, lastsFont, lineHeight } = TUTORIAL.card;
+    const artTop = top + lineHeight * 1.6;
+    const artHeight = (w * CARDS.artHeight) / CARDS.artWidth;
+    ctx.drawImage(artOf(card, w, artHeight), left, artTop, w, artHeight);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(t(`card.${card.kind}.name`), x, top + h * 0.8, w - 6);
-    // Under the card, its group in its color: what gold, green and grey mean, without reading more.
+    // The group in its color: what gold, green and grey mean, without reading more.
     ctx.fillStyle = CARDS.groups[group].border;
-    ctx.font = TUTORIAL.card.groupFont;
-    ctx.fillText(t(`card.group.${group}`), x, top + h + 12, w + 10);
+    ctx.font = groupFont;
+    ctx.fillText(t(`card.group.${group}`), x, top + lineHeight, w - 6);
+    ctx.fillStyle = TUTORIAL.key.text;
+    ctx.font = effectFont;
+    wrapText(ctx, effect, w - 6).forEach((line, n) => ctx.fillText(line, x, artTop + artHeight + lineHeight * (n + 0.5)));
+    ctx.font = lastsFont;
+    ctx.fillText(lasts, x, top + h - lineHeight * 0.8, w - 6);
     if (by === null) return;
     // Taken: a ring and a badge with the place, in the color of who took it.
     ctx.strokeStyle = placeColor(by);
@@ -193,6 +201,29 @@ function drawCards(ctx, picks, artOf, t) {
     ctx.font = TUTORIAL.card.placeFont;
     ctx.fillText(String(by + 1), left + w, top + 1);
   });
+}
+
+/**
+ * Split a text into lines that fit a width (its own line breaks stay), in the context's current font.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {string} text
+ * @param {number} width
+ */
+function wrapText(ctx, text, width) {
+  /** @type {string[]} */
+  const lines = [];
+  for (const part of text.split('\n')) {
+    let line = '';
+    for (const word of part.split(' ')) {
+      const longer = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(longer).width > width) {
+        lines.push(line);
+        line = word;
+      } else line = longer;
+    }
+    lines.push(line);
+  }
+  return lines;
 }
 
 /**

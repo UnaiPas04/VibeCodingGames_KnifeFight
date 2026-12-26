@@ -18,7 +18,7 @@ import { createWorld, stepWorld } from '../systems/world.js';
 export const trialStep = (kind) => `trial-${kind}`;
 
 /** The videos, in the order the tutorial shows them: the basics, one per trial, the card pick. */
-export const DEMO_STEPS = ['goal', 'move', 'stab', 'slash', 'spin', 'items', ...TRIAL_KINDS.map(trialStep), 'cards'];
+export const DEMO_STEPS = ['goal', 'move', 'water', 'stab', 'slash', 'spin', 'items', ...TRIAL_KINDS.map(trialStep), 'cards'];
 
 /** The trial a step shows, or null. @param {string} id */
 export const stepTrialKind = (id) => TRIAL_KINDS.find((kind) => trialStep(kind) === id) ?? null;
@@ -105,6 +105,20 @@ const COMBAT = {
     }),
     show: { keys: true, mouse: false }
   },
+  // Walks up the sand into the water, then runs along the shore: faster.
+  water: {
+    duration: 3.4,
+    camera: { x: CX + 10, y: CY - 95, zoom: 1.8 },
+    crabs: [{ x: CX - 50, y: CY - 75 }],
+    input: (t) => ({
+      keys: spanAt([{ from: 0.2, to: 1.5, value: 'w' }, { from: 1.5, to: 3.1, value: 'd' }], t, ''),
+      cursor: pathAt([{ t: 1.2, x: CX - 50, y: CY - 230 }, { t: 1.7, x: CX + 200, y: CY - 130 }], t),
+      left: false,
+      right: false,
+      wheel: false
+    }),
+    show: { keys: true, mouse: false }
+  },
   stab: {
     duration: 3.4,
     camera: { x: CX + 10, y: CY, zoom: 1.9 },
@@ -175,18 +189,18 @@ const COMBAT = {
  */
 export const CARD_DEMO = {
   duration: 4.4,
-  camera: { x: CX, y: CY, zoom: 1.6 },
+  camera: { x: CX, y: CY, zoom: 1.75 },
   cards: [
-    { card: { kind: 'red-knife', count: 2 }, x: CX - 10, y: CY, w: 56, h: 78 },
-    { card: { kind: 'green-krill', count: 3 }, x: CX + 60, y: CY, w: 56, h: 78 },
-    { card: { kind: 'rotten-krill', count: 1 }, x: CX + 130, y: CY, w: 56, h: 78 }
+    { card: { kind: 'red-knife', count: 2 }, x: CX - 30, y: CY - 5, w: 62, h: 100 },
+    { card: { kind: 'green-krill', count: 3 }, x: CX + 40, y: CY - 5, w: 62, h: 100 },
+    { card: { kind: 'rotten-krill', count: 2 }, x: CX + 110, y: CY - 5, w: 62, h: 100 }
   ],
   ranking: { x: CX - 120, y: CY - 30, gap: 30 }, // the trial ranking, one row per place: who picks first
   /** @type {Key[]} */
   path: [
-    { t: 0, x: CX + 60, y: CY + 80 },
-    { t: 0.6, x: CX + 60, y: CY + 80 },
-    { t: 1.3, x: CX - 10, y: CY - 18 }
+    { t: 0, x: CX + 40, y: CY + 80 },
+    { t: 0.6, x: CX + 40, y: CY + 80 },
+    { t: 1.3, x: CX - 30, y: CY - 30 }
   ],
   click: 1.5, // the player's button goes down here and picks the card under the pointer
   botPicks: [

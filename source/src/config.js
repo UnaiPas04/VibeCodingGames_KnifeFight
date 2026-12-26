@@ -53,13 +53,16 @@ export const ATTACKS = {
     bonusTime: 0.3, // seconds the speed bonus and the shield of an uncharged slash hit last
     chargeArc: 0.5, // aiming longer (holding the button) adds up to +50% cone (120 -> 180 degrees)...
     chargeBonusTime: 1, // ...up to +100% time for the hit's speed bonus and shield (0.3 -> 0.6 s)...
+    chargePush: 2, // ...up to +200% push distance (12 -> 36)...
     chargeReach: 0.5, // ...and up to +50% reach...
-    chargeTime: 1.2, // ...both growing evenly until this many seconds of aiming (faster than the stab)
+    chargeTime: 1.2, // ...all growing evenly until this many seconds of aiming (faster than the stab)
     cooldown: 0.48, // seconds since the last mouse attack before a slash (0.6 of the stab's)
     cost: 19.5, // ammo
     damage: 6.825, // 0.35 damage per ammo
     duration: 0.18,
     extend: 1.4, // pushes the knife out for most of the sweep: less reach than the stab
+    push: 12, // a hit pushes the victim this far from where the attacker started the slash (a crab's body is 18 across)
+    pushTime: 0.2, // seconds the push lasts, whatever its distance: the victim cannot walk meanwhile, but aims and attacks
     shield: 0.5, // a hit also wraps the attacker in a bubble that takes 50% less damage, for bonusTime (does not stack with the shield card: the stronger one counts)
     speedBonus: 0.5 // +50% speed for the attacker on a hit, for bonusTime
   },
@@ -128,33 +131,41 @@ export const BOT_LEVELS = {
 };
 
 /**
- * Phase C: after each trial ranking, one card per player is dealt (never two alike); players
+ * Phase C: after each trial ranking, one card per player is dealt (never two of the same kind); players
  * pick one each in ranking order and the last one gets the card nobody took. Bots pick at random.
  * kinds: each card's group, how many items it can show (min-max, drawn per card), what one item
- * does (per) and its color. Upgrades are permanent, except the bubble (one round).
+ * does (per), its color, and how long it lasts as the card tells it (instant, permanent or round:
+ * until the next trial; the effects themselves are in systems/cards.js).
  */
 export const CARDS = {
-  artHeight: 46, // card picture size, in pixels
-  artWidth: 84,
+  art: {
+    halo: 10, // glow around every picture, in its color (blur, in pixels)
+    icon: 1.4, // chains and bubble: times their design size
+    item: { claw: 1.05, knife: 23, knifeWidth: 1.7, krill: 10 }, // size of each item: claw (times its design size), knife length (and how many times wider than the knife in the game), krill radius (pixels)
+    single: 2, // an item alone on its card (golden krill) is this many times bigger
+    spread: { x: 27, y: 20 } // items sit like the dots of a die, this far from the middle (pixels)
+  },
+  artHeight: 80, // card picture size, in pixels (the card's own size: --card in style.css)
+  artWidth: 104,
   botWaitMax: 1.6, // bots pick a random card after a random wait, in seconds
   botWaitMin: 0.7,
   doneTime: 2.5, // seconds the picked cards stay on screen before combat resumes
   groups: {
     food: { border: '#6ee07a', chance: 0.3 }, // border color, and chance of each card being of this group
-    punishment: { border: '#9aa0ab', chance: 0.3 },
+    punishment: { border: '#b1b8c5', chance: 0.3 },
     upgrade: { border: '#ffd166', chance: 0.4 }
   },
   kinds: {
-    bubble: { color: '#5ce1ff', group: 'upgrade', max: 1, min: 1, per: 0.5 }, // share of damage not taken until the next trial (the slash bubble does not stack: the stronger counts)
-    chains: { color: '#9aa0ab', group: 'punishment', max: 1, min: 1, per: 5 }, // seconds without moving nor attacking at the start of the next combat
-    'cyan-knife': { color: '#5ce1ff', group: 'upgrade', max: 3, min: 1, per: 0.15 }, // knife size (and reach) per knife
-    'golden-claw': { color: '#ffd166', group: 'upgrade', max: 3, min: 1, per: 0.07 }, // move speed per claw
-    'golden-krill': { color: '#ffd166', group: 'upgrade', max: 1, min: 1, per: 0.3 }, // max health (share of the base one), also healed
-    'green-knife': { color: '#6ee07a', group: 'upgrade', max: 3, min: 1, per: 0.05 }, // share of the damage dealt healed, per knife
-    'green-krill': { color: '#6ee07a', group: 'food', max: 5, min: 2, per: 0.1 }, // share of max health healed per krill
-    'red-claw': { color: '#ff5c5c', group: 'upgrade', max: 3, min: 1, per: 0.07 }, // reload speed per claw
-    'red-knife': { color: '#ff5c5c', group: 'upgrade', max: 3, min: 1, per: 0.1 }, // damage per knife
-    'rotten-krill': { color: '#8a8f6a', group: 'punishment', max: 3, min: 1, per: 0.1 } // share of max health lost per krill (never kills: 1 health is left)
+    bubble: { color: '#5ce1ff', group: 'upgrade', lasts: 'round', max: 1, min: 1, per: 0.5 }, // share of damage not taken until the next trial (the slash bubble does not stack: the stronger counts)
+    chains: { color: '#b1b8c5', group: 'punishment', lasts: 'round', max: 1, min: 1, per: 5 }, // seconds without moving (attacks still work) at the start of the next combat
+    'cyan-knife': { color: '#5ce1ff', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.09 }, // knife size (and reach) per knife
+    'golden-claw': { color: '#ffd166', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.042 }, // move speed per claw
+    'golden-krill': { color: '#ffd166', group: 'upgrade', lasts: 'permanent', max: 1, min: 1, per: 0.3 }, // max health (share of the base one), also healed
+    'green-knife': { color: '#6ee07a', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.03 }, // share of the damage dealt healed, per knife
+    'green-krill': { color: '#6ee07a', group: 'food', lasts: 'instant', max: 5, min: 2, per: 0.1 }, // share of max health healed per krill
+    'red-claw': { color: '#ff5c5c', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.042 }, // reload speed per claw
+    'red-knife': { color: '#ff5c5c', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.06 }, // damage per knife
+    'rotten-krill': { color: '#b1b8c5', group: 'punishment', lasts: 'instant', max: 5, min: 2, per: 0.06 } // share of max health lost per krill (never kills: 1 health is left)
   },
   pickTime: 10 // seconds each player has to pick; then a random card is picked for them
 };
@@ -307,6 +318,12 @@ export const SOUND_EVENTS = {
 
 export const TITLE = 'Knife Fight';
 
+/** Side panel of the trials and the card pick (ui/round-hud.js). */
+export const TRIAL_PANEL = {
+  crabRadius: 10, // body radius of the crab next to each name, in pixels
+  crabSize: 30 // side of its picture, in pixels (room for the claws)
+};
+
 /**
  * Phase B trials. Everyone plays the same one at once; reaching its goal enters the ranking
  * (the first to finish ranks first). The trial ends when all but one finished, or at maxTime.
@@ -349,20 +366,22 @@ export const TRIALS = {
     // Cross a strip of sea floor (WASD) and touch the golden krill on the other side while a stream
     // pushes you sideways; touching a sea urchin sends you back to the start of that crossing.
     arrows: 'rgba(210,240,255,0.45)', // the stream's arrows
+    botAhead: 0.12, // bots counter the stream only when, this many seconds ahead, it would take them into an urchin
     botClearance: 4, // bots walk a path that keeps this far from touching any urchin
     botFail: { easy: 0.25, hard: 0.06, normal: 0.14, static: 0.3, unarmed: 0.3 }, // bots: chance that a crossing ends on an urchin
+    botLook: 20, // bots walk towards their path this far ahead: the longer, the further the stream drags them off it
     botPathStep: 5, // grid size used to find that path (smaller: finer but slower)
-    botPauseMax: 0.12, // bots ahead of their planned time stop now and then for this long (seconds, min to max)
-    botPauseMin: 0.04,
-    botPauseRate: 5, // ...about this many times per second while they have time to spare
-    botTimeMax: 2.4, // bots: planned seconds per crossing (a failing one half), between min and max; they move at the crab speed, so a long route can take longer
-    botTimeMin: 1.8,
+    botPauseMax: 0.25, // bots ahead of their planned time let go of the keys now and then for this long (seconds, min to max), and drift
+    botPauseMin: 0.08,
+    botPauseRate: 6, // ...about this many times per second while they have time to spare
+    botTimeMax: 4.2, // bots: planned seconds per crossing (a failing one half), between min and max; they move at the crab speed, so a long route can take longer
+    botTimeMin: 3.3,
     crabRadius: 7,
     floor: '#2b6a96', // the strip of sea floor
     goal: 4, // crossings to finish (each one goes the other way)
     krillRadius: 8, // the krill of each crossing: drawn this big, and touching it (crab and krill overlap) grabs it
     speed: 95, // the crab's speed on the sea floor
-    stream: 60, // strongest sideways push of the stream
+    stream: 42, // strongest sideways push of the stream
     streamHz: 0.3, // the stream turns this many times per second; each row of sand is a bit later
     strip: { h: 210, w: 200, x: 225, y: 190 }, // the strip of sea floor (center and size)
     urchinRadius: 7,
@@ -456,7 +475,7 @@ export const TRIALS = {
 /** "How to play" videos (src/tutorial/): short scripted scenes played with the real rules. */
 export const TUTORIAL = {
   aim: { hitShare: 0.5, missAt: 0.6, step: 0.002, wait: 0.5 }, // the aim video: a hit goes when the knife is within hitShare of the krill, the miss when it is missAt of the radius off center; each waits `wait` s once the knife swings (searched in `step` s)
-  card: { crabRadius: 10, fill: '#1b1b2a', font: '700 7px system-ui, sans-serif', groupFont: '800 8px system-ui, sans-serif', placeFont: '800 10px system-ui, sans-serif' }, // the card pick video: ranking crabs, cards (border: their group color), texts
+  card: { crabRadius: 10, effectFont: '600 6.5px system-ui, sans-serif', fill: '#1b1b2a', groupFont: '800 8px system-ui, sans-serif', lastsFont: '800 6.5px system-ui, sans-serif', lineHeight: 8, placeFont: '800 10px system-ui, sans-serif' }, // the card pick video: ranking crabs, cards (border: their group color), texts
   clickTime: 0.15, // seconds a scripted click holds the mouse button down
   cue: { color: '#f4d35e', font: '800 22px system-ui, sans-serif', outline: '#14141f' }, // the word over the drawn controls ("Hold", "Release!"...)
   cueTime: 0.7, // seconds "Release!" and "Click!" stay after it happens

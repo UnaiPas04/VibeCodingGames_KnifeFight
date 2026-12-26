@@ -137,6 +137,6 @@ function drawArm(ctx, art, from, to, look) {
   ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
   ctx.scale(k, k);
   // Stretched, not scaled: the texture repeats along the arm instead of smearing.
-  for (const s of shapes) drawShape(ctx, { ...s, x: length / 2, y: 0, rotation: 0, w: Math.max(0.1, length) }, look.tint);
+  for (const s of shapes) drawShape(ctx, { ...s, x: length / 2, y: 0, offsetX: 0, offsetY: 0, rotation: 0, w: Math.max(0.1, length) }, look.tint);
   ctx.restore();
 }

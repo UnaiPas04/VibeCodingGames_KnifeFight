@@ -8,6 +8,7 @@
     "dev": "node tools/dev-server.mjs",
     "palette": "node tools/palette-editor.mjs",
     "art": "node tools/shape-editor.mjs",
+    "cards": "node tools/dev-server.mjs --port 5184 --mount tools/card-preview",
     "test": "node --test \"tests/*.test.js\"",
     "demo": "node tools/dev-server.mjs --root .claude/templates/game-2d/source --port 5181",
     "test:demo": "node --test \".claude/templates/game-2d/tests/*.test.js\"",

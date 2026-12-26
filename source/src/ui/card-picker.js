@@ -1,18 +1,10 @@
-// Phase C card picker, HTML over the canvas: the dealt cards (picture, name, effect, group), who
-// took each one, and on the local player's turn the free cards as buttons. Mouse click, keyboard
-// (left/right moves, Enter or Space picks) and gamepad (d-pad, A). Shared by the local and the
-// online match scenes; what a pick does is decided by systems/match.js (pickMatchCard).
+// Phase C card picker, HTML over the canvas: the dealt cards (each one: ui/card-view.js), and on the
+// local player's turn the free ones as buttons. Mouse click, keyboard (left/right moves, Enter or
+// Space picks) and gamepad (d-pad, A). Shared by the local and the online match scenes; what a pick
+// does is decided by systems/match.js (pickMatchCard).
 
-import { CARDS } from '../config.js';
-import { drawCardArt } from '../scenes/card-art.js';
-import { cardGroup, cardTurn, cardValue } from '../systems/cards.js';
-
-/**
- * A card's name with how many items it shows: "Red knives ×3".
- * @param {import('../main.js').Game} game
- * @param {import('../systems/cards.js').Card} card
- */
-export const cardName = (game, card) => (card.count > 1 ? `${game.t(`card.${card.kind}.name`)} ×${card.count}` : game.t(`card.${card.kind}.name`));
+import { cardTurn } from '../systems/cards.js';
+import { createCardView } from './card-view.js';
 
 /**
  * @param {import('../main.js').Game} game
@@ -43,51 +35,20 @@ export function createCardPicker(game, onPick) {
   });
 
   /**
-   * One card.
+   * One card of the deal: a button on the local player's turn, marked once taken.
    * @param {import('../systems/match.js').Match} match
-   * @param {import('../systems/cards.js').Card} card
+   * @param {import('../systems/cards.js').Deal} deal
    * @param {number} index
    * @param {boolean} canPick
-   * @param {number} selfId
    */
-  function cardElement(match, card, index, canPick, selfId) {
-    const deal = /** @type {import('../systems/cards.js').Deal} */ (match.deal);
-    const group = cardGroup(card.kind);
+  function dealtCard(match, deal, index, canPick) {
     const by = deal.takenBy[index];
-    const button = document.createElement('button');
-    button.className = 'card';
+    // Its place in the ranking: the side panel shows whose place that is.
+    const taken = by === null ? null : { place: deal.order.indexOf(by) + 1, color: match.world.crabs[by]?.color ?? '#fff' };
+    const button = createCardView(game.t, deal.cards[index], taken);
     button.dataset.card = String(index);
     button.dataset.turn = String(deal.turn);
-    button.style.setProperty('--group', CARDS.groups[group].border);
     button.disabled = !canPick || by !== null;
-    button.classList.toggle('taken', by !== null);
-    button.classList.toggle('mine', by !== null && by === selfId);
-    const art = document.createElement('canvas');
-    const scale = 2; // drawn at twice the size: sharp on high-density screens
-    art.width = CARDS.artWidth * scale;
-    art.height = CARDS.artHeight * scale;
-    art.style.width = `${CARDS.artWidth}px`; // the height follows (compact cards shrink it)
-    const ctx = /** @type {CanvasRenderingContext2D} */ (art.getContext('2d'));
-    ctx.scale(scale, scale);
-    drawCardArt(ctx, card, CARDS.artWidth, CARDS.artHeight);
-    const text = (/** @type {string} */ cls, /** @type {string} */ value) => {
-      const el = document.createElement('span');
-      el.className = cls;
-      el.textContent = value;
-      return el;
-    };
-    button.append(
-      text('group', game.t(`card.group.${group}`)),
-      art,
-      text('name', cardName(game, card)),
-      text('effect', game.t(`card.${card.kind}.effect`, { value: cardValue(card) }))
-    );
-    if (by !== null) {
-      const crab = match.world.crabs[by];
-      const who = text('by', crab?.name ?? '');
-      who.style.setProperty('--player', crab?.color ?? '#fff');
-      button.append(who);
-    }
     return button;
   }
 
@@ -107,8 +68,8 @@ export function createCardPicker(game, onPick) {
       if (key !== shown) {
         shown = key;
         root.hidden = false;
-        buttons = deal.cards.map((card, i) => cardElement(match, card, i, myTurn, selfId));
-        root.replaceChildren(...buttons);
+        root.replaceChildren(...deal.cards.map((_, i) => dealtCard(match, deal, i, myTurn)));
+        buttons = [...root.querySelectorAll('button')];
         if (myTurn) buttons.find((b) => !b.disabled)?.focus();
       }
       if (!myTurn) return;

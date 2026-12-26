@@ -41,9 +41,9 @@ Online room of up to 10 crabs (people and bots). The main menu has "Create room"
 
 The color palette is data (`source/assets/data/palette.json`, HSV with one decimal). Edit it with `npm run palette` (HSV or RGB sliders) (http://127.0.0.1:5182/); it needs at least one color per crab of a full room, all different.
 
-The crab's look is shape art (`source/assets/art/crab.json`): simple shapes (circle, ellipse, box, polygon, line) with a fill, outline width and texture each, made with the shape editor (`npm run art`, http://127.0.0.1:5183/), which also works for other props. Fills set to "crab color" take each crab's palette color. Key frames (any number, blended with smooth, linear or step easing) animate shapes such as the legs. Parts and anchors the game uses: part `pincer` (drawn at the end of the stretchy arm when holding the knife), part `claw-right` (hidden while holding it), part `arm` (a box stretched from anchor `arm` to `wrist`, so its fill, outline and texture repeat along the stretchy arm; a plain line without it), anchors `arm` (where the arm leaves the body), `wrist` (where it joins the pincer) and `grip` (where the pincer holds the knife). The match draws every crab from it (bots in grey); the legs play the key frames while a crab moves, faster when it runs (up to CRAB.legsMaxRate), and hold still when it stops.
+The crab's look is shape art (`source/assets/art/crab.json`): simple shapes (circle, ellipse, box, polygon, line) with a fill, outline width and texture each, made with the shape editor (`npm run art`, http://127.0.0.1:5183/), which also works for other props. Ctrl+click selects several shapes to move, rotate, duplicate or edit them together. A shape's offset moves it along its own axes, which turn with it, away from the point it rotates around. Fills set to "crab color" take each crab's palette color. Key frames (any number, blended with smooth, linear or step easing) animate shapes such as the legs. Parts and anchors the game uses: part `pincer` (drawn at the end of the stretchy arm when holding the knife), part `claw-right` (hidden while holding it), part `arm` (a box stretched from anchor `arm` to `wrist`, so its fill, outline and texture repeat along the stretchy arm; a plain line without it), anchors `arm` (where the arm leaves the body), `wrist` (where it joins the pincer) and `grip` (where the pincer holds the knife). The match draws every crab from it (bots in grey); the legs play the key frames while a crab moves, faster when it runs (up to CRAB.legsMaxRate), and hold still when it stops.
 
-Props are shape art too (`source/assets/art/`, drawn by `scenes/prop-art.js`): `knife.json` (combat, trials and knife cards; anchors `base` and `tip`, stretched to the knife length; tint shapes take the player color, the card color on cards), `krill.json` (trial prizes, fishing and pairs krill, krill cards, the heal krill in the arena; tint = the krill color), `claw.json` (claw cards and the fury claw in the arena; tint = the card or pickup color) and the card icons `chains.json` and `bubble.json` (art units are card pixels; tint = the card color). Opening one in the shape editor shows it as the game draws it.
+Props are shape art too (`source/assets/art/`, drawn by `scenes/prop-art.js`): `knife.json` (combat, trials and knife cards; anchors `base` and `tip`, stretched to the knife length; tint shapes take the player color, the card color on cards), `krill.json` (trial prizes, fishing and pairs krill, krill cards, the heal krill in the arena; tint = the krill color), `claw.json` (claw cards and the fury claw in the arena; tint = the card or pickup color) `chain-ring.json` (the ring around a chained crab in combat; the design's radius is the crab's body, key frames loop; tint = the chains card color) and the card icons `chains.json` and `bubble.json` (art units are card pixels; tint = the card color). Opening one in the shape editor shows it as the game draws it.
 
 ## How to play
 
@@ -55,7 +55,7 @@ Bots fill matches so one person can playtest. They are meant to be simple, not s
 
 - **Combat:** chase the nearest crab, circle around it, stab or slash in reach, spin now and then, go for heals when hurt.
 - **Difficulty:** easy, normal or hard, set per bot in the room. Two practice levels have no knife: **static** (stays put) and **unarmed** (walks around, never attacks) (`BOT_LEVELS` in `config.js`: reaction time, aim error, attack and spin chances).
-- **Trials:** bots act at random with a fixed success chance per trial and difficulty (`TRIALS.<trial>` in `config.js`), e.g. in the aim trial a bot throws 0.3-0.9 s after its knife comes back and hits 30% (easy), 40% (normal) or 55% (hard) of the time. Solo bot finish times (sim, normal): fishing ~6 s, aim ~9 s, reflex ~9 s, pairs ~11 s, current ~13 s, simon ~14 s. Card pick: a random card, 0.7-1.6 s after their turn starts.
+- **Trials:** bots act at random with a fixed success chance per trial and difficulty (`TRIALS.<trial>` in `config.js`), e.g. in the aim trial a bot throws 0.3-0.9 s after its knife comes back and hits 30% (easy), 40% (normal) or 55% (hard) of the time. Solo bot finish times (sim, normal): fishing ~6 s, aim ~9 s, reflex ~9 s, pairs ~11 s, simon ~14 s, current ~15 s. Card pick: a random card, 0.7-1.6 s after their turn starts.
 
 ## Signals
 
@@ -87,7 +87,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 - Mouse attacks are aimed: holding a button shows where the attack will land (dimmed if releasing would do nothing), releasing it attacks.
 - Temporary speed bonuses (spin, slash hit, outer ring) add up as shares of the base speed.
 - **Stab (left click):** straight line forward. Costs ammo. You cannot move while the knife travels. The enemy that is hit is lifted off the ground and cannot move nor attack until it lands (0.3 s). Aiming longer charges it: the reach grows evenly up to +75% after 2 s of holding the button (the preview grows with it).
-- **Slash (right click):** an arc, less reach and damage than the stab. Costs ammo. Hitting a rival gives +50% speed and a cyan bubble shield (50% less damage, does not stack with the shield card: the stronger one counts) for 0.3 s. Aiming longer charges it like the stab: up to +50% reach, +50% cone (120 to 180 degrees) and twice the time of the speed bonus and shield (0.6 s) after 1.2 s (faster than the stab).
+- **Slash (right click):** an arc, less reach and damage than the stab. Costs ammo. Hitting a rival gives +50% speed and a cyan bubble shield (50% less damage, does not stack with the shield card: the stronger one counts) for 0.3 s. Aiming longer charges it like the stab: up to +50% reach, +50% cone (120 to 180 degrees) and twice the time of the speed bonus and shield (0.6 s) after 1.2 s (faster than the stab). A hit also pushes the rival along the ground, away from where the attacker started the slash: 12 units, up to 36 fully charged, in 0.2 s. While pushed it cannot walk, but it aims, attacks and spins. One slash hurts each rival once at most.
 - Both mouse attacks share a cooldown of about 0.8 s.
 - **Spin (keep turning the mouse wheel; Space and Shift were dropped because of keyboard ghosting):** +100% speed and no mouse attacks while held. The crab spins fast with the knife straight forward, hitting everyone the knife touches (the knife turns with the crab). Every full turn (0.1 s for now) costs some ammo. With no ammo, the wheel does nothing until enough ammo has been reloaded (the ammo bar blinks meanwhile). A stun or a mouse attack only pauses the spin: it resumes while the wheel keeps turning.
 - Health is much larger than damage: killing someone should be hard until upgrades stack up.
@@ -105,13 +105,13 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 
 ## Phase C: Upgrade / punishment pick (built)
 
-- As many cards as players appear, random and with no duplicates (two cards are alike when they have the same kind and the same number of items).
+- As many cards as players appear, random and with never two of the same kind (2 red knives and 3 red knives cannot both appear).
 - Players pick one each, in the order of the last trial's ranking. The last one gets what nobody wanted.
-- Card odds: 40% upgrade, 30% food, 30% punishment (per card; a group with no cards left gives its chance to the others).
+- Card odds: 40% upgrade, 30% food, 30% punishment (per card; a group with no kinds left gives its chance to the others).
 - 10 s per turn; then a random card is picked for that player (also for someone who left). The picked cards stay on screen 2.5 s, then combat resumes.
-- The cards show over the dimmed arena: group, a picture with one item per item on the card, name and effect; the panel on the right shows whose turn it is, its time and who took what. Each pick sounds by group (upgrade, food, punishment).
+- The cards show over the dimmed arena: a picture with one item per item on the card (placed like the dots of a die), then its effect and how long it lasts (instant, permanent or 1 round), without its name; every card has the same size, 1.6 times as tall as wide, a border in its group's color and the group at the top; a taken card gets a ring and a badge with the place of who took it, in their color. The panel on the left shows the ranking with everyone's crab, an arrow at who picks now, the time left and who took what (same look as the tutorial video). `npm run cards` shows every card, to judge their design. Each pick sounds by group (upgrade, food, punishment).
 - Online: the host deals and sends the cards; guests send the card they want, the host checks it (their turn, a free card) and sends every pick to everyone, who apply the same effects. Health comes with the snapshots; chains show on every machine.
-- In combat, a chained crab has a grey ring of links (it can still aim) and the bubble card a thin cyan ring.
+- In combat, a chained crab has a grey ring of links (it can still aim and attack; its look is `chain-ring.json`, edited with `npm run art`) and the bubble card a thin cyan ring.
 
 ## Annex: Trials
 
@@ -129,8 +129,8 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 
 ### Punishments (grey border)
 
-- **1-3 rotten krill (grey):** lose 10% of max health per krill on the card. Instant. Never kills: at least 1 health is left.
-- **Grey chains:** immobilized (no move, no attack) during the first 5 s of the next round. Lasts one round.
+- **2-5 rotten krill (grey):** lose 6% of max health per krill on the card. Instant. Never kills: at least 1 health is left.
+- **Grey chains:** cannot move (it still aims, attacks and spins on the spot) during the first 5 s of the next round. Lasts one round.
 
 ### Food (green border)
 
@@ -140,13 +140,13 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 
 - **Golden krill:** +30% max health (of the base 200: +60), which also comes filled. Permanent.
 - **Bubble shield (cyan):** take 50% less damage (was 80%: matches the slash bubble; the two do not stack). Lasts one round.
-- **1-3 red knives:** +10% damage each. Permanent.
-- **1-3 red crab claws:** +7% reload speed each. Permanent.
-- **1-3 cyan knives:** +15% knife size each. Permanent. Increases the reach of every attack (mouse and spin).
-- **1-3 golden crab claws:** +7% move speed each. Permanent.
-- **1-3 green knives:** heal 5% of the damage you deal, per knife. Permanent.
+- **2-5 red knives:** +6% damage each. Permanent.
+- **2-5 red crab claws:** +4.2% reload speed each. Permanent.
+- **2-5 cyan knives:** +9% knife size each. Permanent. Increases the reach of every attack (mouse and spin).
+- **2-5 golden crab claws:** +4.2% move speed each. Permanent.
+- **2-5 green knives:** heal 3% of the damage you deal, per knife. Permanent.
 
-Upgrades of the same kind add up (two cards of 2 red knives: +40% damage). Every value is in `CARDS` in `config.js`; the effects are in `systems/cards.js`.
+Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the cards show whole percentages). Every value is in `CARDS` in `config.js`; the effects are in `systems/cards.js`.
 
 ## Pending ideas
 
@@ -205,3 +205,15 @@ Upgrades of the same kind add up (two cards of 2 red knives: +40% damage). Every
 | 2026-12-24 | Current: blue sea floor; you must touch the krill (not just reach the far line), bots route to it. Every trial: a won krill flies from where it was won to the krill row, which fills when it lands, with "+1" / "+2" next to it. Pairs: one pair is golden (replaces purple); found, it leaves its two krill blinking on the table, and they fly to the row when the board is cleared | to playtest: flight timing, touching the krill against the stream |
 | 2026-12-24 | Pairs: a pair just found stays face up 0.5 s with a green border before it goes; a cleared board's next one comes after its last pair has shown (no flips meanwhile). Aim bots no longer force their outcome (a bot knife stuck off the krill used to score in real matches too): they decide hit or miss, then throw when the knife is there, judged like a person. Tutorial: the aim video misses once, then hits four times (krill only for the hits); in the pairs video the golden pair is the next to last found | - |
 | 2026-12-24 | Tutorial simon and reflex videos: scripted (like pairs and aim) and with the pointer shown. Simon: it clicks each shell of the sequence and waits in the middle, off the shells, while the sequence lights. Reflex: the pointer rests on the button under its text and clicks a short, varied reaction after "Click!" | - |
+| 2026-12-26 | Chains card: only stops moving, attacks and the spin still work. Card pick looks like the tutorial video: ranking with crabs on the left, ring and place badge on taken cards. Rotten krill says it leaves at least 1 health. New tutorial step: you move faster in the water | to playtest: whether the chains are still a real punishment |
+| 2026-12-26 | Current trial: the stream drags the bots off their route (they only counter it fully next to an urchin, and drift while paused) and they take about 50% longer: average finish hard 14.4 s, normal 15.0 s, easy 16.2 s (was 9.7, 10.1 and 11.0) | to playtest: bot pace |
+| 2026-12-26 | Current trial: the stream pushes 30% less (60 -> 42), for everyone; bots pause more often so they keep their pace (hard 14.5 s, normal 15.1 s, easy 16.3 s) | to playtest: stream strength |
+| 2026-12-26 | Cards: never two of the same kind in a deal (2 and 3 red knives counted as different), so at most one food card (there is one food kind) and a full room of 10 always sees all 10 kinds; no name on the card, items placed like the dots of a die, bigger pictures; preview tool (npm run cards) | to playtest: whether cards read well without their name |
+| 2026-12-26 | Cards all the same size (1:2), picture on the top half and effect below, and they say how long they last; the tutorial cards show it too | - |
+| 2026-12-26 | The ring of a chained crab is shape art too (`chain-ring.json`, same look to start with), editable with npm run art: the editor shows the crab under it and previews it as in combat | - |
+| 2026-12-26 | Slash hits push the rival away from where the attacker started the slash (12 to 36 units by charge, 0.2 s, no lift): it cannot walk meanwhile but can aim and attack | to playtest: push distance, and whether slashes still chain |
+| 2026-12-26 | Shape editor: select several shapes (Ctrl+click, Ctrl+A) to move, rotate, duplicate, mirror, reorder or delete them together; the panel edits their common settings at once ("_" where they differ) | - |
+| 2026-12-26 | Cards of 1-3 items now show 2-5, each item worth 0.6 of what it was (the best card is worth the same: 5 red knives = +30%); a halo around every card picture; the group above the card | to playtest: card balance |
+| 2026-12-26 | Shape art: every shape can have an offset along its own axes (they turn with its rotation), posed per frame like its position | - |
+| 2026-12-26 | Cards: the group inside the card, shorter cards (1:1.6 instead of 1:2) with smaller pictures, shorter rotten krill text | - |
+| 2026-12-26 | Punishment cards: a 15% lighter grey (#b1b8c5), the same for the border, the chains and the rotten krill (was greenish); the halo of a card picture goes around the whole picture, not around each shape | - |

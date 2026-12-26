@@ -36,7 +36,7 @@ export const geometryAt = (s, frame) => {
  * Store edited geometry back: into the shape itself in frame 0, into its pose in later frames.
  * @param {Shape} s
  * @param {number} frame
- * @param {Pick<Shape, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'points'>} g
+ * @param {import('../../source/src/core/shape-art.js').Pose} g
  */
 export function setGeometry(s, frame, g) {
   /** @type {any} */
@@ -55,7 +55,7 @@ export function setGeometry(s, frame, g) {
 }
 
 /** @param {Shape} s @returns {import('../../source/src/core/shape-art.js').Pose} */
-const geometryOf = (s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, rotation: s.rotation, points: copyPoints(s.points) });
+const geometryOf = (s) => ({ x: s.x, y: s.y, offsetX: s.offsetX, offsetY: s.offsetY, w: s.w, h: s.h, rotation: s.rotation, points: copyPoints(s.points) });
 
 /**
  * Move a shape in the frame being edited (see setGeometry), or in every frame at once.
@@ -105,7 +105,7 @@ export function convertShape(s, type) {
 
 /**
  * The handles of a shape, in art units: one to resize (box shapes) or one per point, and one to
- * rotate above it.
+ * rotate, straight up from the point it turns around, clear of the shape.
  * @param {Shape} g The shape's geometry in the frame being edited.
  * @param {number} zoom Screen pixels per art unit.
  * @returns {Handle[]}
@@ -117,7 +117,8 @@ export function handlesOf(g, zoom) {
   if (isPoints) g.points.forEach(([x, y], index) => list.push({ kind: 'point', index, ...toArt(g, x, y) }));
   else list.push({ kind: 'size', ...toArt(g, g.w / 2, g.h / 2) });
   const top = isPoints ? extent(g) : g.h / 2;
-  list.push({ kind: 'rotate', ...toArt(g, 0, -top - ROTATE_GAP / zoom) });
+  // toArt starts from the shape's center: take the offset out to stay above (x, y).
+  list.push({ kind: 'rotate', ...toArt(g, -g.offsetX, Math.min(-g.offsetY, -top) - ROTATE_GAP / zoom) });
   return list;
 }
 
@@ -132,9 +133,7 @@ export function handlesOf(g, zoom) {
  */
 export function dragHandle(g, handle, px, py, { snap = 0, even = false } = {}) {
   if (handle.kind === 'rotate') {
-    let deg = (Math.atan2(py - g.y, px - g.x) * 180) / Math.PI + 90;
-    deg = ((((deg + 180) % 360) + 360) % 360) - 180;
-    g.rotation = even ? snapTo(deg, 15) : Math.round(deg);
+    g.rotation = groupTurn(g, px, py, even);
     return;
   }
   const p = toLocal(g, px, py);
@@ -149,6 +148,112 @@ export function dragHandle(g, handle, px, py, { snap = 0, even = false } = {}) {
   g.h = h;
 }
 
+/** Degrees in [-180, 180). @param {number} deg */
+const wrapDegrees = (deg) => ((((deg + 180) % 360) + 360) % 360) - 180;
+
+/** Two decimals, as saved files keep. @param {number} v */
+const round2 = (v) => Math.round(v * 100) / 100;
+
+/**
+ * The box around several shapes, in art units (outline widths left out).
+ * @param {Shape[]} geometries Each shape's geometry in the frame being edited.
+ * @returns {{x: number, y: number, w: number, h: number}} x, y: its center.
+ */
+export function groupBox(geometries) {
+  const corners = geometries.flatMap((g) => {
+    const pts = POINT_TYPES.includes(g.type) ? g.points : [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [(x * g.w) / 2, (y * g.h) / 2]);
+    return pts.map(([x, y]) => toArt(g, x, y));
+  });
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return { x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top };
+}
+
+/**
+ * Where the handle that turns a group is: above its box, like a single shape's.
+ * @param {{x: number, y: number, h: number}} box
+ * @param {number} zoom Screen pixels per art unit.
+ */
+export const groupHandle = (box, zoom) => ({ x: box.x, y: box.y - box.h / 2 - ROTATE_GAP / zoom });
+
+/**
+ * Degrees a group turns when its handle (straight up from the pivot) is dragged to a point.
+ * @param {{x: number, y: number}} pivot
+ * @param {number} px
+ * @param {number} py
+ * @param {boolean} [even] 15 degree steps (Shift).
+ */
+export function groupTurn(pivot, px, py, even = false) {
+  const deg = wrapDegrees((Math.atan2(py - pivot.y, px - pivot.x) * 180) / Math.PI + 90);
+  return even ? snapTo(deg, 15) : Math.round(deg);
+}
+
+/** @param {{x: number, y: number}} p @param {{x: number, y: number}} pivot @param {number} deg */
+export function turnPoint(p, pivot, deg) {
+  const a = (deg * Math.PI) / 180;
+  const [dx, dy] = [p.x - pivot.x, p.y - pivot.y];
+  return { x: pivot.x + dx * Math.cos(a) - dy * Math.sin(a), y: pivot.y + dx * Math.sin(a) + dy * Math.cos(a) };
+}
+
+/**
+ * A shape's geometry turned around a point: it goes around it and turns as much itself.
+ * @param {Shape} g
+ * @param {{x: number, y: number}} pivot
+ * @param {number} deg
+ * @returns {Shape}
+ */
+export function turnAround(g, pivot, deg) {
+  const p = turnPoint(g, pivot, deg);
+  return { ...g, x: round2(p.x), y: round2(p.y), rotation: round2(wrapDegrees(g.rotation + deg)) };
+}
+
+/**
+ * Move shapes one step up or down the drawing order, keeping the order among them. Shapes already
+ * at the end stay there.
+ * @param {Shape[]} shapes Changed in place.
+ * @param {number[]} indexes The ones to move, ascending.
+ * @param {number} step 1 (towards the top) or -1.
+ * @returns {number[]} Their new indexes, ascending.
+ */
+export function reorderShapes(shapes, indexes, step) {
+  const moved = new Set(indexes);
+  for (const i of step > 0 ? [...indexes].reverse() : indexes) {
+    const to = i + step;
+    if (to < 0 || to >= shapes.length || moved.has(to)) continue;
+    [shapes[i], shapes[to]] = [shapes[to], shapes[i]];
+    moved.delete(i);
+    moved.add(to);
+  }
+  return [...moved].sort((a, b) => a - b);
+}
+
+/**
+ * Add an index to a selection, or take it out if it is there.
+ * @param {number[]} indexes
+ * @param {number} index
+ * @returns {number[]} Ascending.
+ */
+export const toggleIndex = (indexes, index) => (indexes.includes(index) ? indexes.filter((i) => i !== index) : [...indexes, index].sort((a, b) => a - b));
+
+/** What commonValue gives when the selected shapes do not agree. */
+export const MIXED = Symbol('mixed');
+
+/** The value all of them share, or MIXED. @param {unknown[]} values */
+export const commonValue = (values) => (values.every((v) => v === values[0]) ? values[0] : MIXED);
+
+/**
+ * A copy of the shape moved in every frame, so it does not hide the original.
+ * @param {Shape} s
+ * @param {number} offset
+ * @returns {Shape}
+ */
+export function duplicateShape(s, offset) {
+  const copy = structuredClone(s);
+  moveShape(copy, 0, offset, offset, true);
+  return copy;
+}
+
 /** Swap the words left and right, so a mirrored claw-left becomes claw-right. @param {string} text */
 const swapSides = (text) => text.replace(/left|right/g, (m) => (m === 'left' ? 'right' : 'left'));
 
@@ -160,7 +265,7 @@ const swapSides = (text) => text.replace(/left|right/g, (m) => (m === 'left' ? '
  */
 export function mirrorCopy(s, frames) {
   /** @param {any} g */
-  const flip = (g) => g && { ...g, y: -g.y, rotation: -g.rotation, points: g.points.map(([x, y]) => [x, -y]) };
+  const flip = (g) => g && { ...g, y: -g.y, offsetY: -g.offsetY, rotation: -g.rotation, points: g.points.map(([x, y]) => [x, -y]) };
   return normalizeShape({ ...flip(s), name: swapSides(s.name), part: swapSides(s.part), poses: s.poses.map(flip) }, 'shape', frames);
 }
 

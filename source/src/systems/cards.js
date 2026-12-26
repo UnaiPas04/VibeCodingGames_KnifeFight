@@ -1,4 +1,4 @@
-// Phase C, the card pick: one card per player is dealt (never two alike), players pick one each in
+// Phase C, the card pick: one card per player is dealt (all of different kinds), players pick one each in
 // the last trial's ranking order and the last one gets the card nobody took. Cards change the
 // crabs' stats (CARDS in config.js). Pure logic: the machine that runs the match deals, times the
 // turns and picks for bots; online guests only follow the host's picks.
@@ -38,36 +38,29 @@ export function isCard(card) {
   return Number.isInteger(card.count) && card.count >= min && card.count <= max;
 }
 
-/** Every different card there is, by group. */
-function allCards() {
-  /** @type {Record<string, Card[]>} */
-  const byGroup = {};
-  for (const kind of CARD_KINDS) {
-    const { group, min, max } = CARDS.kinds[kind];
-    for (let count = min; count <= max; count++) (byGroup[group] ??= []).push({ kind, count });
-  }
-  return byGroup;
-}
-
 /**
- * Deal n different cards: each one's group by CARDS.groups chances (among the groups with cards
- * left), then any card of that group.
+ * Deal n cards of different kinds: each one's group by CARDS.groups chances (among the groups with
+ * kinds left), then any kind of that group, with any number of items it can have.
  * @param {number} n
  * @param {import('../core/rng.js').Rng} rng
  * @returns {Card[]}
  */
 export function dealCards(n, rng) {
-  const pool = allCards();
+  /** @type {Record<string, CardKind[]>} Kinds not dealt yet, by group. */
+  const pool = {};
+  for (const kind of CARD_KINDS) (pool[cardGroup(kind)] ??= []).push(kind);
   /** @type {Card[]} */
   const cards = [];
   while (cards.length < n) {
     const groups = /** @type {CardGroup[]} */ (Object.keys(pool).filter((g) => pool[g].length));
-    if (!groups.length) break; // more players than different cards
+    if (!groups.length) break; // more players than kinds
     const total = groups.reduce((sum, g) => sum + CARDS.groups[g].chance, 0);
     let roll = rng.next() * total;
     const group = groups.find((g) => (roll -= CARDS.groups[g].chance) < 0) ?? groups[groups.length - 1];
     const list = pool[group];
-    cards.push(list.splice(rng.int(0, list.length - 1), 1)[0]);
+    const kind = list.splice(rng.int(0, list.length - 1), 1)[0];
+    const { min, max } = CARDS.kinds[kind];
+    cards.push({ kind, count: rng.int(min, max) });
   }
   return cards;
 }
