@@ -55,14 +55,22 @@ export function keepInArena(body, dt = 0) {
   body.y = ARENA.y + (py / s) * max;
 }
 
+/** The island at low tide: the largest it gets. */
+export const widestShore = ARENA.radius * ARENA.tide.low;
+
 /**
- * Radius of the island at this world time: the tide moves the shore in and out.
+ * Radius of the island at this world time. The tide starts low (widest island), comes in and goes
+ * out once per period: part of the way to the center zone, and up to its edge in the last of every
+ * ARENA.tide.cycles.
  * @param {number} time World seconds (the same on every machine).
  */
-export const shoreRadius = (time) => ARENA.radius * (ARENA.ringInner + ARENA.tide.amount * Math.sin((Math.PI * 2 * time) / ARENA.tide.period));
-
-/** The smallest the island gets (its sand is always there). */
-export const lowestShore = ARENA.radius * (ARENA.ringInner - ARENA.tide.amount);
+export function shoreRadius(time) {
+  const { cycles, half, low, period } = ARENA.tide;
+  const cycle = Math.floor(time / period) % cycles;
+  const reach = cycle === cycles - 1 ? 1 : half; // share of the way to the center zone
+  const tide = (1 - Math.cos((Math.PI * 2 * time) / period)) / 2; // 0: low, 1: high
+  return ARENA.radius * (low - (low - ARENA.centerZone) * reach * tide);
+}
 
 /**
  * Is the body's center in the water (the fast outer ring) at this world time?
@@ -80,7 +88,7 @@ export function isInRing(body, time) {
  */
 export function zoneRadii(zone, margin = 0) {
   if (zone === 'center') return { inner: 0, outer: ARENA.radius * ARENA.centerZone };
-  return { inner: ARENA.radius * ARENA.ringInner, outer: ARENA.radius - margin };
+  return { inner: widestShore, outer: ARENA.radius - margin };
 }
 
 /**

@@ -6,7 +6,7 @@ import { mixHex } from '../core/color.js';
 import { createRng } from '../core/rng.js';
 import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from './crab-art.js';
 import { PROP_ART, drawChainRingArt, drawIconArt } from './prop-art.js';
-import { lowestShore, shoreRadius } from '../systems/arena.js';
+import { shoreRadius, widestShore } from '../systems/arena.js';
 import { aimedFor, attackReach, canAttack, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
 
@@ -81,13 +81,12 @@ export function drawWorld(ctx, world, effects, humanId) {
   ctx.globalAlpha = 1;
 }
 
-/** Specks on the sand: fixed positions, so they never flicker (inside the lowest tide's shore). */
+/** Specks on the sand: fixed positions, so they never flicker (all over the island at low tide; the water covers them). */
 const GRAINS = (() => {
   const rng = createRng(ARENA.grains.seed);
-  const sand = lowestShore - ARENA.waves.amp - 2;
   return Array.from({ length: ARENA.grains.count }, () => {
     const a = rng.range(0, TAU);
-    const r = Math.sqrt(rng.next()) * sand;
+    const r = Math.sqrt(rng.next()) * widestShore;
     return { x: ARENA.x + Math.cos(a) * r, y: ARENA.y + Math.sin(a) * r, size: rng.range(0.8, 1.8) };
   });
 })();
@@ -141,13 +140,18 @@ function drawArena(ctx, time) {
   ctx.fillStyle = ARENA.floor;
   wavyCircle(ctx, shore, time, 0);
   ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // What is on the sand ends at the shore (at the highest tide the waves lick the center zone).
+  ctx.save();
+  ctx.clip();
   ctx.fillStyle = ARENA.centerColor;
   circle(ctx, x, y, radius * ARENA.centerZone);
   ctx.fill();
   ctx.fillStyle = ARENA.grains.color;
   for (const g of GRAINS) ctx.fillRect(g.x, g.y, g.size, g.size);
+  ctx.restore();
+  ctx.lineWidth = 2;
+  wavyCircle(ctx, shore, time, 0);
+  ctx.stroke();
   ctx.strokeStyle = ARENA.edge;
   ctx.lineWidth = 3;
   circle(ctx, x, y, radius);

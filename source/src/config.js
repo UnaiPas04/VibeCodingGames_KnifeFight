@@ -20,17 +20,16 @@ export const AMMO = {
  * fractions of the radius.
  */
 export const ARENA = {
-  centerColor: '#a8895a', // darker sand where heals and furies drop
-  centerZone: 0.3, // heals and furies drop inside this fraction of the radius
+  centerColor: '#d3b98c', // lighter sand where heals and furies drop
+  centerZone: 0.345, // heals and furies drop inside this fraction of the radius; the highest tide reaches its edge
   edge: '#4a5a70', // rocks around the water
   floor: '#b8996a', // sand
   foam: 'rgba(235,248,255,0.6)', // shoreline where the sand meets the water
-  grains: { color: 'rgba(90,64,34,0.28)', count: 160, seed: 7 }, // specks on the sand (drawing only; the same every match)
+  grains: { color: 'rgba(90,64,34,0.28)', count: 265, seed: 7 }, // specks on the sand (drawing only; the same every match)
   radius: 168,
   ringColor: '#1f5d84', // water
-  ringInner: 0.8, // the outer ring (water) starts at this fraction of the radius, on average (see tide)
   ringSpeedBonus: 0.7, // +70% of base speed while inside the outer ring
-  tide: { amount: 0.1, period: 18 }, // the shore moves this fraction of the radius in and out (0.7 to 0.9), once every period seconds of combat
+  tide: { cycles: 3, half: 0.5, low: 0.9, period: 18 }, // it starts at low tide, with the shore at `low` of the radius; every period seconds of combat the water comes in and goes out again: `half` of the way to the center zone, and all the way to it once every `cycles` times (the last one)
   waves: { amp: 3, count: 7, foamGap: 5, speed: 1.4 }, // shoreline waves (drawing only): height, big waves around the island (small ones: twice as many plus 3), gap of the outer foam line, speed
   x: 320, // center x
   y: 180 // center y
@@ -500,14 +499,18 @@ export const TUTORIAL = {
   cueTime: 0.7, // seconds "Release!" and "Click!" stay after it happens
   cursor: { fill: '#ffffff', outline: '#14141f', size: 16 },
   cursorMove: 0.3, // scripted trials: seconds the pointer takes to go to the next card before clicking it // the pointer drawn over the videos, in screen pixels of the video
+  holdMore: 0.6, // "Hold" becomes "Keep holding" when the button is down longer than this
   key: { fill: 'rgba(241,241,246,0.16)', panel: 'rgba(16,16,28,0.78)', pressed: '#f4d35e', size: 22, text: '#f1f1f6', textPressed: '#14141f' }, // WASD and mouse drawing: idle and held colors, the panel behind them, key size
   keyMoveShare: 0.4, // trials video: a key lights when the crab moves faster than this share of its speed that way
   loopPause: 0.6, // seconds the last frame holds before a video starts again
+  note: { font: '800 15px system-ui, sans-serif', gap: 10, time: 1 }, // what a hit does, in words next to the crab it happens to: this far from its body, for `time` s (colors: cue)
   pairs: { afterGood: 0.6, afterMiss: 0.9, flipGap: 0.5, start: 0.6 }, // pairs video script: first flip, seconds between the two cards of a turn, and after a pair or a wrong pair
   race: { badgeX: -112, crabRadius: 13, crabX: -80, krillGap: 34, krillSize: 10, krillX: -14, nameX: -58, pop: 0.7, popTime: 0.3 }, // the race video: each row's place badge, crab, name and krill (x from the middle, sizes in world units); a krill just won is up to `pop` bigger for popTime s
   reflex: { pointer: { x: 22, y: 30 }, reactMax: 0.4, reactMin: 0.24 }, // the reflex video: the pointer rests on the button this far from its middle (under the text), and clicks between reactMin and reactMax s after "Click!"
   scriptHold: 1.2, // scripted trials: seconds the video goes on after the last flip
   simon: { clickGap: 0.45, firstWait: 0.5 }, // the simon video: the first click this long after a sequence was shown, then one shell every clickGap s
+  tapMax: 0.15, // a button held this long at most is a click ("Click!"), not a hold ("Hold", "Release!")
+  tapTime: 0.1, // seconds the quick clicks of the attack videos hold the button down
   trialClip: 6 // seconds each trial's video plays before it starts again (a hard bot plays it)
 };
 

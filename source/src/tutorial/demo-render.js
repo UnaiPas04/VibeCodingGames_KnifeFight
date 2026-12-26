@@ -11,7 +11,7 @@ import { drawTrial } from '../scenes/trial-render.js';
 import { drawKrill } from '../scenes/trials/kit.js';
 import { cardFlip } from '../systems/cards.js';
 import { cardTexts } from '../ui/card-view.js';
-import { CARD_DEMO, CARD_PLACES, HERO_ID, RACE_DEMO, TRIAL_GOAL, demoCue, demoFrame, pickTurn, raceAt } from './demos.js';
+import { CARD_DEMO, CARD_PLACES, HERO_ID, RACE_DEMO, TRIAL_GOAL, demoCue, demoFrame, demoNotes, pickTurn, raceAt } from './demos.js';
 
 const TAU = Math.PI * 2;
 /** Card art is drawn this many times larger than the card, so it stays sharp when zoomed. */
@@ -78,6 +78,7 @@ export function createDemoPainter(t) {
       else if (demo.match) drawTrial(ctx, demo.match, HERO_ID, t, demo.input?.cursor); // without the arena behind, which would distract
       else if (demo.world) drawWorld(ctx, demo.world, effects, HERO_ID);
       ctx.restore();
+      drawNotes(ctx, demo, cam, t);
 
       const input = demo.input;
       if (!input) return;
@@ -86,7 +87,7 @@ export function createDemoPainter(t) {
       const pad = k * 0.35;
       // The word of the moment ("Hold", "Release!"...) over the drawn controls, at the right edge.
       const cue = demoCue(demo);
-      if (cue && (frame.show.mouse || frame.show.keys)) drawCue(ctx, t(`tutorial.cue.${cue}`), VIEW.width - k * 0.8, VIEW.height - k * 3.4 - pad - 10);
+      if (cue && (frame.show.mouse || frame.show.keys)) drawWord(ctx, t(`tutorial.cue.${cue}`), VIEW.width - k * 0.8, VIEW.height - k * 3.4 - pad - 10);
       if (frame.show.keys) {
         const x = k * 0.8;
         const y = VIEW.height - k * 2.95;
@@ -290,16 +291,37 @@ function wrapText(ctx, text, width) {
 }
 
 /**
- * A big outlined word, its right end at (x, y).
+ * What a hit just did, in words next to each crab: right of the rivals, under the player's.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('./demos.js').Demo} demo
+ * @param {import('./demos.js').Camera} cam
+ * @param {(key: string) => string} t
+ */
+function drawNotes(ctx, demo, cam, t) {
+  const { font, gap } = TUTORIAL.note;
+  for (const { crab, key } of demoNotes(demo)) {
+    const c = demo.world?.crabs[crab];
+    if (!c) continue;
+    const x = (c.x - cam.x) * cam.zoom + VIEW.width / 2;
+    const y = (c.y - cam.y) * cam.zoom + VIEW.height / 2;
+    const off = c.r * cam.zoom + gap;
+    if (crab === HERO_ID) drawWord(ctx, t(`tutorial.note.${key}`), x, y + off, { align: 'center', baseline: 'top', font });
+    else drawWord(ctx, t(`tutorial.note.${key}`), x + off, y, { align: 'left', baseline: 'middle', font });
+  }
+}
+
+/**
+ * A big outlined word; by default its right end is at (x, y).
  * @param {CanvasRenderingContext2D} ctx
  * @param {string} text
  * @param {number} x
  * @param {number} y
+ * @param {{align?: CanvasTextAlign, baseline?: CanvasTextBaseline, font?: string}} [look]
  */
-function drawCue(ctx, text, x, y) {
-  ctx.font = TUTORIAL.cue.font;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'bottom';
+function drawWord(ctx, text, x, y, { align = 'right', baseline = 'bottom', font = TUTORIAL.cue.font } = {}) {
+  ctx.font = font;
+  ctx.textAlign = align;
+  ctx.textBaseline = baseline;
   ctx.lineJoin = 'round';
   ctx.lineWidth = 5;
   ctx.strokeStyle = TUTORIAL.cue.outline;

@@ -64,6 +64,18 @@ function spanAt(spans, t, fallback) {
 /** Is t inside one of the [from, to) ranges? @param {[number, number][]} ranges @param {number} t */
 const within = (ranges, t) => ranges.some(([from, to]) => t >= from && t < to);
 
+/**
+ * Quick clicks: the ranges the button is down.
+ * @param {number} from First click.
+ * @param {number} every Seconds between clicks.
+ * @param {number} count
+ * @returns {[number, number][]}
+ */
+const taps = (from, every, count) => Array.from({ length: count }, (_, i) => [from + i * every, from + i * every + TUTORIAL.tapTime]);
+
+/** Slash video: when it steps after the crab its quick clicks push away. @type {[number, number][]} */
+const chase = [[4.75, 4.95], [5.35, 5.55], [5.95, 6.15]];
+
 const CX = ARENA.x;
 const CY = ARENA.y;
 
@@ -72,10 +84,12 @@ const CY = ARENA.y;
  * @typedef {object} CombatScript
  * @property {number} duration Seconds.
  * @property {Camera} camera
+ * @property {number} [time] World time it starts at (the tide); 0 when missing: low tide.
  * @property {{x: number, y: number, aim?: number, level?: import('../systems/bot.js').BotLevel, hp?: number, ammo?: number}[]} crabs
  *   Level: a bot (static: a practice dummy). The hero (first) is scripted unless it has a level.
  * @property {{kind: 'heal' | 'fury', x: number, y: number}[]} [pickups] Placed items (none fall by themselves when given).
  * @property {(t: number) => DemoInput} [input] The hero's script.
+ * @property {boolean} [notes] Tell in words, on the video, what the hero's hits do.
  * @property {{keys: boolean, mouse: boolean}} show Which controls the video draws.
  */
 
@@ -109,6 +123,7 @@ const COMBAT = {
   water: {
     duration: 3.4,
     camera: { x: CX + 10, y: CY - 95, zoom: 1.8 },
+    time: ARENA.tide.period / 4, // the tide coming in: enough water to run in
     crabs: [{ x: CX - 50, y: CY - 75 }],
     input: (t) => ({
       keys: spanAt([{ from: 0.2, to: 1.5, value: 'w' }, { from: 1.5, to: 3.1, value: 'd' }], t, ''),
@@ -119,31 +134,35 @@ const COMBAT = {
     }),
     show: { keys: true, mouse: false }
   },
+  // Both attacks: first a short hold, close; then a long one, which reaches further; then quick
+  // clicks, one after another. The crab keeps walking while it aims.
   stab: {
-    duration: 3.4,
-    camera: { x: CX + 10, y: CY, zoom: 1.9 },
-    crabs: [{ x: CX - 45, y: CY }, { x: CX + 45, y: CY, aim: Math.PI, level: 'static' }],
+    duration: 8.2,
+    camera: { x: CX, y: CY, zoom: 1.9 },
+    crabs: [{ x: CX - 50, y: CY }, { x: CX + 55, y: CY, aim: Math.PI, level: 'static' }],
+    notes: true,
     input: (t) => ({
-      keys: '',
-      cursor: pathAt([{ t: 0, x: CX - 10, y: CY + 40 }, { t: 0.5, x: CX + 45, y: CY }], t),
-      left: within([[0.7, 1.8]], t),
+      keys: spanAt([{ from: 0.3, to: 1, value: 'd' }, { from: 1.9, to: 2.8, value: 'a' }, { from: 2.8, to: 3.3, value: 'w' }, { from: 3.3, to: 3.8, value: 's' }, { from: 4.4, to: 5.5, value: 'd' }], t, ''),
+      cursor: pathAt([{ t: 0, x: CX + 10, y: CY + 40 }, { t: 0.4, x: CX + 55, y: CY }], t),
+      left: within([[0.6, 1], [1.9, 3.8], ...taps(5.5, 0.9, 3)], t),
       right: false,
       wheel: false
     }),
-    show: { keys: false, mouse: true }
+    show: { keys: true, mouse: true }
   },
   slash: {
-    duration: 3.2,
-    camera: { x: CX, y: CY, zoom: 2.2 },
-    crabs: [{ x: CX - 22, y: CY }, { x: CX + 16, y: CY - 10, aim: Math.PI, level: 'static' }, { x: CX + 12, y: CY + 20, aim: Math.PI, level: 'static' }],
+    duration: 7.2,
+    camera: { x: CX + 28, y: CY + 22, zoom: 2 },
+    crabs: [{ x: CX - 50, y: CY }, { x: CX + 20, y: CY - 14, aim: Math.PI, level: 'static' }, { x: CX + 20, y: CY + 16, aim: Math.PI, level: 'static' }],
+    notes: true,
     input: (t) => ({
-      keys: '',
-      cursor: pathAt([{ t: 0, x: CX - 20, y: CY + 45 }, { t: 0.5, x: CX + 25, y: CY + 5 }], t),
+      keys: spanAt([{ from: 0.2, to: 0.85, value: 'd' }, { from: 1.8, to: 2.4, value: 'w' }, { from: 2.4, to: 3, value: 's' }, { from: 3.4, to: 4, value: 'ds' }, { from: 4, to: 4.2, value: 's' }, ...chase.map(([from, to]) => ({ from, to, value: 'd' }))], t, ''),
+      cursor: pathAt([{ t: 0, x: CX - 20, y: CY + 45 }, { t: 0.4, x: CX + 35, y: CY }, { t: 3.4, x: CX + 35, y: CY }, { t: 3.9, x: CX + 110, y: CY + 43 }], t),
       left: false,
-      right: within([[0.7, 1.3], [2, 2.4]], t),
+      right: within([[0.55, 0.85], [1.8, 3.1], ...taps(4.5, 0.6, 4)], t),
       wheel: false
     }),
-    show: { keys: false, mouse: true }
+    show: { keys: true, mouse: true }
   },
   spin: {
     duration: 3.8,
@@ -447,7 +466,13 @@ function pairsCardCenter(i) {
 }
 
 /** Words the videos show over the controls, at the moment they happen: keys of tutorial.cue.*. */
-export const CUES = ['hold', 'release', 'wheel', 'click'];
+export const CUES = ['hold', 'hold-more', 'release', 'wheel', 'click'];
+
+/** Words next to a crab when a hit does something to it: keys of tutorial.note.*. */
+export const NOTES = ['stunned', 'pushed', 'guarded'];
+
+/** Steps that tell what a hit does in an extra line (tutorial.step.<id>.effect). @param {string} id */
+export const hasEffectText = (id) => Boolean(COMBAT[id]?.notes);
 
 /**
  * A playing video. One shape for every kind, so the scene and the drawing can treat them alike.
@@ -464,10 +489,13 @@ export function createDemo(id, seed, heroName = '') {
     time: 0,
     rng: createRng(seed),
     heroName,
+    heldFrom: Infinity, // when the held mouse button went down (the "hold" cues)
     releasedAt: -Infinity, // last time a mouse button went up (the "release" cue)
     clickAt: -Infinity, // last click of the cards and trials videos (the "click" cue)
     /** @type {{x: number, y: number} | null} The trial bot's crab one step before (its keys come from how it moves). */
     lastCursor: null,
+    /** @type {Map<number, {key: string, at: number}>} The last note (NOTES) of each crab and when it came up. */
+    notes: new Map(),
     /** @type {ScriptedAction[]} A scripted trial's actions (empty: a bot plays it). */
     flips: /** @type {ScriptedAction[]} */ ([]),
     flipIndex: 0,
@@ -501,9 +529,11 @@ function load(demo) {
   demo.input = null;
   demo.prev = { left: false, right: false };
   demo.picks = CARD_DEMO.cards.map(() => null);
+  demo.heldFrom = Infinity;
   demo.releasedAt = -Infinity;
   demo.clickAt = -Infinity;
   demo.lastCursor = null;
+  demo.notes.clear();
   demo.flips = [];
   demo.flipIndex = 0;
   demo.flipPath = [];
@@ -521,6 +551,7 @@ function loadFight(demo, script) {
     level: c.level
   }));
   const world = createWorld(lineup);
+  world.time = script.time ?? 0;
   world.crabs.forEach((crab, i) => {
     const c = script.crabs[i];
     crab.x = c.x;
@@ -601,7 +632,11 @@ export function demoCue(demo) {
   if (!input) return null;
   if (input.wheel) return 'wheel';
   if (demo.time - demo.clickAt < TUTORIAL.cueTime) return 'click';
-  if (input.left || input.right) return 'hold';
+  if (input.left || input.right) {
+    const held = demo.time - demo.heldFrom;
+    if (held <= TUTORIAL.tapMax) return null; // it may be just a click
+    return held >= TUTORIAL.holdMore ? 'hold-more' : 'hold';
+  }
   if (demo.time - demo.releasedAt < TUTORIAL.cueTime) return 'release';
   return null;
 }
@@ -661,12 +696,37 @@ function stepFight(demo, script, dt) {
   if (script.input && demo.controls) {
     const input = script.input(demo.time);
     intents.set(HERO_ID, readHumanIntent(demo.controls, scriptedControls(input, demo.prev), world.crabs[HERO_ID], dt));
-    if ((demo.prev.left && !input.left) || (demo.prev.right && !input.right)) demo.releasedAt = demo.time;
+    if ((demo.prev.left && !input.left) || (demo.prev.right && !input.right)) {
+      if (demo.time - demo.heldFrom <= TUTORIAL.tapMax) demo.clickAt = demo.time;
+      else demo.releasedAt = demo.time;
+    }
+    if ((input.left && !demo.prev.left) || (input.right && !demo.prev.right)) demo.heldFrom = demo.time;
     demo.prev = { left: input.left, right: input.right };
     demo.input = input;
   }
-  return stepWorld(world, intents, dt, demo.rng);
+  const events = stepWorld(world, intents, dt, demo.rng);
+  if (script.notes) noteHits(demo, events);
+  return events;
 }
+
+/**
+ * Note what the hero's hits do: a stab stuns; a slash pushes, and guards and speeds up the hero.
+ * @param {Demo} demo
+ * @param {import('../entities/crab.js').GameEvent[]} events
+ */
+function noteHits(demo, events) {
+  for (const e of events) {
+    if (e.type !== 'hit' || e.attacker !== HERO_ID) continue;
+    if (e.mode === 'stab') demo.notes.set(e.victim, { key: 'stunned', at: demo.time });
+    if (e.mode === 'slash') {
+      demo.notes.set(e.victim, { key: 'pushed', at: demo.time });
+      demo.notes.set(HERO_ID, { key: 'guarded', at: demo.time });
+    }
+  }
+}
+
+/** The notes on screen now: crab id and key. @param {Demo} demo */
+export const demoNotes = (demo) => [...demo.notes].flatMap(([crab, n]) => (demo.time - n.at < TUTORIAL.note.time ? [{ crab, key: n.key }] : []));
 
 /**
  * One step of the trial the bot plays, and what it does on the controls: a click when it scores

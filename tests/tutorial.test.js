@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { TRIALS } from '../source/src/config.js';
+import { TRIALS, TUTORIAL } from '../source/src/config.js';
 import { TRIAL_KINDS } from '../source/src/systems/trial.js';
+import { attackReach } from '../source/src/entities/crab.js';
 import { isInRing } from '../source/src/systems/arena.js';
-import { CARD_DEMO, CARD_PLACES, CUES, DEMO_STEPS, HERO_ID, RACE_DEMO, TRIAL_DEMO, TRIAL_GOAL, cardAt, createDemo, demoCue, demoDuration, demoFrame, pathAt, pickTurn, raceAt, scriptedControls, stepDemo, stepGroup, stepTrialKind, trialStep } from '../source/src/tutorial/demos.js';
+import { CARD_DEMO, CARD_PLACES, CUES, DEMO_STEPS, HERO_ID, NOTES, RACE_DEMO, TRIAL_DEMO, TRIAL_GOAL, cardAt, createDemo, demoCue, demoDuration, demoFrame, demoNotes, hasEffectText, pathAt, pickTurn, raceAt, scriptedControls, stepDemo, stepGroup, stepTrialKind, trialStep } from '../source/src/tutorial/demos.js';
 
 const DT = 1 / 60;
 
@@ -38,6 +39,8 @@ test('every step has a video, a title and a text in every language (a trial\'s s
       }
       assert.doesNotThrow(() => play(id));
     }
+    for (const note of NOTES) assert.ok(dict[`tutorial.note.${note}`], `${code}: tutorial.note.${note}`);
+    for (const id of DEMO_STEPS.filter(hasEffectText)) assert.ok(dict[`tutorial.step.${id}.effect`], `${code}: ${id} effect`);
     for (const cue of CUES) assert.ok(dict[`tutorial.cue.${cue}`], `${code}: tutorial.cue.${cue}`);
   }
   assert.throws(() => createDemo('nope', 1), /unknown step/);
@@ -98,6 +101,61 @@ for (const kind of ['stab', 'slash']) {
     const demo = play(kind, (_, events) => (hits += events.filter((e) => e.type === 'hit' && e.mode === kind).length));
     assert.ok(hits > 0, `${kind} hits: ${hits}`);
     for (const dummy of crabs(demo).slice(1)) assert.ok(dummy.hp < dummy.maxHp, `dummy ${dummy.id} was not hit`);
+  });
+}
+
+test('attack videos: words say what a hit does, while it is true', () => {
+  assert.deepEqual(DEMO_STEPS.filter(hasEffectText), ['stab', 'slash']);
+  /** @param {string} id */
+  const notesOf = (id) => {
+    /** @type {Set<string>} */
+    const seen = new Set();
+    play(id, (d, events) => {
+      for (const { crab, key } of demoNotes(d)) seen.add(`${crab}:${key}`);
+      for (const e of events.filter((e) => e.type === 'hit' && e.attacker === HERO_ID && hasEffectText(id))) {
+        const [hero, victim] = [crabs(d)[HERO_ID], crabs(d)[e.victim]];
+        if (e.mode === 'stab') assert.ok(victim.stun > 0, 'really stunned');
+        if (e.mode === 'slash') assert.ok(victim.push && hero.shield > 0, 'really pushed and guarded');
+      }
+    });
+    return [...seen].sort();
+  };
+  assert.deepEqual(notesOf('stab'), ['1:stunned']);
+  assert.deepEqual(notesOf('slash'), ['0:guarded', '1:pushed', '2:pushed']);
+  assert.deepEqual(notesOf('goal'), [], 'a fight between bots has no words');
+});
+
+for (const kind of /** @type {const} */ (['stab', 'slash'])) {
+  test(`${kind} video: a short hold, then a long one that hits from further than a short one reaches, walking while aiming; then quick clicks that all hit`, () => {
+    /** @type {{held: number, walked: number, reach: number}[]} */
+    const attacks = [];
+    let held = 0;
+    let walked = 0;
+    let hits = 0; // of the quick clicks
+    let last = { x: 0, y: 0 };
+    play(kind, (d, events) => {
+      const hero = crabs(d)[HERO_ID];
+      if (d.input?.left || d.input?.right) {
+        held += DT;
+        walked += Math.hypot(hero.x - last.x, hero.y - last.y);
+      }
+      last = { x: hero.x, y: hero.y };
+      if (attacks.length > 2) hits += events.filter((e) => e.type === 'hit').length;
+      if (events.some((e) => e.type === 'attack')) {
+        attacks.push({ held, walked, reach: Math.min(...crabs(d).slice(1).map((v) => Math.hypot(v.x - hero.x, v.y - hero.y) - v.r)) });
+        held = walked = 0;
+      }
+    });
+    const [short, long, ...clicks] = attacks;
+    assert.ok(clicks.length >= 3, `${clicks.length} clicks`);
+    for (const c of clicks) assert.ok(c.held <= TUTORIAL.tapMax, `held ${c.held}`);
+    assert.ok(hits >= clicks.length, `${hits} hits with ${clicks.length} clicks`);
+    assert.ok(long.held > short.held * 2, `held ${short.held}, then ${long.held}`);
+    for (const a of [short, long]) assert.ok(a.walked > 8, `walked ${a.walked} while aiming`);
+    const reachOf = (/** @type {number} */ aimed) => attackReach(crabs(createDemo(kind, 1))[HERO_ID], kind, aimed);
+    assert.ok(short.reach < reachOf(short.held));
+    if (kind === 'stab') assert.ok(long.reach > reachOf(short.held), 'only the charged stab gets there');
+    else assert.ok(long.reach > short.reach + 5, 'from further away');
   });
 }
 
@@ -181,9 +239,9 @@ function cuesOf(id) {
   return seen.filter(Boolean);
 }
 
-test('cues: "hold" while a button is down, then "release"; the wheel; the card click', () => {
-  assert.deepEqual(cuesOf('stab'), ['hold', 'release']);
-  assert.deepEqual(cuesOf('slash'), ['hold', 'release', 'hold', 'release']);
+test('cues: "hold" while a button is down, then "release"; "click" for the quick ones; the wheel; the card click', () => {
+  assert.deepEqual(cuesOf('stab'), ['hold', 'release', 'hold', 'hold-more', 'release', 'click', 'click', 'click']);
+  assert.deepEqual(cuesOf('slash'), ['hold', 'release', 'hold', 'hold-more', 'release', 'click']);
   assert.deepEqual(cuesOf('spin'), ['wheel']);
   assert.deepEqual(cuesOf('cards'), ['click']);
   assert.deepEqual(cuesOf('move'), []);

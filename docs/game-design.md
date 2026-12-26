@@ -78,7 +78,7 @@ Every value is in `source/src/config.js`: `ARENA`, `CRAB`, `KNIFE`, `ATTACKS`, `
 ## Phase A: Combat
 
 - Each person controls a crab of a different color, chosen in the lobby. Lobby of at most 10 people, 14 colors to choose from.
-- Circular map: a sand island in a ring of water, with waves and foam on the shore. Heals and furies drop in the center. Being in the water (the outer ring) gives +70% of base speed (was +50%, then +100%). The tide makes the island grow and shrink (shore from 70% to 90% of the radius, every 18 s of combat), so the fast water gets wider and narrower.
+- Circular map: a sand island in a ring of water, with waves and foam on the shore. Heals and furies drop in the center. Being in the water (the outer ring) gives +70% of base speed (was +50%, then +100%). The tide starts low (shore at 90% of the radius); every 18 s of combat the water comes in and goes out: twice half way to the center circle (the lighter sand where items drop), and the third time right up to it, then it starts over.
 - **Heal:** green shrimp/krill, restores 15% of health (was 10% in the original brief).
 - **Fury:** red crab claw, +100% ammo reload for 3 seconds.
 - Two bars above each player: health in green and ammo in red (the same colors as the items).
@@ -221,3 +221,7 @@ Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the ca
 | 2026-12-26 | Tutorial trial videos: no arena behind the trial (it distracted); matches still show it dimmed | - |
 | 2026-12-26 | Pairs: new card back: sea blue with a diamond pattern, a frame and a "?" on a disc (was plain with a faint shell line) | - |
 | 2026-12-26 | Prize cards share the pairs card back; the pick starts with them face down and they turn over fast, one after another (0.1 s apart; also in the tutorial), and the first turn starts after that. The card under the pointer grows 12% (prize cards and pairs). Pairs fronts look like prize cards: dark, framed in their krill color; found and wrong pairs get a ring outside the frame (red and green are krill colors too) | to playtest: flip speed |
+| 2026-12-26 | Arena: center circle lighter than the sand (was darker) and 15% larger (0.345 of the radius). Tide in rounds of 3 cycles of 18 s: half way in, half way in, up to the center circle; it starts at low tide | to playtest: the full tide comes at 45 s of combat (3rd round with 20 s combats): too late or too much fast water? |
+| 2026-12-26 | Tutorial: the stab and slash steps say what a hit does, in a line and in words on the video as it happens ("Stunned!", "Pushed!", "Shield and speed!"); the spin step also says it makes you faster | to playtest: whether it is too much to read |
+| 2026-12-26 | Tutorial stab and slash videos: a short hold first, then a long one that hits from further ("Hold longer..."), walking while aiming; the second slash no longer misses | - |
+| 2026-12-26 | Tutorial stab and slash videos end with quick clicks (3 stabs, 4 slashes, "Click!"), so it shows that holding is optional; the texts say "Left click · hold to reach further" | - |
