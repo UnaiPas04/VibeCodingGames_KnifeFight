@@ -278,7 +278,7 @@ export const PAD = {
 
 export const PICKUPS = {
   dropZone: 0.8, // items drop inside this fraction of the island's radius at that moment (it follows the tide)
-  every: 3.5, // seconds between drops
+  every: 2.8, // seconds between drops
   fury: { color: '#ff8c96', duration: 3, reloadBonus: 1.0 }, // red claw: +100% reload for 3 s (lighter than the ammo bar)
   furyChance: 0.4, // share of drops that are furies (the rest are heals)
   glowBlur: { fury: 10.5, heal: 8.4 }, // glow size at its brightest, per item

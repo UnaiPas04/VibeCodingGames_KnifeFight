@@ -227,3 +227,4 @@ Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the ca
 | 2026-12-26 | Tutorial stab and slash videos end with quick clicks (3 stabs, 4 slashes, "Click!"), so it shows that holding is optional; the texts say "Left click · hold to reach further" | - |
 | 2026-12-26 | Tide editor (npm run tide): the tide is a looping timeline saved as data; the tutorial's scripted videos have a still shore, so a new tide never changes them | - |
 | 2026-12-26 | No center circle any more: items drop inside 80% of the island, whatever its size now, and disappear when the water reaches them (they fade a bit just before) | to playtest: whether bots and people still meet, with items spread over more sand |
+| 2026-12-26 | Items drop 25% more often: every 2.8 s (was 3.5); still 3 at most on the sand | to playtest: whether the cap of 3 hides the change |
