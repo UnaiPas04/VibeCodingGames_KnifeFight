@@ -5,7 +5,7 @@
 // Lineup rules (unique colors, the 10-crab limit) live in systems/lineup.js; this file is the UI.
 // The room stays open between matches; it is left only through leaveRoom().
 
-import { CARDS, CRAB, CRAB_COLORS, MATCH, ROUNDS, VIEW } from '../config.js';
+import { CARDS, CRAB, CRAB_COLORS, MATCH, ROUNDS } from '../config.js';
 import { BOT_LEVEL_NAMES } from '../systems/bot.js';
 import { cleanCardsPerPlayer } from '../systems/cards.js';
 import { cleanCombatTime } from '../systems/match.js';
@@ -446,6 +446,7 @@ export function createLobbyScene(game) {
 
   const lobby = {
     name: 'lobby',
+    sea: true,
     /** @param {{join?: string, create?: boolean}} [data] */
     enter(data) {
       ui.show('lobby');
@@ -470,10 +471,6 @@ export function createLobbyScene(game) {
     },
     update() {
       ui.navigate(game.input);
-    },
-    render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      ctx.fillStyle = VIEW.background;
-      ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     },
     debugState: () => ({
       room: session.room?.code ?? null,

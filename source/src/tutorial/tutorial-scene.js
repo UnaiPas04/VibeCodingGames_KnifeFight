@@ -68,6 +68,7 @@ export function createTutorialScene(game) {
 
   return {
     name: 'tutorial',
+    sea: true,
     actions: {
       'tutorial-open': () => game.scenes.switch(game.sceneList.tutorial),
       'tutorial-prev': () => show(step - 1),
@@ -94,9 +95,7 @@ export function createTutorialScene(game) {
       if (restarted || cut) painter.reset();
       painter.feed(demo, events, dt);
     },
-    render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      ctx.fillStyle = VIEW.background;
-      ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    render() {
       painter.draw(video.ctx, demo);
     },
     debugState: () => ({ tutorialStep: DEMO_STEPS[step], demoTime: demo.time })

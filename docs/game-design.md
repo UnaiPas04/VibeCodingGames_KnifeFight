@@ -51,6 +51,10 @@ Props are shape art too (`source/assets/art/`, drawn by `scenes/prop-art.js`): `
 
 The tutorial (`source/src/tutorial/`) teaches only what the player does on purpose, one step at a time: a short video and one sentence. The videos are scripted scenes played with the real game (`tutorial/demos.js`: held keys, pointer and buttons over time go through the real controls; bots, trials and drawing are the match's own), so they follow every rule change by themselves. Timings and colors: `TUTORIAL` in `config.js`. Before the trials, one step says what they all share: win 4 krill as fast as possible to rank higher and pick a card sooner (a race between three crabs that ends in the ranking).
 
+## Menu background
+
+Behind the title, tutorial, room and results menus there is an animated sea in dark blues: rays of light, krill crossing and nodding (the game's own art), swaying weeds and bubbles. It fills the whole window on its own canvas (`scenes/menu-sea.js`; what moves, `scenes/sea-life.js`), and `MENU_SEA` in `config.js` sets its colors, amounts and speeds. A scene shows it with `sea: true`. Pause and result menus keep the frozen arena, dimmed in blue.
+
 ## Sea urchins (combat)
 
 They keep late duels moving, since healing upgrades can make them very long. They come out from behind the arena's wall, every point around it as likely, and swim after the nearest crab: at 75% of a base crab's speed plus the water's 70% (the same bonus as the crabs). On the sand they do not chase: they crawl to the center of the arena at 5% of their base speed, until the tide covers them again. A slash pushes them and a stab lifts them, but nothing hurts them. Touching a crab they die: it loses 20% of the base health and is lifted 0.3 s (then 0.7 s safe from others). One in the air, or still coming out of the wall (0.15 s), stings nobody. Bots steer away from them.

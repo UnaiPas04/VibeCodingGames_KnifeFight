@@ -23,28 +23,30 @@ const NET_HTML = `
     <p data-bind="lobby-wait"></p>
     <button data-action="menu" data-i18n="net.back"></button>
   </div>
-  <div class="stack" data-lobby-room hidden>
-    <p class="room-line">
-      <span data-i18n="net.room"></span> <b class="code" data-bind="room-code"></b>
-      <button class="small" data-action="room-copy-code" data-i18n="net.copy-code"></button>
-      <button class="small" data-action="room-copy" data-i18n="net.copy-link"></button>
-    </p>
-    <div class="row name-row">
-      <input data-field="name" autocomplete="off" data-i18n-attr="aria-label:net.your-name" />
-      <button class="color-toggle" data-action="color-toggle" aria-expanded="false"><span class="swatch" data-my-color></span><span data-i18n="lobby.change-color"></span></button>
-    </div>
-    <div class="palette" data-palette hidden></div>
-    <ul class="players lineup" data-lineup></ul>
-    <div class="row" data-host-tools>
-      <button data-action="bot-add" data-i18n="lobby.add-bot"></button>
-      <label class="inline"><span data-i18n="lobby.all-bots"></span> <select data-field="all-levels"></select></label>
-    </div>
-    <div class="trial-picks">
-      <span class="hint" data-i18n="lobby.trials"></span>
-      <div class="row" data-trial-picks></div>
-      <p class="hint" data-bind="trials-note"></p>
-      <label class="inline"><span data-i18n="lobby.combat-time"></span> <select data-field="combat-time"></select></label>
-      <label class="inline"><span data-i18n="lobby.cards-per-player"></span> <select data-field="cards-per-player"></select></label>
+  <div class="stack lobby-room" data-lobby-room hidden>
+    <div class="stack lobby-settings">
+      <p class="room-line">
+        <span data-i18n="net.room"></span> <b class="code" data-bind="room-code"></b>
+        <button class="small" data-action="room-copy-code" data-i18n="net.copy-code"></button>
+        <button class="small" data-action="room-copy" data-i18n="net.copy-link"></button>
+      </p>
+      <div class="row name-row">
+        <input data-field="name" autocomplete="off" data-i18n-attr="aria-label:net.your-name" />
+        <button class="color-toggle" data-action="color-toggle" aria-expanded="false"><span class="swatch" data-my-color></span><span data-i18n="lobby.change-color"></span></button>
+      </div>
+      <div class="palette" data-palette hidden></div>
+      <ul class="players lineup" data-lineup></ul>
+      <div class="row" data-host-tools>
+        <button data-action="bot-add" data-i18n="lobby.add-bot"></button>
+        <label class="inline"><span data-i18n="lobby.all-bots"></span> <select data-field="all-levels"></select></label>
+      </div>
+      <div class="trial-picks">
+        <span class="hint" data-i18n="lobby.trials"></span>
+        <div class="row" data-trial-picks></div>
+        <p class="hint" data-bind="trials-note"></p>
+        <label class="inline"><span data-i18n="lobby.combat-time"></span> <select data-field="combat-time"></select></label>
+        <label class="inline"><span data-i18n="lobby.cards-per-player"></span> <select data-field="cards-per-player"></select></label>
+      </div>
     </div>
     <div class="row">
       <button data-action="room-ready" aria-pressed="false" data-i18n="net.ready"></button>

@@ -1,8 +1,6 @@
 // Results of an online match: final placing (last crab standing first). The room stays open:
 // "Back to the room" prepares the next match, "Main menu" leaves the room.
 
-import { VIEW } from '../config.js';
-
 /** @param {import('../main.js').Game} game */
 export function createOnlineResultsScene(game) {
   const list = /** @type {HTMLElement} */ (document.querySelector('[data-net-results]'));
@@ -11,6 +9,7 @@ export function createOnlineResultsScene(game) {
 
   return {
     name: 'results',
+    sea: true,
     /** @param {{ranking: typeof results, selfId: number}} data */
     enter(data) {
       results = Array.isArray(data?.ranking) ? data.ranking : [];
@@ -28,10 +27,6 @@ export function createOnlineResultsScene(game) {
     },
     update() {
       game.ui.navigate(game.input);
-    },
-    render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      ctx.fillStyle = VIEW.background;
-      ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     },
     debugState: () => ({ results: results.map((r) => r.name) })
   };

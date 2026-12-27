@@ -24,6 +24,7 @@ body {
   color: var(--text);
   font-family: var(--font);
   overflow: hidden;
+  overscroll-behavior: none; /* a sideways swipe over a scrolling menu must not go back a page (it leaves the room) */
 }
 
 /* The stage fills the window; the canvas is centered and scaled by core/canvas.js. */
@@ -43,6 +44,15 @@ body {
   touch-action: none; /* no scroll or zoom gestures on the game */
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Over the game, under the menus, on the whole window. */
+#menu-sea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 #ui {
@@ -100,6 +110,12 @@ body {
 }
 
 .screen {
+  /* Menus are under water: the same dark tones, in blue. */
+  --bg: #04101d;
+  --muted: #8fabc4;
+  --panel: rgba(5, 22, 40, 0.84);
+  --panel-solid: rgb(5, 22, 40);
+
   position: absolute;
   top: 50%;
   left: 50%;
@@ -208,6 +224,27 @@ input:focus-visible {
   overflow-y: auto;
 }
 
+/* In a room only the settings scroll: the ready, start and leave buttons under them are always in view. */
+.lobby-room {
+  min-height: 200px; /* in a tiny window the whole screen scrolls instead */
+}
+
+.lobby-settings {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-color: var(--muted) transparent;
+  scrollbar-gutter: stable both-edges; /* the content does not move when the bar appears */
+  scrollbar-width: thin;
+  margin-inline: -20px; /* the bar goes in the screen's padding */
+  padding-inline: 9px;
+}
+
+/* A line between what scrolls and the buttons that stay. */
+.lobby-settings + .row {
+  padding-top: 10px;
+  border-top: 1px solid var(--muted);
+}
+
 .code {
   font-family: var(--mono);
   font-size: 1.4em;
@@ -216,7 +253,7 @@ input:focus-visible {
 }
 
 .room-line {
-  margin: 0;
+  margin: 0 0 12px; /* apart from my name and color */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -241,6 +278,11 @@ input:focus-visible {
 
 .lineup .who {
   flex: 1;
+}
+
+/* Short rows: a full room is a long list. */
+.lineup select {
+  padding-block: 2px;
 }
 
 .lineup input {

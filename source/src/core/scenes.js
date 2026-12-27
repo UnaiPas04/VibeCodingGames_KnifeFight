@@ -7,6 +7,7 @@
  * @property {() => void} [exit]
  * @property {(dt: number) => void} [update]
  * @property {(ctx: CanvasRenderingContext2D, alpha: number) => void} [render]
+ * @property {boolean} [sea] Shows the animated sea (scenes/menu-sea.js) as its background.
  * @property {() => object} [debugState] Summary exposed through window.__game.
  */
 

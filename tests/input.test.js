@@ -143,3 +143,23 @@ test('the mouse wheel is summed per step and blocks page scroll', () => {
   assert.equal(step(() => input.pointer.wheel), 140);
   assert.equal(step(() => input.pointer.wheel), 0);
 });
+
+test('the wheel scrolls a menu that does not fit instead of turning the crab', () => {
+  /** @type {any} */ (globalThis).getComputedStyle = (/** @type {any} */ el) => ({ overflowY: el.overflowY });
+  /** An element inside a panel. @param {string} overflowY @param {number} scrollHeight */
+  const inPanel = (overflowY, scrollHeight) => {
+    const panel = Object.assign(new /** @type {any} */ (Element)(), { overflowY, scrollHeight, clientHeight: 400, parentElement: null });
+    return Object.assign(new /** @type {any} */ (Element)(), { overflowY: 'visible', scrollHeight: 20, clientHeight: 20, parentElement: panel });
+  };
+  /** @param {any} target @param {boolean} [ctrlKey] */
+  const wheelOver = (target, ctrlKey = false) => {
+    const e = Object.assign(new Event('wheel', { cancelable: true }), { deltaY: 100, ctrlKey });
+    Object.defineProperty(e, 'target', { value: target });
+    win.dispatchEvent(e);
+    return { blocked: e.defaultPrevented, wheel: step(() => input.pointer.wheel) };
+  };
+  assert.deepEqual(wheelOver(inPanel('auto', 900)), { blocked: false, wheel: 0 });
+  assert.deepEqual(wheelOver(inPanel('auto', 400)), { blocked: true, wheel: 100 }, 'everything fits: nothing to scroll');
+  assert.deepEqual(wheelOver(inPanel('hidden', 900)), { blocked: true, wheel: 100 }, 'clipped, not scrollable');
+  assert.equal(wheelOver(inPanel('auto', 900), true).blocked, true, 'Ctrl+wheel never zooms the page');
+});

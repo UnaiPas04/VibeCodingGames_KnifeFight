@@ -131,10 +131,12 @@ export function createInput({ keys, pad = {}, target, toGame }) {
       if (!isTypingTarget(e.target)) e.preventDefault();
     });
     // The wheel is a game control: no page scroll nor Ctrl+wheel zoom (needs passive: false).
+    // Over a menu too long for the window it scrolls the menu instead.
     window.addEventListener(
       'wheel',
       (e) => {
         if (isTypingTarget(e.target)) return;
+        if (!e.ctrlKey && isInScrollable(e.target)) return;
         e.preventDefault();
         pointer.wheel += e.deltaY;
       },
@@ -218,6 +220,14 @@ export function syncPointerButtons(pointer, buttons, allowPress) {
 /** @param {EventTarget | null} target */
 function isUiControl(target) {
   return target instanceof Element && target.closest('button, input, select, textarea, a, label') !== null;
+}
+
+/** True inside an element that has more content than fits and scrolls it. @param {EventTarget | null} target */
+function isInScrollable(target) {
+  for (let el = target instanceof Element ? target : null; el; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY)) return true;
+  }
+  return false;
 }
 
 /** @param {EventTarget | null} target */

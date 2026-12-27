@@ -13,6 +13,7 @@ import { createScenes } from './core/scenes.js';
 import { createStorage } from './core/storage.js';
 import { createI18n } from './i18n/i18n.js';
 import { installMultiplayer } from './net/install.js'; // [module:net] online rooms (see .claude/templates/game-2d/MODULES.md)
+import { createMenuSea } from './scenes/menu-sea.js';
 import { createPauseScene, createResultScene, createTitleScene } from './scenes/menus.js';
 import { createPlayScene } from './scenes/play.js';
 import { createTutorialScene } from './tutorial/tutorial-scene.js';
@@ -23,6 +24,7 @@ document.title = TITLE;
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
 const view = createView({ canvas, width: VIEW.width, height: VIEW.height, pixelArt: VIEW.pixelArt });
+const menuSea = createMenuSea(/** @type {HTMLCanvasElement} */ (document.getElementById('menu-sea')));
 const seed = params.has('seed') ? Number(params.get('seed')) : Date.now();
 const storage = createStorage(GAME_ID);
 // Load the UI language before anything is shown (only that language's dictionary is fetched).
@@ -120,6 +122,7 @@ const loop = createLoop({
     game.debug.tick((now - lastRender) / 1000);
     lastRender = now;
     game.scenes.render(view.ctx, alpha);
+    menuSea.render(game.scenes.current?.sea === true, now / 1000);
     game.debug.drawOverlay(view.ctx);
   }
 });

@@ -1,11 +1,11 @@
 // Menu scenes (title, pause). Their UI is HTML in index.html; these scenes
-// only pick the screen, draw a background and handle gamepad navigation (ui.navigate).
+// only pick the screen and its background (the sea, or the dimmed arena) and handle gamepad navigation (ui.navigate).
 
-import { VIEW } from '../config.js';
+import { MENU_SEA, VIEW } from '../config.js';
 
-/** @param {CanvasRenderingContext2D} ctx */
-function clear(ctx) {
-  ctx.fillStyle = VIEW.background;
+/** Dims the frozen arena behind a menu. @param {CanvasRenderingContext2D} ctx */
+function drawVeil(ctx) {
+  ctx.fillStyle = MENU_SEA.veil;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 }
 
@@ -13,13 +13,13 @@ function clear(ctx) {
 export function createTitleScene(game) {
   return {
     name: 'title',
+    sea: true,
     enter() {
       game.ui.show('title');
     },
     update() {
       game.ui.navigate(game.input);
-    },
-    render: clear
+    }
   };
 }
 
@@ -37,10 +37,7 @@ export function createResultScene(game) {
     update() {
       game.ui.navigate(game.input);
     },
-    render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-    }
+    render: drawVeil
   };
 }
 
@@ -61,9 +58,6 @@ export function createPauseScene(game) {
       }
       game.ui.navigate(game.input);
     },
-    render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-    }
+    render: drawVeil
   };
 }
