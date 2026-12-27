@@ -9,7 +9,7 @@ import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from './crab-a
 import { PROP_ART, drawChainRingArt, drawIconArt } from './prop-art.js';
 import { shoreRadius, widestShore } from '../systems/arena.js';
 import { aimedFor, attackReach, canAttack, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
-import { drawUrchin } from './urchin-art.js';
+import { createUrchinFacings, drawUrchin } from './urchin-art.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
 
 const TAU = Math.PI * 2;
@@ -26,6 +26,7 @@ export function createEffects() {
   /** @type {Map<number, import('./hp-trail.js').HpTrail>} One per crab id. */
   const heals = new Map();
   const walks = createWalkClock();
+  const facings = createUrchinFacings();
   return {
     /** @param {import('../entities/crab.js').GameEvent[]} events */
     add(events) {
@@ -35,8 +36,9 @@ export function createEffects() {
         if (e.type === 'pickup') sparks.push({ x: e.x, y: e.y, t: 0, color: PICKUPS[/** @type {'heal'} */ (e.kind)].color });
       }
     },
-    /** @param {number} dt @param {import('../entities/crab.js').Crab[]} crabs */
-    update(dt, crabs) {
+    /** @param {number} dt @param {import('../entities/crab.js').Crab[]} crabs @param {import('../systems/urchins.js').Urchin[]} [urchins] */
+    update(dt, crabs, urchins = []) {
+      facings.update(urchins, dt);
       for (const s of sparks) s.t += dt;
       while (sparks.length && sparks[0].t > SPARK_TIME) sparks.shift();
       for (const c of crabs) {
@@ -50,6 +52,8 @@ export function createEffects() {
     heal: (id) => heals.get(id),
     /** Where a crab's walk animation is. @param {number} id */
     walk: walks.phase,
+    /** Where an urchin looks (radians). @type {(u: import('../systems/urchins.js').Urchin) => number} */
+    urchinFacing: facings.of,
     sparks
   };
 }
@@ -77,7 +81,7 @@ export function drawWorld(ctx, world, effects, humanId) {
   const human = world.crabs.find((c) => c.id === humanId);
   if (human?.alive && human.preview) drawPreview(ctx, human, human.preview);
   for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false, effects.walk(c.id), world.time);
-  drawUrchins(ctx, world.urchins.items);
+  drawUrchins(ctx, world.urchins.items, effects.urchinFacing);
   for (const c of world.crabs) if (c.alive) drawCrab(ctx, c, c.id === humanId, effects.walk(c.id), world.time);
   for (const c of world.crabs) if (c.alive) drawBars(ctx, c, world.time, effects.heal(c.id));
   for (const s of effects.sparks) {
@@ -231,22 +235,22 @@ function drawLiftShadow(ctx, { x, y, r }, height) {
   ctx.fill();
 }
 
-/** The sea urchins: those on the ground come out from behind the wall. @param {CanvasRenderingContext2D} ctx @param {import('../systems/urchins.js').Urchin[]} urchins */
-function drawUrchins(ctx, urchins) {
+/** The sea urchins: those on the ground come out from behind the wall. @param {CanvasRenderingContext2D} ctx @param {import('../systems/urchins.js').Urchin[]} urchins @param {(u: import('../systems/urchins.js').Urchin) => number} facing */
+function drawUrchins(ctx, urchins, facing) {
   ctx.save();
   circle(ctx, ARENA.x, ARENA.y, ARENA.radius - WALL_WIDTH / 2);
   ctx.clip();
-  for (const u of urchins) if (u.stun <= 0) drawUrchin(ctx, u.x, u.y, u.r, u.id);
+  for (const u of urchins) if (u.stun <= 0) drawUrchin(ctx, u.x, u.y, u.r, facing(u));
   ctx.restore();
-  for (const u of urchins) if (u.stun > 0) drawLiftedUrchin(ctx, u);
+  for (const u of urchins) if (u.stun > 0) drawLiftedUrchin(ctx, u, facing(u));
 }
 
-/** It jumps like a crab. @param {CanvasRenderingContext2D} ctx @param {import('../systems/urchins.js').Urchin} u */
-function drawLiftedUrchin(ctx, u) {
+/** It jumps like a crab. @param {CanvasRenderingContext2D} ctx @param {import('../systems/urchins.js').Urchin} u @param {number} facing */
+function drawLiftedUrchin(ctx, u, facing) {
   const lift = liftHeight(u, LIFT.height);
   const height = lift / LIFT.height;
   if (lift > 0) drawLiftShadow(ctx, u, height);
-  drawUrchin(ctx, u.x, u.y - lift, u.r * (1 + height * LIFT.scale), u.id);
+  drawUrchin(ctx, u.x, u.y - lift, u.r * (1 + height * LIFT.scale), facing);
 }
 
 /**

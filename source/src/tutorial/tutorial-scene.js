@@ -90,8 +90,8 @@ export function createTutorialScene(game) {
         return;
       }
       game.ui.navigate(game.input);
-      const { events, restarted } = stepDemo(demo, dt);
-      if (restarted) painter.reset();
+      const { events, restarted, cut } = stepDemo(demo, dt);
+      if (restarted || cut) painter.reset();
       painter.feed(demo, events, dt);
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {

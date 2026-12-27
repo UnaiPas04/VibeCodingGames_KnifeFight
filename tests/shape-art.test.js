@@ -678,3 +678,45 @@ test('aim trial: the krill at the center is golden, 20% smaller, on a red center
     assert.ok(f.paints.some((p) => p.endsWith(TRIALS.gold)), 'the krill is golden');
   }
 });
+
+test('urchin art: its eyes turn to the way it moves, little by little, and small shoves do not turn it', async () => {
+  const { createUrchinFacings } = await import('../source/src/scenes/urchin-art.js');
+  const { ARENA } = await import('../source/src/config.js');
+  const facings = createUrchinFacings();
+  const u = { id: 1, x: ARENA.x + 100, y: ARENA.y };
+  const near = (/** @type {number} */ angle) => assert.ok(Math.cos(facings.of(u) - angle) > 0.99, `${facings.of(u)} vs ${angle}`);
+  near(Math.PI); // out of the wall, towards the center
+  const go = (/** @type {number} */ dx, /** @type {number} */ dy, /** @type {number} */ steps) => {
+    for (let i = 0; i < steps; i++) {
+      facings.update([u], 1 / 60);
+      u.x += dx;
+      u.y += dy;
+    }
+  };
+  go(0, 1, 5);
+  assert.ok(Math.cos(facings.of(u) - Math.PI / 2) < 0.99, 'not at once');
+  go(0, 1, 60);
+  near(Math.PI / 2);
+  for (let i = 0; i < 60; i++) go(i % 2 ? 0.1 : -0.1, 0, 1);
+  near(Math.PI / 2);
+  go(0.04, 0, 120); // as slow as on the sand
+  near(0);
+  // Pushed back by a slash, and just after (online, what is drawn still catches up): it keeps looking.
+  const pushed = Object.assign(u, { push: /** @type {any} */ ({ dx: -12, dy: 0, time: 0.2 }) });
+  go(-1, 0, 12);
+  near(0);
+  pushed.push = null;
+  go(-0.6, 0, 4);
+  near(0);
+  go(0, -1, 60);
+  near(-Math.PI / 2); // walking again
+  facings.update([], 1 / 60);
+  near(Math.atan2(ARENA.y - u.y, ARENA.x - u.x)); // gone: forgotten
+});
+
+test('urchin art: in the current trial each one looks its own way, the same for everyone', async () => {
+  const { urchins } = await import('../source/src/systems/trials/current.js');
+  const field = urchins(7);
+  assert.equal(new Set(field.map((u) => u.facing)).size, field.length);
+  assert.deepEqual(urchins(7), field);
+});

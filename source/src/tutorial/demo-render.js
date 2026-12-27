@@ -54,7 +54,7 @@ export function createDemoPainter(t) {
     feed(demo, events, dt) {
       if (!demo.world) return;
       effects.add(events);
-      effects.update(dt, demo.world.crabs);
+      effects.update(dt, demo.world.crabs, demo.world.urchins.items);
     },
     /**
      * Draw the video over the whole logical view (VIEW.width x VIEW.height).

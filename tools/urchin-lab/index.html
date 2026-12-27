@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Urchin lab</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      body { display: flex; flex-direction: column; height: 100vh; }
+      .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 10px 20px; background: var(--panel-solid); font-size: 14px; }
+      .toolbar h1 { margin: 0; font-size: 18px; color: var(--accent); }
+      .toolbar label { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+      .toolbar input { width: 260px; }
+      .toolbar output { min-width: 2ch; font-weight: 700; }
+      .toolbar button { width: auto; margin: 0; padding: 5px 12px; font-size: 14px; }
+      #arena { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; user-select: none; }
+      #result { position: absolute; top: 40%; font-size: 48px; font-weight: 800; text-shadow: 0 2px 8px #000; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <header class="toolbar">
+      <h1>Urchin lab</h1>
+      <label>Urchins <input id="count" type="range" step="1" /> <output id="count-value"></output></label>
+      <button id="restart">Restart</button>
+      <span id="rules"></span>
+    </header>
+    <main id="arena">
+      <canvas id="game"></canvas>
+      <div id="result"></div>
+    </main>
+    <script type="module" src="./lab.js"></script>
+  </body>
+</html>

@@ -234,6 +234,9 @@ export function trialRanking(trial) {
     .map((p) => p.id);
 }
 
+/** Trial times go with milliseconds: more digits only make messages longer. @param {number} t */
+const toMs = (t) => Math.round(t * 1000) / 1000;
+
 /**
  * Host: everyone's progress for guests: [id, score, scoredAt, doneAt or -1] per player, and the
  * trial's shared state if it has one.
@@ -241,7 +244,7 @@ export function trialRanking(trial) {
  */
 export function trialProgress(trial) {
   return {
-    p: trial.players.map((p) => [p.id, p.score, p.scoredAt, p.doneAt ?? -1]),
+    p: trial.players.map((p) => [p.id, p.score, toMs(p.scoredAt), p.doneAt === null ? -1 : toMs(p.doneAt)]),
     s: RULES[trial.kind].sharedOut?.(trial) ?? null
   };
 }

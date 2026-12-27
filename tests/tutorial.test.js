@@ -3,24 +3,28 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { TRIALS, TUTORIAL, URCHINS } from '../source/src/config.js';
+import { TRIALS, TUTORIAL } from '../source/src/config.js';
 import { TRIAL_KINDS } from '../source/src/systems/trial.js';
 import { attackReach } from '../source/src/entities/crab.js';
 import { isInRing } from '../source/src/systems/arena.js';
-import { CARD_DEMO, CARD_PLACES, CUES, DEMO_STEPS, HERO_ID, NOTES, RACE_DEMO, TRIAL_DEMO, TRIAL_GOAL, cardAt, createDemo, demoCue, demoDuration, demoFrame, demoNotes, hasEffectText, pathAt, pickTurn, raceAt, scriptedControls, stepDemo, stepGroup, stepTrialKind, trialStep } from '../source/src/tutorial/demos.js';
+import { CARD_DEMO, CARD_PLACES, CUES, DEMO_STEPS, HERO_ID, NOTES, RACE_DEMO, TRIAL_DEMO, TRIAL_GOAL, cardAt, createClipDemo, createDemo, demoCue, demoDuration, demoFrame, demoNotes, hasEffectText, pathAt, pickTurn, raceAt, scriptedControls, stepDemo, stepGroup, stepTrialKind, takeClip, trialStep } from '../source/src/tutorial/demos.js';
+import { formatTake, frameOf, inputOf, normalizeTake, takeTime } from '../source/src/tutorial/take.js';
 
 const DT = 1 / 60;
 
 /**
- * Play a video once, calling watch after every step.
+ * Play a video once (all its clips), calling watch after every step.
  * @param {string} id
  * @param {(demo: import('../source/src/tutorial/demos.js').Demo, events: any[]) => void} [watch]
  */
 function play(id, watch = () => {}) {
   const demo = createDemo(id, 1);
-  const steps = Math.floor(demoDuration(demo) / DT);
-  for (let i = 0; i < steps; i++) watch(demo, stepDemo(demo, DT).events);
-  return demo;
+  for (;;) {
+    const steps = Math.floor((demoDuration(demo) - demo.time) / DT);
+    for (let i = 0; i < steps; i++) watch(demo, stepDemo(demo, DT).events);
+    if (!demo.fight?.then) return demo;
+    while (!stepDemo(demo, DT).cut);
+  }
 }
 
 /** @param {any} demo */
@@ -112,7 +116,7 @@ test('attack videos: words say what a hit does, while it is true', () => {
     const seen = new Set();
     play(id, (d, events) => {
       for (const { crab, key } of demoNotes(d)) seen.add(`${crab}:${key}`);
-      for (const e of events.filter((e) => e.type === 'hit' && e.attacker === HERO_ID && hasEffectText(id))) {
+      for (const e of events.filter((e) => e.type === 'hit' && e.attacker === HERO_ID && d.fight?.notes === 'hits')) {
         const [hero, victim] = [crabs(d)[HERO_ID], crabs(d)[e.victim]];
         if (e.mode === 'stab') assert.ok(victim.stun > 0, 'really stunned');
         if (e.mode === 'slash') assert.ok(victim.push && hero.shield > 0, 'really pushed and guarded');
@@ -176,24 +180,78 @@ test('items: walking over the shrimp heals and the claw gives fury', () => {
   assert.ok(fury);
 });
 
-test('urchins: the first one stings and lifts the player; every slash pushes the next one away, and it never gets there', () => {
+test('urchins: first clip, one chases the player through the water and stings it; second, a fight against a bot with 20 around', () => {
   let stings = 0;
-  let pushes = 0;
-  let slashes = 0;
-  let pushed = false;
+  let from = 0;
+  const clips = new Set();
+  const attackers = new Set();
   const demo = play('urchins', (d, events) => {
-    stings += events.filter((e) => e.type === 'urchin').length;
-    slashes += events.filter((e) => e.type === 'attack' && e.kind === 'slash').length;
-    if (events.some((e) => e.type === 'urchin')) assert.ok(crabs(d)[HERO_ID].stun > 0, 'lifted');
-    const now = Boolean(d.world?.urchins.items.some((u) => u.push));
-    if (now && !pushed) pushes++;
-    pushed = now;
+    const starts = !clips.has(d.fight);
+    clips.add(d.fight);
+    if (clips.size === 1) {
+      const [hero] = crabs(d);
+      from ||= hero.x;
+      assert.equal(crabs(d).length, 1);
+      assert.ok(isInRing(hero, 0, d.world?.tide), 'in the water');
+      for (const e of events) if (e.type === 'urchin') stings++;
+      if (events.some((e) => e.type === 'urchin')) assert.ok(hero.stun > 0 && hero.x > from + 60, 'after a chase');
+    } else {
+      if (starts) assert.equal(d.fight?.placed?.length, 20);
+      for (const e of events) if (e.type === 'attack') attackers.add(e.crab);
+      assert.equal(demoCue(d), null, 'no words over the mouse');
+      assert.deepEqual(demoFrame(d).show, { keys: true, mouse: true });
+    }
   });
-  const hero = crabs(demo)[HERO_ID];
+  assert.equal(clips.size, 2);
   assert.equal(stings, 1);
-  assert.equal(hero.hp, hero.maxHp * (1 - URCHINS.damage));
-  assert.equal(slashes, 3);
-  assert.equal(pushes, slashes);
+  assert.equal(crabs(demo).length, 2);
+  assert.equal(attackers.size, 2, 'both fight');
+});
+
+test('take: what a person did, written and read back, plays the same fight every time', () => {
+  const input = { keys: 'wd', cursor: { x: 12, y: -3 }, left: true, right: false, wheel: true };
+  assert.deepEqual(inputOf(frameOf(input)), input);
+  const idle = { keys: '', cursor: { x: 0, y: 0 }, left: false, right: false, wheel: false };
+  assert.deepEqual(inputOf(frameOf(idle)), idle);
+  const take = normalizeTake({ level: 'hard', seed: 5, frames: Array.from({ length: 180 }, (_, i) => frameOf({ ...idle, keys: 'd', cursor: { x: 400, y: 180 }, right: i % 40 < 5 })) });
+  assert.deepEqual(normalizeTake(JSON.parse(formatTake(take))), take);
+  assert.equal(takeTime(take), 3);
+  const end = () => {
+    const demo = createClipDemo(takeClip(take), '');
+    for (let i = 0; i < 170; i++) stepDemo(demo, DT);
+    return crabs(demo).map((/** @type {any} */ c) => [c.x, c.y, c.hp]);
+  };
+  assert.deepEqual(end(), end());
+});
+
+test('take: a later start shows the same fight from there on', () => {
+  const frames = Array.from({ length: 240 }, (_, i) => ` 400 180 ${i % 40 < 5 ? 'r' : ''}`);
+  const at = (/** @type {number} */ start) => {
+    const demo = createClipDemo(takeClip(normalizeTake({ level: 'hard', seed: 5, start, frames })), '');
+    assert.ok(Math.abs(demo.time - start) < 1e-6);
+    while (demo.time < 3.5) stepDemo(demo, DT);
+    return crabs(demo).map((/** @type {any} */ c) => [c.x, c.y, c.hp]);
+  };
+  assert.deepEqual(at(2), at(0));
+  assert.throws(() => normalizeTake({ level: 'hard', seed: 5, start: 4, frames }), /start/);
+});
+
+test('take: bad data fails saying what was expected', () => {
+  const good = { level: 'normal', seed: 1, frames: [' 0 0 '] };
+  assert.doesNotThrow(() => normalizeTake(good));
+  assert.throws(() => normalizeTake({ ...good, level: 'boss' }), /level/);
+  assert.throws(() => normalizeTake({ ...good, seed: 'x' }), /seed/);
+  assert.throws(() => normalizeTake({ ...good, frames: [] }), /frames/);
+  assert.throws(() => normalizeTake({ ...good, frames: ['q 1 2 '] }), /frame/);
+});
+
+test('a video with two clips plays both, then starts over with the first', () => {
+  const demo = createDemo('urchins', 1);
+  const first = demo.fight;
+  while (!stepDemo(demo, DT).cut);
+  assert.equal(demo.fight, first?.then);
+  while (!stepDemo(demo, DT).restarted);
+  assert.equal(demo.fight, first);
 });
 
 test('each trial has its own video: a bot plays it from the start, and it starts over with the same trial', () => {

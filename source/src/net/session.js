@@ -18,6 +18,8 @@ export const APP_ID = `web-2d-games/${GAME_ID}`;
 export const NET = {
   maxUsers: MATCH.maxCrabs, // people in a room (bots fill the rest up to MATCH.maxCrabs)
   sendHz: 20, // host snapshots per second
+  urchinHz: 4, // ...the urchins go in one at least this many times per second (guests move them by themselves; changes go at once)
+  pickupHz: 1, // ...and the pickups (they do not move; changes go at once)
   inputHz: 30, // guests: most input messages per second (attacks are never dropped)
   smoothing: 18, // guests: how fast drawn positions catch up with snapshots (higher = snappier)
   trialSlack: 0.25, // host: a guest's trial click may be timed this many seconds ahead of the host's clock

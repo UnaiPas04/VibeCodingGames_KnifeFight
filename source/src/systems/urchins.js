@@ -1,6 +1,5 @@
-// Sea urchins: they come out of the arena's wall, anywhere around it, and go for the nearest crab, faster in the
-// water than on the sand. Nothing hurts them: a slash
-// pushes them and a stab lifts them (systems/combat.js). Touching a crab, they sting it and die.
+// Sea urchins: they come out of the arena's wall, anywhere around it, and swim after the
+// nearest crab; on the sand they only crawl to the center, very slowly. Nothing hurts them: a slash pushes them and a stab lifts them (systems/combat.js). Touching a crab, they sting it and die.
 // The more cards the crabs have, the more often they come (URCHINS in config.js). Pure logic.
 
 import { ARENA, CRAB, URCHINS } from '../config.js';
@@ -45,6 +44,9 @@ export function urchinRate(crabs) {
   return (1 + URCHINS.perCard * cards) / URCHINS.every;
 }
 
+/** Units per second: the water speeds them up by the same share as a crab; on the sand they barely move. @param {boolean} inWater */
+export const urchinSpeed = (inWater) => URCHINS.speed * (inWater ? 1 + ARENA.ringSpeedBonus : URCHINS.sandSpeed);
+
 /**
  * @param {Urchins} state
  * @param {import('../entities/crab.js').Crab[]} crabs
@@ -62,20 +64,33 @@ export function updateUrchins(state, crabs, dt, rng, events, time, tide) {
     if (state.items.length < URCHINS.max) spawn(state, rng);
   }
 
-  for (const u of state.items) {
-    u.stun = Math.max(0, u.stun - dt);
-    if (!u.inside) comeIn(u, dt);
-    else if (!u.push && u.stun <= 0) crawl(u, living, (isInRing(u, time, tide) ? URCHINS.waterSpeed : URCHINS.speed) * dt);
-    movePushed(u, dt);
-  }
-  separateBodies(state.items);
+  followUrchins(state.items, living, dt, time, tide);
   for (const u of state.items) {
     if (!u.inside) continue;
-    keepInArena(u);
     const crab = u.stun > 0 ? undefined : living.find((c) => c.alive && c.stun <= 0 && c.stingSafe <= 0 && Math.hypot(c.x - u.x, c.y - u.y) < c.r + u.r);
     if (crab) sting(u, crab, events);
   }
   state.items = state.items.filter((u) => u.alive);
+}
+
+/**
+ * Move the urchins one step, by rules without any chance: online guests run it too, so the host
+ * only sends them now and then.
+ * @param {Urchin[]} urchins
+ * @param {import('../entities/crab.js').Crab[]} living
+ * @param {number} dt
+ * @param {number} time World seconds (where the shore is).
+ * @param {import('./tide.js').Tide} [tide]
+ */
+export function followUrchins(urchins, living, dt, time, tide) {
+  for (const u of urchins) {
+    u.stun = Math.max(0, u.stun - dt);
+    if (!u.inside) comeIn(u, dt);
+    else if (!u.push && u.stun <= 0) walk(u, living, isInRing(u, time, tide), dt);
+    movePushed(u, dt);
+  }
+  separateBodies(urchins);
+  for (const u of urchins) if (u.inside) keepInArena(u);
 }
 
 /** Straight out of the wall, towards the center, until all of it is in the arena. @param {Urchin} u @param {number} dt */
@@ -84,7 +99,7 @@ function comeIn(u, dt) {
   const dy = ARENA.y - u.y;
   const d = Math.hypot(dx, dy);
   const left = d - (ARENA.radius - u.r);
-  const step = Math.min(URCHINS.waterSpeed * dt, Math.max(left, 0));
+  const step = Math.min(urchinSpeed(true) * dt, Math.max(left, 0));
   if (d > 0) {
     u.x += (dx / d) * step;
     u.y += (dy / d) * step;
@@ -92,22 +107,24 @@ function comeIn(u, dt) {
   u.inside = left - step <= 0;
 }
 
-/** Towards the nearest crab. @param {Urchin} u @param {import('../entities/crab.js').Crab[]} living @param {number} distance */
-function crawl(u, living, distance) {
-  let best = Infinity;
-  let dx = 0;
-  let dy = 0;
-  for (const c of living) {
-    const d = Math.hypot(c.x - u.x, c.y - u.y);
-    if (d >= best) continue;
-    best = d;
-    dx = c.x - u.x;
-    dy = c.y - u.y;
-  }
-  if (!Number.isFinite(best) || best === 0) return;
-  const step = Math.min(distance, best) / best;
-  u.x += dx * step;
-  u.y += dy * step;
+/**
+ * In the water, after the nearest crab; on the sand, to the center of the arena.
+ * @param {Urchin} u
+ * @param {import('../entities/crab.js').Crab[]} living
+ * @param {boolean} inWater
+ * @param {number} dt
+ */
+function walk(u, living, inWater, dt) {
+  const distance = (/** @type {{x: number, y: number}} */ p) => Math.hypot(p.x - u.x, p.y - u.y);
+  /** @type {{x: number, y: number} | null} */
+  let to = inWater ? null : ARENA;
+  if (inWater) for (const c of living) if (!to || distance(c) < distance(to)) to = c;
+  if (!to) return;
+  const d = distance(to);
+  if (d === 0) return;
+  const step = Math.min(urchinSpeed(inWater) * dt, d) / d;
+  u.x += (to.x - u.x) * step;
+  u.y += (to.y - u.y) * step;
 }
 
 /** @param {Urchin} u @param {import('../entities/crab.js').Crab} crab @param {import('../entities/crab.js').GameEvent[]} events */

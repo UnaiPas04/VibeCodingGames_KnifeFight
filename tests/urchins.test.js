@@ -92,13 +92,30 @@ test('urchins: they come at random times around the rate, all around the edge al
   for (const n of sides) assert.ok(Math.abs(n / came - 0.25) < 0.04, `sides: ${sides}`);
 });
 
-test('urchins: they go for the nearest crab, 30% slower than a base crab on the sand and twice as fast as one in the water', () => {
-  assert.deepEqual([URCHINS.speed, URCHINS.waterSpeed], [CRAB.speed * 0.7, CRAB.speed * 2]);
-  for (const [shore, speed] of [[0.1, CRAB.speed * 2], [0.95, CRAB.speed * 0.7]]) {
-    const { state, u } = one(150);
-    run(state, [crabAt(0), crabAt(-160, 1)], 0.5, shore);
-    assert.ok(Math.abs(u.x - (ARENA.x + 150 - speed * 0.5)) < 2.1, `shore ${shore}: ${u.x}`);
-  }
+test('urchins: in the water they go for the nearest crab, at 75% of a base crab speed plus the same water bonus as a crab', () => {
+  assert.equal(ARENA.ringSpeedBonus, 0.7);
+  const { state, u } = one(150);
+  run(state, [crabAt(0), crabAt(-160, 1)], 0.5, 0.1);
+  assert.ok(Math.abs(u.x - (ARENA.x + 150 - CRAB.speed * 0.75 * 1.7 * 0.5)) < 2.1, `${u.x}`);
+});
+
+test('urchins: on the sand they crawl to the center at 5% of their base speed, away from the crabs too; back in the water they chase', () => {
+  const crab = crabAt(140);
+  const { state, u } = one(90);
+  run(state, [crab], 2, 0.9);
+  assert.ok(Math.abs(u.x - (ARENA.x + 90 - CRAB.speed * 0.75 * 0.05 * 2)) < 0.1, `${u.x}`);
+  const x = u.x;
+  run(state, [crab], 0.3, 0.1);
+  assert.ok(u.x > x + 15);
+});
+
+test('urchins: at the center they stop without piling up', () => {
+  const { state } = one(4);
+  state.items.push(placed(2, ARENA.x - 4, ARENA.y), placed(3, ARENA.x, ARENA.y + 4));
+  run(state, [], 5, 0.9);
+  const [a, b, c] = state.items;
+  for (const [p, q] of [[a, b], [b, c], [a, c]]) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > URCHINS.radius * 1.8);
+  for (const u of state.items) assert.ok(Math.hypot(u.x - ARENA.x, u.y - ARENA.y) < URCHINS.radius * 2);
 });
 
 test('urchins: they come out of the wall, hidden behind it at first; nothing touches them until they are in', () => {
@@ -194,17 +211,22 @@ test('net: snapshots carry the urchins; guests keep drawing a known one where it
   const guest = make();
   const u = placed(7, 200, 100);
   u.stun = u.stunTotal = 0.5;
+  u.push = { dx: 5, dy: 0, time: 0.1 };
   host.urchins.items.push(u);
-  applySnapshot(guest, decodeSnapshot(encodeSnapshot(host, 1)));
+  applySnapshot(guest, decodeSnapshot(encodeSnapshot(host)));
   const drawn = guest.urchins.items[0];
-  assert.deepEqual([drawn.id, drawn.x, drawn.y, drawn.stun], [7, 200, 100, 0.5]);
+  assert.deepEqual([drawn.id, drawn.x, drawn.y], [7, 200, 100]);
+  assert.ok(Math.abs(drawn.stun - 0.5) < 0.005);
+  assert.deepEqual([drawn.push?.dx, drawn.push?.dy], [5, 0], 'guests carry on with the push by themselves');
+  u.push = null;
   u.x = 210;
-  const snap = decodeSnapshot(encodeSnapshot(host, 2));
+  const snap = decodeSnapshot(encodeSnapshot(host));
   applySnapshot(guest, snap);
   assert.equal(guest.urchins.items[0], drawn);
+  assert.equal(drawn.push, null);
   assert.equal(drawn.x, 200);
-  assert.equal(snap.urchins[0].x, 210, 'where it has to go');
+  assert.equal(snap.urchins?.[0].x, 210, 'where it has to go');
   host.urchins.items = [];
-  applySnapshot(guest, decodeSnapshot(encodeSnapshot(host, 3)));
+  applySnapshot(guest, decodeSnapshot(encodeSnapshot(host)));
   assert.equal(guest.urchins.items.length, 0);
 });

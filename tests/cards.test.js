@@ -284,7 +284,7 @@ test('net: guests follow the host into the card pick and apply the same picks', 
 test('net: snapshots carry the chains', () => {
   const match = createMatch(lineup(2, 0));
   applyCard(match.world.crabs[1], { kind: 'chains', count: 1 });
-  const snap = decodeSnapshot(encodeSnapshot(match.world, 1));
+  const snap = decodeSnapshot(encodeSnapshot(match.world));
   assert.deepEqual(
     snap.crabs.map((c) => c.chains),
     [0, 1]

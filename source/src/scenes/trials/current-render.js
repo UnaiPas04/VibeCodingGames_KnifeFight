@@ -86,7 +86,7 @@ export function drawCurrent(ctx, trial, me, colorOf) {
     }
   }
   if (!me) {
-    for (const u of urchins(trial.seed)) drawUrchin(ctx, u.x, u.y, CUR.urchinRadius);
+    for (const u of urchins(trial.seed)) drawUrchin(ctx, u.x, u.y, CUR.urchinRadius, u.facing);
     drawOthers(ctx, trial, me, colorOf);
     endFrame(trial);
     return;
@@ -98,7 +98,7 @@ export function drawCurrent(ctx, trial, me, colorOf) {
     const krill = krillSpot(s.crossings);
     drawKrill(ctx, krill.x, krill.y, CUR.krillRadius, true);
   }
-  for (const u of urchins(trial.seed)) drawUrchin(ctx, u.x, u.y, CUR.urchinRadius);
+  for (const u of urchins(trial.seed)) drawUrchin(ctx, u.x, u.y, CUR.urchinRadius, u.facing);
   drawOthers(ctx, trial, me, colorOf);
   const ouch = s.urchinAt !== null && t - s.urchinAt < OUCH;
   drawOwnRing(ctx, s.x, s.y, CUR.crabRadius);

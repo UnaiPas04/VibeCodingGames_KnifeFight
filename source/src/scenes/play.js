@@ -77,7 +77,7 @@ export function createPlayScene(game) {
       const events = stepMatch(match, intents, dt, game.rng);
       emitMatchEvents(game.events, events, HUMAN_ID);
       effects.add(/** @type {import('../entities/crab.js').GameEvent[]} */ (events));
-      effects.update(dt, world.crabs);
+      effects.update(dt, world.crabs, world.urchins.items);
       hud.update(match, HUMAN_ID);
       picker.update(match, HUMAN_ID);
 

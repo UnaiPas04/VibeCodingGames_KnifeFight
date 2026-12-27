@@ -26,7 +26,7 @@ export const ARENA = {
   grains: { color: 'rgba(90,64,34,0.28)', count: 265, seed: 7 }, // specks on the sand (drawing only; the same every match)
   radius: 168,
   ringColor: '#1f5d84', // water
-  ringSpeedBonus: 0.7, // +70% of base speed while inside the outer ring
+  ringSpeedBonus: 0.7, // +70% of base speed while inside the outer ring (crabs and sea urchins alike)
   tide: { max: 0.95, maxLength: 600, min: 0.1 }, // limits of the tide editor (npm run tide; the tide itself is assets/data/tide.json): largest and smallest island, as a fraction of the radius, and longest loop, in seconds of combat
   waves: { amp: 3, count: 7, foamGap: 5, speed: 1.4 }, // shoreline waves (drawing only): height, big waves around the island (small ones: twice as many plus 3), gap of the outer foam line, speed
   x: 320, // center x
@@ -521,6 +521,7 @@ export const TUTORIAL = {
   scriptHold: 1.2, // scripted trials: seconds the video goes on after the last flip
   shore: 0.9, // size of the island in the scripted combat videos, as a fraction of the arena (they have no tide)
   simon: { clickGap: 0.45, firstWait: 0.5 }, // the simon video: the first click this long after a sequence was shown, then one shell every clickGap s
+  take: { maxTime: 20, stepHz: 60 }, // a fight recorded for a video (npm run record): longest one in seconds, and steps per second (the game loop's)
   tapMax: 0.15, // a button held this long at most is a click ("Click!"), not a hold ("Hold", "Release!")
   tapTime: 0.1, // seconds the quick clicks of the attack videos hold the button down
   trialClip: 6 // seconds each trial's video plays before it starts again (a hard bot plays it)
@@ -534,15 +535,16 @@ export const TUTORIAL = {
 export const URCHINS = {
   damage: 0.2, // share of the base max health a sting takes (shields make it less)
   every: 20,
+  facing: { hold: 0.15, step: 0.5, turn: 10 }, // their eyes look the way they move (drawing only): a direction counts after moving this far, and they turn to it at this rate (higher: faster); pushed by a slash they keep looking where they did, until `hold` s after it
   first: 0.5, // the first one of a match comes after this share of the wait
   max: 20, // most urchins at once; when one stings and dies another can come
   perCard: 0.2,
   radius: 6,
   random: 0.5, // each wait is the average one +-50%
   safeTime: 0.7, // seconds after landing from a sting without another one: a group of urchins cannot keep a crab in the air
-  speed: CRAB.speed * 0.7, // on the sand, units per second: 30% slower than a crab with no upgrades (0: they rest there until the water is back)
-  stun: 0.3, // seconds in the air (a stab's)
-  waterSpeed: CRAB.speed * 2 // in the water: twice a crab's speed on the sand (a crab gets ARENA.ringSpeedBonus)
+  sandSpeed: 0.05, // on the sand they only crawl to the center of the arena, at this share of their base speed (0: they stay still)
+  speed: CRAB.speed * 0.75, // base speed, units per second: 75% of a crab's with no upgrades; in the water, where they chase, they get ARENA.ringSpeedBonus on top, like the crabs
+  stun: 0.3 // seconds in the air (a stab's)
 };
 
 export const VIEW = {

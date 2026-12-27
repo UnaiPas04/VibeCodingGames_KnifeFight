@@ -2,11 +2,12 @@
 // an outline width and a texture, pose it in key frames, place its anchors and save it to
 // source/assets/art/<name>.json. Thin layer: the rules live in edit.js and the game modules.
 
-import { ARENA, CARDS, CRAB, CRAB_COLORS, TRIALS } from '../../source/src/config.js';
+import { ARENA, CARDS, CRAB, CRAB_COLORS, TRIALS, URCHINS } from '../../source/src/config.js';
 import { MAX_FRAMES, POINT_TYPES, TEXTURE_KINDS, TINT, artParts, extent, isArtName, normalizeArt, phaseAt, tintShade, tintValue, toArt, topShapeAt } from '../../source/src/core/shape-art.js';
 import { drawArt, enterShape, resolveColor, tracePath } from '../../source/src/core/shape-art-draw.js';
 import { CRAB_ART, CRAB_SHAPES, drawCrabArt } from '../../source/src/scenes/crab-art.js';
 import { PROPS, drawChainRingArt, drawIconArt, drawKnifeArt, drawKrillArt } from '../../source/src/scenes/prop-art.js';
+import { drawUrchin } from '../../source/src/scenes/urchin-art.js';
 import { createAttackPreview, lookOf, startMove, stepAttackPreview } from './attack-preview.js';
 import {
   MIXED,
@@ -1177,6 +1178,10 @@ function drawPreview() {
     } else if (prop === 'krill') {
       drawKrillArt(pctx, (w * 0.3 - x) / scale, 0, 9, true, tint, art);
       drawKrillArt(pctx, (w * 0.55 - x) / scale, 0, 9, false, tint, art);
+    } else if (prop === 'urchin') {
+      // Looking right, and turning around.
+      drawUrchin(pctx, (w * 0.3 - x) / scale, 0, URCHINS.radius, 0, art);
+      drawUrchin(pctx, (w * 0.55 - x) / scale, 0, URCHINS.radius, previewTime, art);
     } else if (prop) {
       drawIconArt(pctx, art, (w * 0.4 - x) / scale, 0, tint);
     }

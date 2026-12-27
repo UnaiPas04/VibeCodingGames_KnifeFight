@@ -41,7 +41,7 @@
   "tutorial.step.items.title": "Objetos",
   "tutorial.step.items.text": "Gamba verde: cura · Pinza roja: atacas más seguido",
   "tutorial.step.urchins.title": "Cuidado con los erizos",
-  "tutorial.step.urchins.text": "Te persiguen · si te tocan, pierdes un {sting}% de vida y sales por los aires",
+  "tutorial.step.urchins.text": "En el agua te persiguen · si te tocan, pierdes un {sting}% de vida y sales por los aires",
   "tutorial.step.urchins.effect": "Aléjalos con un tajo o levántalos con una puñalada · no les haces daño",
   "tutorial.step.race.title": "Pruebas: gana {goal} krill lo antes posible",
   "tutorial.step.race.text": "Cuanto antes acabes, mejor puesto · el 1º elige carta primero",

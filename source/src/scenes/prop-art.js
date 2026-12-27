@@ -1,7 +1,7 @@
 // Props drawn from their shape art (assets/art/<name>.json, made with npm run art): the knife (in
 // combat, in the trials and on knife cards), the krill (trial prizes, the fishing and pairs krill,
 // krill cards, the heal krill in the arena), the claw (claw cards, the fury claw in the arena), the
-// chain ring (around a chained crab in combat) and the chains and bubble card icons. Tint shapes take the color the game gives: the player's color
+// chain ring (around a chained crab in combat), the sea urchin (urchin-art.js) and the chains and bubble card icons. Tint shapes take the color the game gives: the player's color
 // on a knife, the krill, card or pickup color on the rest.
 // What each design must name (anchors) is in PROPS; the shape editor reads it too.
 
@@ -11,6 +11,7 @@ import chainsDesign from '../../assets/art/chains.json' with { type: 'json' };
 import clawDesign from '../../assets/art/claw.json' with { type: 'json' };
 import knifeDesign from '../../assets/art/knife.json' with { type: 'json' };
 import krillDesign from '../../assets/art/krill.json' with { type: 'json' };
+import urchinDesign from '../../assets/art/urchin.json' with { type: 'json' };
 import { CARDS, TRIALS } from '../config.js';
 import { normalizeArt, phaseAt } from '../core/shape-art.js';
 import { drawArt } from '../core/shape-art-draw.js';
@@ -22,7 +23,8 @@ export const PROP_ART = {
   chains: normalizeArt(chainsDesign),
   claw: normalizeArt(clawDesign),
   knife: normalizeArt(knifeDesign),
-  krill: normalizeArt(krillDesign)
+  krill: normalizeArt(krillDesign),
+  urchin: normalizeArt(urchinDesign)
 };
 
 /** @typedef {keyof typeof PROP_ART} PropName */
@@ -45,7 +47,8 @@ export const PROPS = {
     anchors: ['base', 'tip'],
     note: 'Points +x. "base" is where the blade starts (the pincer holds it there), "tip" its point: the game stretches base-to-tip to the knife length (combat, trials, knife cards). Tint shapes take the player color (the card color on cards).'
   },
-  krill: { anchors: [], note: 'Krill: trial prizes, fishing and pairs, krill cards, the heal krill that drops in the arena. Drawn around its center, art.radius = the size the game asks for; tint shapes take the krill color.' }
+  krill: { anchors: [], note: 'Krill: trial prizes, fishing and pairs, krill cards, the heal krill that drops in the arena. Drawn around its center, art.radius = the size the game asks for; tint shapes take the krill color.' },
+  urchin: { anchors: [], note: 'Sea urchin: combat and the current trial (drawn by urchin-art.js). Its eyes look at +x: the game turns it the way it moves (at random in the trial, where it stays still). art.radius = the radius that stings.' }
 };
 
 /** Dim krill: a prize not won yet. */

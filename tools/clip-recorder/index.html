@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clip recorder</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #0b0b12; color: #f1f1f6; font-size: 14px; overflow: hidden; }
+      header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 20px; background: #16161f; }
+      h1 { margin: 0; font-size: 18px; color: #f4d35e; }
+      label { display: flex; align-items: center; gap: 8px; }
+      button, select { font: inherit; color: inherit; background: #23232f; border: 1px solid #2a2a38; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+      button:disabled { opacity: 0.4; cursor: default; }
+      #save:not(:disabled) { background: #f4d35e; color: #14141f; font-weight: 700; }
+      #status { flex: 1; min-width: 200px; color: #9a9ab0; }
+      #status.recording { color: #ff5d73; font-weight: 700; }
+      #status.ok { color: #8ce99a; }
+      #stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; user-select: none; }
+      canvas { cursor: none; touch-action: none; }
+      #count { position: absolute; top: 12%; font-size: 90px; font-weight: 800; text-shadow: 0 2px 10px #000; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Clip recorder</h1>
+      <label>Bot <select id="level"></select></label>
+      <label>Length <input id="length" type="range" min="4" step="1" /> <output id="length-value"></output></label>
+      <button id="record"></button>
+      <button id="save">Save to the tutorial</button>
+      <span id="status"></span>
+    </header>
+    <main id="stage">
+      <canvas id="game"></canvas>
+      <div id="count"></div>
+    </main>
+    <script type="module" src="./recorder.js"></script>
+  </body>
+</html>

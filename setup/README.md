@@ -35,6 +35,8 @@ To try the game template without creating a game, run `npm run demo` and open ht
 | `npm run art` | Opens the shape editor on http://127.0.0.1:5183/: draw the crab or any prop from simple shapes (fill, outline width, texture), pose it in key frames, place its anchors and save it to `source/assets/art/<name>.json`. `npm run art -- --port 5184` uses another port. |
 | `npm run tide` | Opens the tide editor on http://127.0.0.1:5185/: move points on a timeline, with straight or bezier stretches, see the arena at any moment and save it to `source/assets/data/tide.json` (a running game reloads with it). |
 | `npm run cards` | Opens the card preview on http://127.0.0.1:5184/: every card there is, or a random deal, as the game draws them (language, zoom and taken cards). It reloads when the game's files change. |
+| `npm run urchins` | Opens the urchin lab on http://127.0.0.1:5186/: an endless combat against a bot with the tide twice as fast and a slider for how many urchins there are. The game itself is not changed. |
+| `npm run record` | Opens the clip recorder on http://127.0.0.1:5187/: play a fight against a bot, watch the take and save it to `source/assets/data/urchin-fight.json`, the second clip of the tutorial's urchins video. |
 | `npm test` | Runs the unit tests in `tests/` with the built-in Node test runner. |
 | `npm run demo` | Serves the game template itself (`.claude/templates/game-2d/source/`) on http://127.0.0.1:5181/. Edits there change the template. |
 | `npm run test:demo` | Runs the template's unit tests. |

@@ -1,172 +1,329 @@
-// Binary snapshot of the combat world, sent by the host ~20 times per second.
-// Layout (Float32): [tick, time, crabCount, pickupCount, urchinCount, CRAB_FIELDS * crabs, (kind, x, y) * pickups, (id, x, y, stun, stunTotal) * urchins]
+// Binary snapshot of the combat world, sent by the host NET.sendHz times per second. It carries
+// only what guests cannot work out by themselves; the rest is derived when it is applied:
+// - from the cards, which every machine applies: max health, knife size;
+// - from the charge of an attack: its reach, its cone and the cooldown after it;
+// - by time: spin angle, timers, the tide, how long a crab has been dead;
+// - by the same rules as the host: the urchins' way and pushes (systems/urchins.js, followUrchins).
+// Every snapshot has the living crabs (they move all the time) and what happened since the last
+// one. Pickups and urchins go when something changed that guests could not foresee, and now and
+// then anyway (NET.pickupHz, NET.urchinHz) to correct small differences.
+// Layout (sizes in net/bytes.js):
+//   time f32, crab count u8, pickup count u8, urchin count u8 (NOT_SENT: unchanged), event count u8
+//   crab: flags u16; if placed: x, y, aim, hp, ammo; if stunned: stun, stunTotal; if attacking: t, charge
+//   pickup: kind u8, x, y
+//   urchin: id u16, flags u8, x, y; if stunned: stun, stunTotal; if pushed: dx, dy, time
+//   event: type and detail u8, crab u8; if it has a place of its own: x, y
 // Crabs are in lineup order (the same ids on every machine). Pure: tested in tests/net.test.js.
 
-import { ATTACKS, PICKUPS } from '../config.js';
+import { AMMO, ATTACKS, CRAB, PICKUPS } from '../config.js';
+import { attackCooldown, chargedAttack } from '../entities/crab.js';
 import { createUrchin } from '../systems/urchins.js';
+import { createByteReader, createByteWriter } from './bytes.js';
+import { NET } from './session.js';
 
-const ATTACK_KINDS = /** @type {const} */ ([null, 'stab', 'slash']);
+/** @typedef {import('../entities/crab.js').GameEvent} GameEvent */
+
 const PICKUP_KINDS = /** @type {const} */ (['heal', 'fury']);
-const FLAG_ALIVE = 1;
-const FLAG_SPINNING = 2;
-const FLAG_SPIN_WANTED = 4;
-const FLAG_COUNTERCLOCKWISE = 8;
-const FLAG_FURY = 16; // fury on (guests only draw it)
-const FLAG_SHIELD = 32; // slash bubble on (guests only draw it)
-const FLAG_CHAINED = 64; // grey chains card on (guests only draw it)
-const CRAB_FIELDS = 16;
-const URCHIN_FIELDS = 5;
-const HEADER = 5;
+const NOT_SENT = 255;
+
+const ALIVE = 1;
+const SPINNING = 2;
+const SPIN_WANTED = 4;
+const COUNTERCLOCKWISE = 8;
+const FURY = 16; // fury on (guests only draw it)
+const SHIELD = 32; // slash bubble on (guests only draw it)
+const CHAINED = 64; // grey chains card on (guests only draw it)
+const PLACED = 128; // its values follow: every crab but the dead that already faded out
+const STUNNED = 256;
+const STABBING = 512;
+const SLASHING = 1024;
+
+const URCHIN_STUNNED = 1;
+const URCHIN_PUSHED = 2;
+
+/** Seconds, for short timers (stuns, pushes): one byte, up to this many. */
+const TIMER_MAX = 2;
+/** Health: 1/32 of a point (up to 2047). */
+const HP = 32;
 
 /**
+ * Events guests need (sounds, sparks): the detail each one carries and its possible values, the
+ * field with its crab, and whether it goes with its place (a hit is drawn on its victim).
+ * @type {{type: string, detail: string, values: readonly string[], crab: string, place: boolean}[]}
+ */
+const EVENTS = [
+  { type: 'attack', detail: 'kind', values: ['stab', 'slash'], crab: 'crab', place: false },
+  { type: 'hit', detail: 'mode', values: ['rest', 'stab', 'slash', 'spin'], crab: 'victim', place: false },
+  { type: 'pickup', detail: 'kind', values: PICKUP_KINDS, crab: 'crab', place: true },
+  { type: 'urchin', detail: '', values: [], crab: 'crab', place: true },
+  { type: 'death', detail: '', values: [], crab: 'crab', place: false }
+];
+/** Values an event's detail may have: its type is multiplied by this in its first byte. */
+const DETAILS = 8;
+/** Most events in one snapshot (the count is a byte). */
+const MAX_EVENTS = 255;
+
+/** @typedef {{kind: 'stab' | 'slash', t: number, charge: number}} AttackState */
+/**
  * @typedef {object} CrabState
- * @property {number} x @property {number} y @property {number} aim
- * @property {number} hp @property {number} maxHp @property {number} ammo
  * @property {boolean} alive @property {boolean} spinning @property {boolean} spinWanted @property {number} spinDir
  * @property {number} fury Above 0 while fury is on (1 on guests: only drawn).
  * @property {number} shield Above 0 while the slash bubble is on (1 on guests: only drawn).
  * @property {number} chains Above 0 while chained (1 on guests: only drawn).
- * @property {number} stun @property {number} stunTotal @property {number} spinAngle
- * @property {{kind: 'stab' | 'slash', t: number, extend: number, arc: number} | null} attack
- * @property {number} cooldown @property {number} deadTime
+ * @property {{x: number, y: number, aim: number, hp: number, ammo: number} | null} placed Null once a dead crab faded out.
+ * @property {number} stun @property {number} stunTotal
+ * @property {AttackState | null} attack
  */
-/** @typedef {{tick: number, time: number, crabs: CrabState[], pickups: {kind: 'heal' | 'fury', x: number, y: number}[], urchins: {id: number, x: number, y: number, stun: number, stunTotal: number}[]}} Snapshot */
+/** @typedef {{id: number, x: number, y: number, stun: number, stunTotal: number, push: import('../entities/crab.js').Push | null}} UrchinState */
+/** @typedef {{kind: 'heal' | 'fury', x: number, y: number}} PickupState */
+/** @typedef {{time: number, crabs: CrabState[], pickups: PickupState[] | null, urchins: UrchinState[] | null, events: GameEvent[]}} Snapshot  Null pickups or urchins: nothing new about them. */
 
 /**
- * @param {import('../systems/world.js').World} world
- * @param {number} tick Increasing counter, so receivers can drop out-of-date snapshots.
+ * Host: writes the snapshots of one match, knowing what guests already have.
  */
-export function encodeSnapshot(world, tick) {
-  const { crabs } = world;
-  const items = world.pickups.items;
-  const urchins = world.urchins.items;
-  const out = new Float32Array(HEADER + crabs.length * CRAB_FIELDS + items.length * 3 + urchins.length * URCHIN_FIELDS);
-  let i = 0;
-  out[i++] = tick;
-  out[i++] = world.time;
-  out[i++] = crabs.length;
-  out[i++] = items.length;
-  out[i++] = urchins.length;
-  for (const c of crabs) {
-    out[i++] = c.x;
-    out[i++] = c.y;
-    out[i++] = c.aim;
-    out[i++] = c.hp;
-    out[i++] = c.maxHp;
-    out[i++] = c.ammo;
-    out[i++] = (c.alive ? FLAG_ALIVE : 0) | (c.spinning ? FLAG_SPINNING : 0) | (c.spinWanted ? FLAG_SPIN_WANTED : 0) | (c.spinDir < 0 ? FLAG_COUNTERCLOCKWISE : 0) | (c.fury > 0 ? FLAG_FURY : 0) | (c.shield > 0 ? FLAG_SHIELD : 0) | (c.chains > 0 ? FLAG_CHAINED : 0);
-    out[i++] = c.stun;
-    out[i++] = c.stunTotal;
-    out[i++] = c.spinAngle;
-    out[i++] = ATTACK_KINDS.indexOf(c.attack?.kind ?? null);
-    out[i++] = c.attack?.t ?? 0;
-    out[i++] = c.attack?.extend ?? 0;
-    out[i++] = c.attack?.arc ?? 0;
-    out[i++] = c.cooldown;
-    out[i++] = c.deadTime;
-  }
-  for (const p of items) {
-    out[i++] = PICKUP_KINDS.indexOf(p.kind);
-    out[i++] = p.x;
-    out[i++] = p.y;
-  }
-  for (const u of urchins) {
-    out[i++] = u.id;
-    out[i++] = u.x;
-    out[i++] = u.y;
-    out[i++] = u.stun;
-    out[i++] = u.stunTotal;
-  }
-  return out;
+export function createSnapshotWriter() {
+  /** @type {GameEvent[]} */
+  let events = [];
+  let pickupsSent = '';
+  let pickupsDue = 0; // world time of their next correction
+  /** @type {Map<number, {stun: number, push: number}>} The urchins' timers in the last snapshot. */
+  let urchinTimers = new Map();
+  let urchinsDue = 0;
+
+  /** Something guests cannot foresee: an urchin came, died, was lifted or was pushed. @param {import('../systems/urchins.js').Urchin[]} urchins */
+  const urchinsChanged = (urchins) =>
+    urchins.length !== urchinTimers.size ||
+    urchins.some((u) => {
+      const last = urchinTimers.get(u.id);
+      return !last || u.stun > last.stun || (u.push?.time ?? 0) > last.push;
+    });
+
+  return {
+    /** Things that happened, for the next snapshot (the ones guests do not need are skipped). @param {GameEvent[]} list */
+    add(list) {
+      events.push(...list.filter((e) => EVENTS.some((kind) => kind.type === e.type)));
+    },
+    /** @param {import('../systems/world.js').World} world */
+    write(world) {
+      const pickups = world.pickups.items;
+      const urchins = world.urchins.items;
+      const ids = pickups.map((p) => p.id).join();
+      const withPickups = world.time >= pickupsDue || ids !== pickupsSent;
+      if (withPickups) {
+        pickupsSent = ids;
+        pickupsDue = world.time + 1 / NET.pickupHz;
+      }
+      const withUrchins = world.time >= urchinsDue || urchinsChanged(urchins);
+      if (withUrchins) urchinsDue = world.time + 1 / NET.urchinHz;
+      urchinTimers = new Map(urchins.map((u) => [u.id, { stun: u.stun, push: u.push?.time ?? 0 }]));
+      const bytes = encodeSnapshot(world, events, withPickups, withUrchins);
+      events = [];
+      return bytes;
+    }
+  };
 }
 
 /**
- * @param {Uint8Array | Float32Array} data
+ * @param {import('../systems/world.js').World} world
+ * @param {GameEvent[]} [events]
+ * @param {boolean} [withPickups]
+ * @param {boolean} [withUrchins]
+ */
+export function encodeSnapshot(world, events = [], withPickups = true, withUrchins = true) {
+  const out = createByteWriter();
+  const happened = events.slice(0, MAX_EVENTS);
+  out.f32(world.time);
+  out.u8(world.crabs.length);
+  out.u8(withPickups ? world.pickups.items.length : NOT_SENT);
+  out.u8(withUrchins ? world.urchins.items.length : NOT_SENT);
+  out.u8(happened.length);
+  for (const c of world.crabs) writeCrab(out, c);
+  if (withPickups) {
+    for (const p of world.pickups.items) {
+      out.u8(PICKUP_KINDS.indexOf(p.kind));
+      out.place(p.x);
+      out.place(p.y);
+    }
+  }
+  if (withUrchins) for (const u of world.urchins.items) writeUrchin(out, u);
+  for (const e of happened) writeEvent(out, e);
+  return out.done();
+}
+
+/** @param {import('./bytes.js').ByteWriter} out @param {import('../entities/crab.js').Crab} c */
+function writeCrab(out, c) {
+  const { attack } = c;
+  const placed = c.alive || c.deadTime < CRAB.deathFade;
+  out.u16(
+    (c.alive ? ALIVE : 0) |
+      (c.spinning ? SPINNING : 0) |
+      (c.spinWanted ? SPIN_WANTED : 0) |
+      (c.spinDir < 0 ? COUNTERCLOCKWISE : 0) |
+      (c.fury > 0 ? FURY : 0) |
+      (c.shield > 0 ? SHIELD : 0) |
+      (c.chains > 0 ? CHAINED : 0) |
+      (placed ? PLACED : 0) |
+      (c.stun > 0 ? STUNNED : 0) |
+      (attack?.kind === 'stab' ? STABBING : 0) |
+      (attack?.kind === 'slash' ? SLASHING : 0)
+  );
+  if (placed) {
+    out.place(c.x);
+    out.place(c.y);
+    out.angle(c.aim);
+    out.u16(c.hp * HP);
+    out.share(c.ammo, AMMO.max);
+  }
+  if (c.stun > 0) writeStun(out, c);
+  if (attack) {
+    out.share(attack.t, ATTACKS[attack.kind].duration);
+    out.share(attack.charge ?? 0, 1);
+  }
+}
+
+/** @param {import('./bytes.js').ByteWriter} out @param {{stun: number, stunTotal: number}} body */
+function writeStun(out, body) {
+  out.share(body.stun, TIMER_MAX);
+  out.share(body.stunTotal, TIMER_MAX);
+}
+
+/** @param {import('./bytes.js').ByteWriter} out @param {import('../systems/urchins.js').Urchin} u */
+function writeUrchin(out, u) {
+  out.u16(u.id);
+  out.u8((u.stun > 0 ? URCHIN_STUNNED : 0) | (u.push ? URCHIN_PUSHED : 0));
+  out.place(u.x);
+  out.place(u.y);
+  if (u.stun > 0) writeStun(out, u);
+  if (u.push) {
+    out.place(u.push.dx);
+    out.place(u.push.dy);
+    out.share(u.push.time, TIMER_MAX);
+  }
+}
+
+/** @param {import('./bytes.js').ByteWriter} out @param {GameEvent} e */
+function writeEvent(out, e) {
+  const type = EVENTS.findIndex((kind) => kind.type === e.type);
+  const { detail, values, crab, place } = EVENTS[type];
+  out.u8(type * DETAILS + Math.max(0, values.indexOf(e[detail])));
+  out.u8(e[crab]);
+  if (place) {
+    out.place(e.x);
+    out.place(e.y);
+  }
+}
+
+/**
+ * @param {Uint8Array} bytes
  * @returns {Snapshot}
  */
-export function decodeSnapshot(data) {
-  // Copy into an aligned buffer: received bytes may start at any offset.
-  const f = data instanceof Float32Array ? data : new Float32Array(data.slice().buffer);
-  let i = 0;
-  const tick = f[i++];
-  const time = f[i++];
-  const crabCount = f[i++];
-  const pickupCount = f[i++];
-  const urchinCount = f[i++];
-  /** @type {CrabState[]} */
-  const crabs = [];
-  for (let n = 0; n < crabCount; n++) {
-    const x = f[i++];
-    const y = f[i++];
-    const aim = f[i++];
-    const hp = f[i++];
-    const maxHp = f[i++];
-    const ammo = f[i++];
-    const flags = f[i++];
-    const stun = f[i++];
-    const stunTotal = f[i++];
-    const spinAngle = f[i++];
-    const kind = ATTACK_KINDS[f[i++]] ?? null;
-    const t = f[i++];
-    const extend = f[i++];
-    const arc = f[i++];
-    const cooldown = f[i++];
-    const deadTime = f[i++];
-    crabs.push({
-      x, y, aim, hp, maxHp, ammo, stun, stunTotal, spinAngle, cooldown, deadTime,
-      alive: (flags & FLAG_ALIVE) !== 0,
-      spinning: (flags & FLAG_SPINNING) !== 0,
-      spinWanted: (flags & FLAG_SPIN_WANTED) !== 0,
-      spinDir: flags & FLAG_COUNTERCLOCKWISE ? -1 : 1,
-      fury: flags & FLAG_FURY ? 1 : 0,
-      shield: flags & FLAG_SHIELD ? 1 : 0,
-      chains: flags & FLAG_CHAINED ? 1 : 0,
-      attack: kind ? { kind, t, extend, arc } : null
-    });
-  }
-  const pickups = [];
-  for (let n = 0; n < pickupCount; n++) {
-    const kind = PICKUP_KINDS[f[i++]] ?? 'heal';
-    pickups.push({ kind, x: f[i++], y: f[i++] });
-  }
-  const urchins = [];
-  for (let n = 0; n < urchinCount; n++) urchins.push({ id: f[i++], x: f[i++], y: f[i++], stun: f[i++], stunTotal: f[i++] });
-  return { tick, time, crabs, pickups, urchins };
+export function decodeSnapshot(bytes) {
+  const input = createByteReader(bytes);
+  const time = input.f32();
+  const crabCount = input.u8();
+  const pickupCount = input.u8();
+  const urchinCount = input.u8();
+  const eventCount = input.u8();
+  const list = (/** @type {number} */ length, /** @type {() => any} */ read) => Array.from({ length }, read);
+  const crabs = list(crabCount, () => readCrab(input));
+  const pickups = pickupCount === NOT_SENT ? null : list(pickupCount, () => ({ kind: PICKUP_KINDS[input.u8()] ?? 'heal', x: input.place(), y: input.place() }));
+  const urchins = urchinCount === NOT_SENT ? null : list(urchinCount, () => readUrchin(input));
+  const events = list(eventCount, () => readEvent(input, crabs));
+  return { time, crabs, pickups, urchins, events };
+}
+
+/** @param {import('./bytes.js').ByteReader} input @returns {CrabState} */
+function readCrab(input) {
+  const flags = input.u16();
+  const has = (/** @type {number} */ flag) => (flags & flag) !== 0;
+  const placed = has(PLACED) ? { x: input.place(), y: input.place(), aim: input.angle(), hp: input.u16() / HP, ammo: input.share(AMMO.max) } : null;
+  const stun = has(STUNNED) ? readStun(input) : { stun: 0, stunTotal: 0 };
+  const kind = has(STABBING) ? 'stab' : has(SLASHING) ? 'slash' : null;
+  return {
+    alive: has(ALIVE),
+    spinning: has(SPINNING),
+    spinWanted: has(SPIN_WANTED),
+    spinDir: has(COUNTERCLOCKWISE) ? -1 : 1,
+    fury: has(FURY) ? 1 : 0,
+    shield: has(SHIELD) ? 1 : 0,
+    chains: has(CHAINED) ? 1 : 0,
+    placed,
+    ...stun,
+    attack: kind && { kind, t: input.share(ATTACKS[kind].duration), charge: input.share(1) }
+  };
+}
+
+/** @param {import('./bytes.js').ByteReader} input */
+const readStun = (input) => ({ stun: input.share(TIMER_MAX), stunTotal: input.share(TIMER_MAX) });
+
+/** @param {import('./bytes.js').ByteReader} input @returns {UrchinState} */
+function readUrchin(input) {
+  const id = input.u16();
+  const flags = input.u8();
+  return {
+    id,
+    x: input.place(),
+    y: input.place(),
+    ...(flags & URCHIN_STUNNED ? readStun(input) : { stun: 0, stunTotal: 0 }),
+    push: flags & URCHIN_PUSHED ? { dx: input.place(), dy: input.place(), time: input.share(TIMER_MAX) } : null
+  };
+}
+
+/** @param {import('./bytes.js').ByteReader} input @param {CrabState[]} crabs @returns {GameEvent} */
+function readEvent(input, crabs) {
+  const code = input.u8();
+  const kind = EVENTS[Math.floor(code / DETAILS)];
+  if (!kind) throw new Error(`Snapshot: unknown event ${code}`);
+  const id = input.u8();
+  const at = kind.place ? { x: input.place(), y: input.place() } : { x: crabs[id]?.placed?.x ?? 0, y: crabs[id]?.placed?.y ?? 0 };
+  return { type: kind.type, [kind.crab]: id, ...(kind.detail && { [kind.detail]: kind.values[code % DETAILS] }), ...at };
 }
 
 /**
- * Copy a snapshot into a guest's display world. Positions are returned, not applied, so the
- * caller can move the drawn crabs smoothly towards them.
+ * Copy a snapshot into a guest's display world. Where crabs and known urchins have to go is
+ * returned, not applied, so the caller can move the drawn ones there smoothly.
  * @param {import('../systems/world.js').World} world
  * @param {Snapshot} snap
- * @returns {{x: number, y: number}[]} Target position of each crab.
+ * @returns {{crabs: ({x: number, y: number} | null)[], urchins: UrchinState[] | null}} By crab id (null: it stays) and by urchin (null: nothing new).
  */
 export function applySnapshot(world, snap) {
   world.time = snap.time;
   snap.crabs.forEach((s, id) => {
     const c = world.crabs[id];
-    if (!c) return;
-    const { x, y, ...rest } = s;
-    Object.assign(c, rest);
+    if (c) applyCrab(c, s);
   });
-  world.pickups.items = snap.pickups.map((p, n) => ({ id: n, kind: p.kind, x: p.x, y: p.y, r: PICKUPS.radius }));
-  // A known urchin stays where it is drawn (the caller moves it smoothly too); a new one starts at its place.
-  const known = new Map(world.urchins.items.map((u) => [u.id, u]));
-  world.urchins.items = snap.urchins.map((s) => Object.assign(known.get(s.id) ?? createUrchin(s.id, s.x, s.y), { stun: s.stun, stunTotal: s.stunTotal }));
-  return snap.crabs.map((s) => ({ x: s.x, y: s.y }));
+  if (snap.pickups) world.pickups.items = snap.pickups.map((p, n) => ({ id: n, ...p, r: PICKUPS.radius }));
+  if (snap.urchins) {
+    // A known urchin stays where it is drawn; a new one starts at its place.
+    const known = new Map(world.urchins.items.map((u) => [u.id, u]));
+    world.urchins.items = snap.urchins.map((s) => Object.assign(known.get(s.id) ?? createUrchin(s.id, s.x, s.y), { stun: s.stun, stunTotal: s.stunTotal, push: s.push && { ...s.push } }));
+  }
+  return { crabs: snap.crabs.map((s) => s.placed && { x: s.placed.x, y: s.placed.y }), urchins: snap.urchins };
+}
+
+/** @param {import('../entities/crab.js').Crab} c @param {CrabState} s */
+function applyCrab(c, s) {
+  const { placed, attack, ...state } = s;
+  const startsSpin = s.spinning && !c.spinning;
+  Object.assign(c, state);
+  if (placed) {
+    c.aim = placed.aim;
+    c.hp = placed.hp;
+    c.ammo = placed.ammo;
+  }
+  if (startsSpin) c.spinAngle = c.aim; // a spin starts at the aim; extrapolate keeps turning it
+  c.attack = attack && { ...chargedAttack(c, attack.kind, attack.charge), t: attack.t };
+  if (attack) c.cooldown = attackCooldown(attack.t);
 }
 
 /**
- * Guests: move the display world forward between snapshots (spin angle, attack and stun timers),
- * so fast animations stay smooth. The next snapshot overwrites these values.
+ * Guests: move the crabs' timers forward between snapshots (spin angle, attacks, stuns,
+ * cooldowns), so fast animations stay smooth.
  * @param {import('../systems/world.js').World} world
  * @param {number} dt
  */
 export function extrapolate(world, dt) {
   world.time += dt;
-  for (const u of world.urchins.items) {
-    u.stun = Math.max(0, u.stun - dt);
-  }
   for (const c of world.crabs) {
     if (!c.alive) {
       c.deadTime += dt;

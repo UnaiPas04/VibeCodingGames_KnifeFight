@@ -177,6 +177,18 @@ export const aimedFor = (c, kind) => (c.aimKind === kind ? c.aimTime : 0);
 const attackExtend = (c, kind, aimed) => (attackReach(c, kind, aimed) - c.r - KNIFE.gap) / knifeLength(c) - 1;
 
 /**
+ * A mouse attack about to start: how far and how wide it goes with this charge.
+ * @param {Crab} c
+ * @param {'stab' | 'slash'} kind
+ * @param {number} charge 0 to 1.
+ * @returns {Attack}
+ */
+export function chargedAttack(c, kind, charge) {
+  const aimed = charge * ATTACKS[kind].chargeTime;
+  return { kind, t: 0, extend: attackExtend(c, kind, aimed), arc: kind === 'slash' ? slashArc(aimed) : 0, charge, x: c.x, y: c.y };
+}
+
+/**
  * Count how long the current attack has been aimed (button held); switching or releasing starts
  * again from 0. Guests run it for their own crab too, to draw the preview.
  * @param {Crab} c
@@ -197,6 +209,9 @@ export const canAttack = (c, kind) => c.alive && c.armed && c.stun <= 0 && !c.sp
 
 /** The longest mouse attack cooldown: what c.cooldown restarts from after each attack. */
 const LONGEST_COOLDOWN = Math.max(ATTACKS.stab.cooldown, ATTACKS.slash.cooldown);
+
+/** What c.cooldown is some seconds after an attack started. @param {number} [since] */
+export const attackCooldown = (since = 0) => Math.max(0, LONGEST_COOLDOWN - since);
 
 /**
  * Seconds until this kind of attack is allowed again (0 or less: allowed). One timer serves both
@@ -286,8 +301,8 @@ export function updateCrab(c, intent, dt, events) {
     if (canAttack(c, kind)) {
       c.queued = null;
       c.ammo -= ATTACKS[kind].cost;
-      c.attack = { kind, t: 0, extend: attackExtend(c, kind, aimed), arc: kind === 'slash' ? slashArc(aimed) : 0, charge: attackCharge(kind, aimed), x: c.x, y: c.y };
-      c.cooldown = LONGEST_COOLDOWN;
+      c.attack = chargedAttack(c, kind, attackCharge(kind, aimed));
+      c.cooldown = attackCooldown();
       c.touching.clear(); // a new attack is a new contact
       events.push({ type: 'attack', crab: c.id, kind });
     } else {

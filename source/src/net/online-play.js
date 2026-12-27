@@ -1,14 +1,15 @@
 // Online match, host-authoritative:
 // - the host runs systems/match.js (combat and trials) with its own input, the guests' inputs and
-//   the bots. During combat it broadcasts binary snapshots (net/snapshot.js) at NET.sendHz plus the
-//   step events (sounds, sparks); phase changes and trial progress go as messages (net/match-sync.js),
-//   and every card pick (its own, the bots', the guests' it accepted) as a 'card-pick' message.
-// - guests send their intent (combat), their trial actions (each with its trial time) or the card
-//   they want, draw the snapshots smoothly and play their own trial locally, so it answers at once.
+//   the bots. During combat it broadcasts binary snapshots (net/snapshot.js) at NET.sendHz, with
+//   the step events in them (sounds, sparks); phase changes (net/match-sync.js), what changed in a
+//   trial (net/changes.js) and every card pick (its own, the bots', the guests' it accepted) go as
+//   messages.
+// - guests send their intent (combat, net/input-message.js, only when it changes), their trial actions (each with its trial time) or the card
+//   they want, draw the snapshots smoothly, move the urchins by the host's own rules and play their own trial locally, so it answers at once.
 // Everyone builds the same world from the host's lineup, so crab ids match. Esc leaves the room.
 
 import { MATCH } from '../config.js';
-import { clamp, damp } from '../core/math.js';
+import { damp } from '../core/math.js';
 import { createRng } from '../core/rng.js';
 import { aimAttack, idleIntent } from '../entities/crab.js';
 import { emitMatchEvents } from '../scenes/bus-events.js';
@@ -18,38 +19,21 @@ import { botIntent, createBrain } from '../systems/bot.js';
 import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
 import { createMatch, followMatch, matchSummary, pickMatchCard, stepMatch } from '../systems/match.js';
 import { applyTrialCursors, applyTrialProgress, trialAct, trialControl, trialCursors, trialPlayer, trialProgress, trialRules } from '../systems/trial.js';
-import { isOver, ranking } from '../systems/world.js';
+import { followUrchins } from '../systems/urchins.js';
+import { aliveCrabs, isOver, ranking } from '../systems/world.js';
 import { createCardPicker } from '../ui/card-picker.js';
 import { createRoundHud } from '../ui/round-hud.js';
+import { sameBytes } from './bytes.js';
+import { createChanges } from './changes.js';
+import { encodeInput, readGuestIntent } from './input-message.js';
 import { applyPhaseMessage, phaseMessage } from './match-sync.js';
 import { NET, leaveRoom, session } from './session.js';
-import { applySnapshot, decodeSnapshot, encodeSnapshot, extrapolate } from './snapshot.js';
+import { applySnapshot, createSnapshotWriter, decodeSnapshot, extrapolate } from './snapshot.js';
 
 /** @typedef {{seed: number, lineup: import('../systems/lineup.js').Entry[], trials: string[], combatTime?: number, cardsPerPlayer?: number}} StartData  trials, combatTime and cardsPerPlayer: the room admin's choice. */
 
 /** Most trial actions one guest message may carry (more are dropped). */
 const MAX_ACTIONS = 8;
-
-/** Combat events the host forwards to guests (sounds, sparks). */
-const WORLD_EVENTS = new Set(['attack', 'hit', 'pickup', 'urchin', 'death']);
-
-/**
- * Host: a guest's intent message, cleaned (never trust guests).
- * @param {any} d
- * @param {import('../entities/crab.js').Intent} into
- */
-export function readGuestIntent(d, into) {
-  into.moveX = clamp(Number(d?.mx) || 0, -1, 1);
-  into.moveY = clamp(Number(d?.my) || 0, -1, 1);
-  into.aim = Number.isFinite(Number(d?.aim)) ? Number(d.aim) : into.aim;
-  into.spin = d?.spin === true;
-  into.spinDir = d?.dir === -1 ? -1 : 1;
-  into.preview = d?.pv === 'stab' || d?.pv === 'slash' ? d.pv : null; // the host times the aiming (charge) from it
-  // Attacks are latched until the host's next step uses them.
-  into.stab = into.stab || d?.stab === true;
-  into.slash = into.slash || d?.slash === true;
-  return into;
-}
 
 /** @param {import('../main.js').Game} game */
 export function createOnlinePlayScene(game) {
@@ -73,21 +57,23 @@ export function createOnlinePlayScene(game) {
   const guestIntents = new Map();
   /** @type {Map<number, import('../entities/crab.js').Intent>} */
   const intents = new Map();
-  /** @type {{x: number, y: number}[]} Guests: snapshot position of each crab. */
+  /** @type {({x: number, y: number} | null)[]} Guests: snapshot position of each crab. */
   let targets = [];
-  /** @type {Map<number, {x: number, y: number}>} Guests: snapshot position of each urchin, by id. */
-  let urchinTargets = new Map();
-  /** @type {import('../entities/crab.js').GameEvent[]} Host: events since the last snapshot. */
-  let pending = [];
+  /** @type {Map<number, {x: number, y: number}>} Guests: how far each urchin is from its place in the last snapshot, by id: worn off little by little while it moves on. */
+  let urchinFixes = new Map();
+  /** Host: writes this match's snapshots. */
+  let snapshots = createSnapshotWriter();
+  /** Host: the trial progress and the pointers guests already have. */
+  const progressSent = createChanges();
+  const cursorsSent = createChanges();
   /** @type {(() => void)[]} */ let unsubscribe = [];
   let selfId = 0;
-  let tick = 0;
-  let lastTick = -1;
+  /** Guests: world time of the last snapshot. */
+  let lastTime = -1;
   let sendTimer = 0;
   let inputTimer = 0;
-  let sentKey = '';
-  /** Host: the trial progress guests last got (sent again only when it changes). */
-  let sentProgress = '';
+  /** @type {Uint8Array | null} Guests: the last input sent. */
+  let sentInput = null;
   /** Pointer updates (trials that show them): seconds to the next one, and the last one sent. */
   let cursorTimer = 0;
   let sentCursor = '';
@@ -136,32 +122,30 @@ export function createOnlinePlayScene(game) {
     if (wasCombat) for (const intent of guestIntents.values()) intent.stab = intent.slash = false; // used once
     hostPicks(events.filter((e) => e.type === 'card-pick'));
     play(events.filter((e) => e.type !== 'card-pick'));
-    for (const e of events) {
-      if (WORLD_EVENTS.has(e.type)) {
-        const { type, crab, victim, kind, mode, x, y } = /** @type {import('../entities/crab.js').GameEvent} */ (e);
-        pending.push({ type, crab, victim, kind, mode, x, y });
+    const newPhase = events.some((e) => e.type === 'phase');
+    if (wasCombat) {
+      snapshots.add(/** @type {import('../entities/crab.js').GameEvent[]} */ (events));
+      sendTimer -= dt;
+      // The end of a combat goes at once: nothing else would tell guests how it was left.
+      if (sendTimer <= 0 || newPhase) {
+        sendTimer = 1 / NET.sendHz;
+        room.sendBinary(snapshots.write(world));
       }
     }
-
-    sendTimer -= dt;
-    if (wasCombat && sendTimer <= 0) {
-      sendTimer = 1 / NET.sendHz;
-      room.sendBinary(encodeSnapshot(world, ++tick));
-      if (pending.length) room.send('events', pending);
-      pending = [];
-    }
-    if (events.some((e) => e.type === 'phase')) {
-      sentProgress = '';
+    if (newPhase) {
+      progressSent.reset();
+      cursorsSent.reset();
       room.send('phase', phaseMessage(match));
     }
     if (match.phase === 'trial' && match.trial) {
-      const progress = trialProgress(match.trial);
-      const key = JSON.stringify(progress);
-      if (key !== sentProgress) {
-        sentProgress = key;
-        room.send('trial', progress);
+      const { p, s } = trialProgress(match.trial);
+      const players = progressSent.of(p);
+      const shared = s !== null && progressSent.isNew('shared', s);
+      if (players.length || shared) room.send('trial', { p: players, ...(shared && { s }) });
+      if (trialRules(match.trial.kind).cursors && cursorTick(dt)) {
+        const cursors = cursorsSent.of(trialCursors(match.trial));
+        if (cursors.length) room.send('cursors', cursors);
       }
-      if (trialRules(match.trial.kind).cursors && cursorTick(dt)) room.send('cursors', trialCursors(match.trial));
     }
     if (isOver(world)) {
       overTime += dt;
@@ -180,14 +164,13 @@ export function createOnlinePlayScene(game) {
     const intent = readHumanIntent(controls, game.input, me, dt);
     me.preview = intent.preview; // drawn locally, with the charge counted locally too
     aimAttack(me, intent.preview, dt);
-    const msg = { mx: intent.moveX, my: intent.moveY, aim: Number(intent.aim.toFixed(3)), spin: intent.spin, dir: intent.spinDir, stab: intent.stab, slash: intent.slash, pv: intent.preview };
-    const key = JSON.stringify(msg);
+    const input = encodeInput(intent);
     inputTimer -= dt;
     // Attack messages always go out (two stabs in a row look the same); the rest only on change.
-    if (intent.stab || intent.slash || (key !== sentKey && inputTimer <= 0)) {
-      sentKey = key;
+    if (intent.stab || intent.slash || (!sameBytes(input, sentInput) && inputTimer <= 0)) {
+      sentInput = input;
       inputTimer = 1 / NET.inputHz;
-      room.send('input', msg, room.hostId);
+      room.sendBinary(input, room.hostId);
     }
     extrapolate(world, dt);
     world.crabs.forEach((c, i) => {
@@ -196,11 +179,14 @@ export function createOnlinePlayScene(game) {
       c.x = damp(c.x, t.x, NET.smoothing, dt);
       c.y = damp(c.y, t.y, NET.smoothing, dt);
     });
+    followUrchins(world.urchins.items, aliveCrabs(world), dt, world.time, world.tide);
     for (const u of world.urchins.items) {
-      const t = urchinTargets.get(u.id);
-      if (!t) continue;
-      u.x = damp(u.x, t.x, NET.smoothing, dt);
-      u.y = damp(u.y, t.y, NET.smoothing, dt);
+      const fix = urchinFixes.get(u.id);
+      if (!fix) continue;
+      const left = { x: damp(fix.x, 0, NET.smoothing, dt), y: damp(fix.y, 0, NET.smoothing, dt) };
+      u.x += fix.x - left.x;
+      u.y += fix.y - left.y;
+      urchinFixes.set(u.id, left);
     }
   }
 
@@ -242,22 +228,22 @@ export function createOnlinePlayScene(game) {
       }
       room = current;
       finished = false;
-      tick = 0;
-      lastTick = -1;
+      lastTime = -1;
       sendTimer = 0;
       inputTimer = 0;
-      sentKey = '';
-      sentProgress = '';
+      sentInput = null;
+      progressSent.reset();
+      cursorsSent.reset();
       cursorTimer = 0;
       sentCursor = '';
       overTime = 0;
-      pending = [];
+      snapshots = createSnapshotWriter();
       effects = createEffects();
       controls = createHumanControls();
       rng = createRng(data.seed);
       match = createMatch(data.lineup, data.trials, data.combatTime, data.cardsPerPlayer);
       targets = match.world.crabs.map((c) => ({ x: c.x, y: c.y }));
-      urchinTargets.clear();
+      urchinFixes.clear();
       brains.clear();
       crabOf.clear();
       guestIntents.clear();
@@ -269,10 +255,10 @@ export function createOnlinePlayScene(game) {
 
       if (room.isHost) {
         unsubscribe.push(
-          room.on('input', (d, from) => {
+          room.onBinary((bytes, from) => {
             const id = crabOf.get(from);
             if (id === undefined || id === selfId) return;
-            guestIntents.set(id, readGuestIntent(d, guestIntents.get(id) ?? idleIntent()));
+            guestIntents.set(id, readGuestIntent(bytes, guestIntents.get(id) ?? idleIntent()));
           }),
           room.on('trial-act', (d, from) => {
             const id = crabOf.get(from);
@@ -294,12 +280,17 @@ export function createOnlinePlayScene(game) {
           room.onBinary((bytes, from) => {
             if (from !== room.hostId) return;
             const snap = decodeSnapshot(bytes);
-            if (snap.tick <= lastTick) return; // out of date
-            lastTick = snap.tick;
-            targets = applySnapshot(match.world, snap);
-            urchinTargets = new Map(snap.urchins.map((u) => [u.id, u]));
+            if (snap.time <= lastTime) return; // out of date
+            lastTime = snap.time;
+            const { world } = match;
+            const places = applySnapshot(world, snap);
+            targets = places.crabs;
+            if (places.urchins) {
+              const drawn = new Map(world.urchins.items.map((u) => [u.id, u]));
+              urchinFixes = new Map(places.urchins.map(({ id, x, y }) => [id, { x: x - (drawn.get(id)?.x ?? x), y: y - (drawn.get(id)?.y ?? y) }]));
+            }
+            play(snap.events);
           }),
-          room.on('events', (d, from) => from === room.hostId && Array.isArray(d) && play(d)),
           room.on('phase', (d, from) => from === room.hostId && applyPhaseMessage(match, d)),
           room.on('card-pick', (d, from) => from === room.hostId && play(pickMatchCard(match, Number(d?.crab), Number(d?.card)))),
           room.on('trial', (d, from) => from === room.hostId && match.trial && play(applyTrialProgress(match.trial, d))),
@@ -325,7 +316,7 @@ export function createOnlinePlayScene(game) {
       }
       if (room.isHost) hostStep(dt);
       else guestStep(dt);
-      effects.update(dt, match.world.crabs);
+      effects.update(dt, match.world.crabs, match.world.urchins.items);
       if (!finished) {
         hud.update(match, selfId);
         picker.update(match, selfId);
@@ -342,7 +333,9 @@ export function createOnlinePlayScene(game) {
       self: selfId,
       time: match ? Number(match.world.time.toFixed(2)) : null,
       ...(match ? matchSummary(match, selfId) : {}),
-      crabs: match?.world.crabs.map((c) => ({ id: c.id, name: c.name, x: Math.round(c.x), y: Math.round(c.y), hp: Math.round(c.hp), maxHp: c.maxHp, alive: c.alive, spinning: c.spinning, chains: c.chains > 0, stats: c.stats })) ?? []
+      crabs: match?.world.crabs.map((c) => ({ id: c.id, name: c.name, x: Math.round(c.x), y: Math.round(c.y), hp: Math.round(c.hp), maxHp: c.maxHp, alive: c.alive, spinning: c.spinning, chains: c.chains > 0, stats: c.stats })) ?? [],
+      pickups: match?.world.pickups.items.length ?? 0,
+      urchins: match?.world.urchins.items.map((u) => ({ id: u.id, x: Math.round(u.x), y: Math.round(u.y) })) ?? []
     })
   };
 }

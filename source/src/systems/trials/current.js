@@ -65,7 +65,8 @@ export const streamAt = (y, t) => CUR.stream * Math.sin(Math.PI * 2 * CUR.stream
 
 /**
  * The sea urchins of the trial: one field for every crossing and every player, so the race is
- * fair and the other crabs dodge the same urchins you see.
+ * fair and the other crabs dodge the same urchins you see. They stay still, each looking its own
+ * way (facing, in radians).
  * @param {number} seed
  */
 export function urchins(seed) {
@@ -76,7 +77,7 @@ export function urchins(seed) {
     const u = { x: rng.range(LEFT + CUR.urchinRadius, RIGHT - CUR.urchinRadius), y: rng.range(TOP + URCHIN_MARGIN, BOTTOM - URCHIN_MARGIN) };
     if (list.every((o) => Math.hypot(o.x - u.x, o.y - u.y) > CUR.urchinRadius * 2 + CUR.crabRadius * 2.5)) list.push(u);
   }
-  return list;
+  return list.map((u) => ({ ...u, facing: rng.range(0, Math.PI * 2) }));
 }
 
 /**
