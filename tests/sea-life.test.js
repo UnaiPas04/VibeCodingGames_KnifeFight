@@ -61,10 +61,12 @@ test('sea: krill nod within the limit, nose up while they rise', () => {
 test('sea: each krill keeps its own color, within the range of the config', () => {
   const colors = life.shoals.flatMap((s) => s.krill.map((k) => k.color));
   assert.equal(new Set(colors).size, colors.length);
-  const { h } = MENU_SEA.shoals.color;
-  const hues = colors.map((c) => hexToHsv(c).h);
-  assert.ok(hues.every((hue) => hue >= h.min - 1 && hue <= h.max + 1), `hues ${hues}`);
-  assert.ok(Math.max(...hues) - Math.min(...hues) > (h.max - h.min) / 2, 'they spread over the range');
+  for (const channel of /** @type {const} */ (['h', 'v'])) {
+    const { max, min } = MENU_SEA.shoals.color[channel];
+    const got = colors.map((c) => hexToHsv(c)[channel]);
+    assert.ok(got.every((n) => n >= min - 1 && n <= max + 1), `${channel}: ${got}`);
+    assert.ok(Math.max(...got) - Math.min(...got) > (max - min) / 2, `${channel}: they spread over the range`);
+  }
   const [shoal] = life.shoals;
   for (const t of [0, 9]) assert.deepEqual(shoalAt(shoal, t, WIDTH).map((k) => k.color), shoal.krill.map((k) => k.color));
 });

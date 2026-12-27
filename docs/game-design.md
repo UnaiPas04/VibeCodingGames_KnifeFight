@@ -53,7 +53,7 @@ The tutorial (`source/src/tutorial/`) teaches only what the player does on purpo
 
 ## Menu background
 
-Behind the title, tutorial, room and results menus there is an animated sea in dark blues: rays of light, krill of many colors crossing and nodding (the game's own art), swaying weeds and bubbles. It fills the whole window on its own canvas (`scenes/menu-sea.js`; what moves, `scenes/sea-life.js`), and `MENU_SEA` in `config.js` sets its colors, amounts and speeds. A scene shows it with `sea: true`. Pause and result menus keep the frozen arena, dimmed in blue.
+Behind the title, tutorial, room and results menus there is an animated sea in dark blues: rays of light, krill in different blues crossing and nodding (the game's own art), swaying weeds and bubbles. It fills the whole window on its own canvas (`scenes/menu-sea.js`; what moves, `scenes/sea-life.js`), and `MENU_SEA` in `config.js` sets its colors, amounts and speeds. A scene shows it with `sea: true`. Pause and result menus keep the frozen arena, dimmed in blue.
 
 ## Sea urchins (combat)
 

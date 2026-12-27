@@ -63,7 +63,7 @@ export function createSeaLife(seed = MENU_SEA.seed) {
         phase: rng.next() * TURN,
         time: within(shoals.bob.time, rng.next()),
         nod: within(shoals.nod, rng.next()),
-        color: hsvToHex({ h: within(shoals.color.h, rng.next()), s: within(shoals.color.s, rng.next()), v: within(shoals.color.v, rng.next()) })
+        color: hsvToHex({ h: within(shoals.color.h, rng.next()), s: shoals.color.s, v: within(shoals.color.v, rng.next()) })
       }))
     }))
   };
