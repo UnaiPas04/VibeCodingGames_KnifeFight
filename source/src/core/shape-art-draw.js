@@ -2,12 +2,15 @@
 // shape, then its outline. Used by the game and by the shape editor, so both look the same.
 
 import { mixHex } from './color.js';
-import { extent, poseAtPhase, poseOf, tintShade } from './shape-art.js';
+import { POINT_TYPES, extent, poseAtPhase, poseOf, tintShade } from './shape-art.js';
+import { createStamps } from './stamps.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
 /** Most texture marks along one side: tiny scales on big shapes would cost too much. */
 const MAX_MARKS = 120;
+/** Textures already drawn (hundreds of marks each), and whole designs that never change. */
+const stamps = createStamps();
 
 /**
  * @typedef {object} ArtPlace
@@ -72,8 +75,9 @@ export function enterShape(ctx, s) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('./shape-art.js').Shape} s
  * @param {string} tint
+ * @param {{changing?: boolean}} [how] Changing: its size is different every frame (the stretchy arm), so its texture is not worth keeping.
  */
-export function drawShape(ctx, s, tint) {
+export function drawShape(ctx, s, tint, { changing = false } = {}) {
   ctx.save();
   enterShape(ctx, s);
   ctx.globalAlpha *= s.opacity;
@@ -87,10 +91,15 @@ export function drawShape(ctx, s, tint) {
       ctx.fill();
     }
     if (s.texture.kind !== 'none') {
-      ctx.save();
-      ctx.clip();
-      drawTexture(ctx, s, tint);
-      ctx.restore();
+      const paint = (/** @type {CanvasRenderingContext2D} */ to) => {
+        to.save();
+        tracePath(to, s);
+        to.clip();
+        drawTexture(to, s, tint);
+        to.restore();
+      };
+      if (changing) paint(ctx);
+      else stamps.draw(ctx, textureKey(s, tint), extent(s), paint);
     }
   }
   const stroke = resolveColor(s.stroke, tint);
@@ -102,6 +111,29 @@ export function drawShape(ctx, s, tint) {
   }
   ctx.restore();
 }
+
+/** Everything a shape's texture looks like depends on. @param {import('./shape-art.js').Shape} s @param {string} tint */
+const textureKey = (s, tint) => JSON.stringify([s.type, s.w, s.h, s.corner, s.smooth, POINT_TYPES.includes(s.type) ? s.points : 0, s.texture, resolveColor(s.texture.color, tint)]);
+
+/**
+ * Draw a whole design that never changes (no animation, no tint) from a picture of it: for the
+ * ones on screen many times.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {import('./shape-art.js').Art} art Its name tells it from the others.
+ * @param {{x: number, y: number, angle: number, size: number}} place
+ */
+export function drawStillArt(ctx, art, { x, y, angle, size }) {
+  const k = size / art.radius;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(k, k);
+  stamps.draw(ctx, `art ${art.name}`, artReach(art), (to) => drawArt(to, art));
+  ctx.restore();
+}
+
+/** How far a design goes from its center, outlines included. @param {import('./shape-art.js').Art} art */
+const artReach = (art) => Math.max(...art.shapes.map((s) => Math.hypot(s.x, s.y) + Math.hypot(s.offsetX, s.offsetY) + extent(s) + s.lineWidth));
 
 /**
  * Trace the shape's outline as the current path, in its own frame (centered, unrotated).
@@ -160,6 +192,11 @@ function drawTexture(ctx, s, tint) {
   const t = s.texture;
   const R = extent(s) + t.width;
   const step = Math.max(t.scale, (2 * R) / MAX_MARKS);
+  // Marks that would fall outside the shape's box are skipped: most of them, on a long arm.
+  const [halfW, halfH] = POINT_TYPES.includes(s.type) ? [R, R] : [s.w / 2, s.h / 2];
+  const cos = Math.cos(t.angle * DEG);
+  const sin = Math.sin(t.angle * DEG);
+  const inBox = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r) => Math.abs(x * cos - y * sin) <= halfW + r && Math.abs(x * sin + y * cos) <= halfH + r;
   ctx.rotate(t.angle * DEG);
   ctx.globalAlpha *= t.opacity;
   ctx.strokeStyle = ctx.fillStyle = /** @type {string} */ (resolveColor(t.color, tint));
@@ -189,6 +226,7 @@ function drawTexture(ctx, s, tint) {
     case 'dots':
       for (let row = 0, y = -R; y <= R; y += step, row++) {
         for (let x = -R + (row % 2) * (step / 2); x <= R; x += step) {
+          if (!inBox(x, y, t.width)) continue;
           ctx.moveTo(x + t.width, y);
           ctx.arc(x, y, t.width, 0, TAU);
         }
@@ -208,6 +246,7 @@ function drawTexture(ctx, s, tint) {
         const x = -R + rnd() * 2 * R;
         const y = -R + rnd() * 2 * R;
         const r = t.width * (0.5 + rnd() * 0.7);
+        if (!inBox(x, y, r)) continue;
         ctx.moveTo(x + r, y);
         ctx.arc(x, y, r, 0, TAU);
       }

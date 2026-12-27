@@ -2,7 +2,7 @@
 // art (assets/art/sea-urchin.json, made with npm run art) turned so its eyes look the way it goes.
 
 import { ARENA, URCHINS } from '../config.js';
-import { drawArt } from '../core/shape-art-draw.js';
+import { drawArt, drawStillArt } from '../core/shape-art-draw.js';
 import { PROP_ART } from './prop-art.js';
 
 /**
@@ -13,7 +13,9 @@ import { PROP_ART } from './prop-art.js';
  * @param {import('../core/shape-art.js').Art} [art]
  */
 export function drawUrchin(ctx, x, y, r, facing, art = PROP_ART['sea-urchin']) {
-  drawArt(ctx, art, { x, y, size: r, angle: facing });
+  // The shape editor's design changes as it is edited: drawn shape by shape.
+  const draw = art === PROP_ART['sea-urchin'] ? drawStillArt : drawArt;
+  draw(ctx, art, { x, y, size: r, angle: facing });
 }
 
 /** Where an urchin that has not moved yet looks: the center of the arena, as it comes out of the wall. @param {{x: number, y: number}} u */
