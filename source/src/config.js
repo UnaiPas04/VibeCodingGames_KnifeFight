@@ -389,6 +389,7 @@ export const TRIALS = {
       y: 190
     }
   },
+  backdropHz: 10, // behind a trial the arena is a kept picture: taken again at most this often, and only if something in it changed
   countFont: '800 40px system-ui, sans-serif', // the 3-2-1 before a trial starts
   current: {
     // Cross a strip of sea floor (WASD) and touch the golden krill on the other side while a stream

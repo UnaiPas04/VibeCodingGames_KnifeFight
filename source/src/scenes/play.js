@@ -15,8 +15,8 @@ import { aliveCrabs, isOver } from '../systems/world.js';
 import { createCardPicker } from '../ui/card-picker.js';
 import { createRoundHud } from '../ui/round-hud.js';
 import { emitMatchEvents } from './bus-events.js';
-import { createEffects, drawWorld } from './play-render.js';
-import { drawPhase } from './trial-render.js';
+import { createMatchPainter } from './match-render.js';
+import { createEffects } from './play-render.js';
 
 /** Id of the local player's crab. */
 const HUMAN_ID = 0;
@@ -40,6 +40,7 @@ export function createPlayScene(game) {
   /** @type {Map<number, import('../entities/crab.js').Intent>} */
   const intents = new Map();
   const hud = createRoundHud(game);
+  const painter = createMatchPainter();
   const picker = createCardPicker(game, (card) => emitMatchEvents(game.events, pickMatchCard(match, HUMAN_ID, card), HUMAN_ID));
   let overTime = 0;
 
@@ -93,8 +94,7 @@ export function createPlayScene(game) {
       }
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      drawWorld(ctx, match.world, effects, HUMAN_ID);
-      drawPhase(ctx, match, HUMAN_ID, (key) => game.t(key), game.input.pointer);
+      painter.draw(ctx, match, effects, HUMAN_ID, (key) => game.t(key), game.input.pointer);
       game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState() {

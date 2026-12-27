@@ -1,6 +1,6 @@
-// Draws Phase B over the paused arena: the local player's trial (each one in scenes/trials/), the
-// 3-2-1 before it and the krill won so far, each new one flying to that row from where it was won
-// (trials/prize-flight.js); a dimmed arena during the ranking and the card pick.
+// Draws the local player's trial (each one in scenes/trials/), the 3-2-1 before it and the krill won
+// so far, each new one flying to that row from where it was won (trials/prize-flight.js). What is
+// behind it (the paused arena, in a match) is drawn by match-render.js.
 // Reads match data, never changes it. Texts and cards are HTML (ui/round-hud.js, ui/card-picker.js).
 
 import { KNIFE, TRIALS, VIEW } from '../config.js';
@@ -35,22 +35,7 @@ const PRIZE_FROM = { aim: aimPrizeFrom, current: currentPrizeFrom, fishing: fish
 const prizes = new WeakMap();
 
 /**
- * Draw whatever Phase B shows now (nothing during combat).
- * @param {CanvasRenderingContext2D} ctx
- * @param {import('../systems/match.js').Match} match
- * @param {number} selfId The local player's crab (a dead one only watches).
- * @param {(key: string) => string} t Translates a text key.
- * @param {{x: number, y: number} | null} [pointer] The local player's.
- */
-export function drawPhase(ctx, match, selfId, t, pointer = null) {
-  if (match.phase === 'combat') return;
-  ctx.fillStyle = TRIALS.dim;
-  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  if (match.phase === 'trial') drawTrial(ctx, match, selfId, t, pointer);
-}
-
-/**
- * Draw only the running trial (its drawing, the krill won and the countdown), over whatever is
+ * Draw the running trial (its drawing, the krill won and the countdown), over whatever is
  * there: the dimmed arena in a match, a plain background in the tutorial.
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('../systems/match.js').Match} match

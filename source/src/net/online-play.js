@@ -13,8 +13,8 @@ import { damp } from '../core/math.js';
 import { createRng } from '../core/rng.js';
 import { aimAttack, idleIntent } from '../entities/crab.js';
 import { emitMatchEvents } from '../scenes/bus-events.js';
-import { createEffects, drawWorld } from '../scenes/play-render.js';
-import { drawPhase } from '../scenes/trial-render.js';
+import { createMatchPainter } from '../scenes/match-render.js';
+import { createEffects } from '../scenes/play-render.js';
 import { botIntent, createBrain } from '../systems/bot.js';
 import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
 import { createMatch, followMatch, matchSummary, pickMatchCard, stepMatch } from '../systems/match.js';
@@ -39,6 +39,7 @@ const MAX_ACTIONS = 8;
 export function createOnlinePlayScene(game) {
   const hint = /** @type {HTMLElement} */ (document.querySelector('[data-net-hud]'));
   const hud = createRoundHud(game);
+  const painter = createMatchPainter();
   const picker = createCardPicker(game, (card) => {
     if (room.isHost) hostPicks(pickMatchCard(match, selfId, card));
     else room.send('card-want', { card }, room.hostId);
@@ -323,8 +324,7 @@ export function createOnlinePlayScene(game) {
       }
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      drawWorld(ctx, match.world, effects, selfId);
-      drawPhase(ctx, match, selfId, (key) => game.t(key), game.input.pointer);
+      painter.draw(ctx, match, effects, selfId, (key) => game.t(key), game.input.pointer);
       game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState: () => ({
