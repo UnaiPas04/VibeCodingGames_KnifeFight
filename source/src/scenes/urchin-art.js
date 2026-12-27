@@ -1,5 +1,5 @@
 // The sea urchin's drawing, shared by the combat (play-render.js) and the current trial: its shape
-// art (assets/art/urchin.json, made with npm run art) turned so its eyes look the way it goes.
+// art (assets/art/sea-urchin.json, made with npm run art) turned so its eyes look the way it goes.
 
 import { ARENA, URCHINS } from '../config.js';
 import { drawArt } from '../core/shape-art-draw.js';
@@ -12,7 +12,7 @@ import { PROP_ART } from './prop-art.js';
  * @param {number} facing Radians: where it looks.
  * @param {import('../core/shape-art.js').Art} [art]
  */
-export function drawUrchin(ctx, x, y, r, facing, art = PROP_ART.urchin) {
+export function drawUrchin(ctx, x, y, r, facing, art = PROP_ART['sea-urchin']) {
   drawArt(ctx, art, { x, y, size: r, angle: facing });
 }
 

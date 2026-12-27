@@ -1178,7 +1178,7 @@ function drawPreview() {
     } else if (prop === 'krill') {
       drawKrillArt(pctx, (w * 0.3 - x) / scale, 0, 9, true, tint, art);
       drawKrillArt(pctx, (w * 0.55 - x) / scale, 0, 9, false, tint, art);
-    } else if (prop === 'urchin') {
+    } else if (prop === 'sea-urchin') {
       // Looking right, and turning around.
       drawUrchin(pctx, (w * 0.3 - x) / scale, 0, URCHINS.radius, 0, art);
       drawUrchin(pctx, (w * 0.55 - x) / scale, 0, URCHINS.radius, previewTime, art);

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "urchin",
+  "name": "sea-urchin",
   "radius": 40,
   "frames": 1,
   "frameTime": 0.15,
