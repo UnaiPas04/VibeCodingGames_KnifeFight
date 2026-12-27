@@ -1,11 +1,11 @@
 // Room lobby: create or join a room, pick your name and color (the color list opens from the
 // "Change color" button; colors other people took are crossed out), mark ready; the host (admin) adds and removes bots, sets their difficulty (one by
-// one or all at once), picks which trials (Phase B) the match plays, how long each combat lasts and how many cards everyone gets, and starts it. Bots are grey
+// one or all at once), picks which trials (Phase B) the match plays, how long each combat lasts, whether sea urchins come and since which round, and how many cards everyone gets, and starts it. Bots are grey
 // with a fixed name.
 // Lineup rules (unique colors, the 10-crab limit) live in systems/lineup.js; this file is the UI.
 // The room stays open between matches; it is left only through leaveRoom().
 
-import { CARDS, CRAB, CRAB_COLORS, MATCH, ROUNDS } from '../config.js';
+import { CARDS, CRAB, CRAB_COLORS, MATCH, ROUNDS, URCHINS } from '../config.js';
 import { BOT_LEVEL_NAMES } from '../systems/bot.js';
 import { cleanCardsPerPlayer } from '../systems/cards.js';
 import { cleanCombatTime } from '../systems/match.js';
@@ -25,6 +25,7 @@ import {
   startProblem,
   takenColors
 } from '../systems/lineup.js';
+import { cleanUrchinRound, cleanUrchinsOn } from '../systems/urchins.js';
 import { createRoom, joinRoom, normalizeCode } from './room.js';
 import { APP_ID, NET, leaveRoom, session } from './session.js';
 
@@ -32,6 +33,20 @@ import { APP_ID, NET, leaveRoom, session } from './session.js';
 const KNOWN_ERRORS = ['room-full', 'room-not-found', 'host-left', 'load-failed', 'relay-failed', 'peer-connect-failed'];
 
 /** @typedef {import('../systems/lineup.js').Bot} Bot */
+
+/**
+ * The one-value settings of the match: the host's choice is remembered and sent under `name`.
+ * `clean` turns anything (from the network or storage, null if nothing) into a valid value.
+ * @type {{key: 'combatTime' | 'cardsPerPlayer' | 'urchinsOn' | 'urchinRound', name: string, clean: (value: unknown) => number | boolean}[]}
+ */
+const SETTINGS = [
+  { key: 'combatTime', name: 'combat-time', clean: cleanCombatTime },
+  { key: 'cardsPerPlayer', name: 'cards-per-player', clean: cleanCardsPerPlayer },
+  { key: 'urchinsOn', name: 'urchins', clean: cleanUrchinsOn },
+  { key: 'urchinRound', name: 'urchin-round', clean: cleanUrchinRound }
+];
+/** The settings as they go in the start message. */
+const settingValues = () => Object.fromEntries(SETTINGS.map(({ key }) => [key, session[key]]));
 
 /** @param {import('../main.js').Game} game */
 export function createLobbyScene(game) {
@@ -50,6 +65,8 @@ export function createLobbyScene(game) {
   const trialPicks = $('[data-trial-picks]');
   const combatTime = /** @type {HTMLSelectElement} */ ($('[data-field="combat-time"]'));
   const cardsPerPlayer = /** @type {HTMLSelectElement} */ ($('[data-field="cards-per-player"]'));
+  const urchinsToggle = /** @type {HTMLButtonElement} */ ($('[data-action="urchins-toggle"]'));
+  const urchinRound = /** @type {HTMLSelectElement} */ ($('[data-field="urchin-round"]'));
   const palette = $('[data-palette]');
   const colorToggle = $('[data-action="color-toggle"]');
   const statusLine = $('[data-bind="lobby-status"]');
@@ -151,40 +168,33 @@ export function createLobbyScene(game) {
     ui.set('trials-note', session.trials.length ? '' : t('lobby.no-trials'));
   }
 
-  // ---- Host: combat time ----
+  // ---- Host: the other settings ----
 
-  /** Host: set how long each combat lasts, remember it and tell everyone. @param {unknown} seconds */
-  function setCombatTime(seconds) {
+  /** Copy a setting into the session, made valid. @param {typeof SETTINGS[number]} setting @param {unknown} value */
+  const keep = ({ key, clean }, value) => void Object.assign(session, { [key]: clean(value) });
+
+  /** Host: change a setting, remember it for the next room and tell everyone. @param {typeof SETTINGS[number]['key']} key @param {unknown} value */
+  function set(key, value) {
     const room = session.room;
-    if (!room?.isHost) return;
-    session.combatTime = cleanCombatTime(seconds);
-    game.storage.set('combat-time', session.combatTime); // the admin's choice is kept for the next room
-    room.send('combat-time', session.combatTime);
+    const setting = SETTINGS.find((s) => s.key === key);
+    if (!room?.isHost || !setting) return;
+    keep(setting, value);
+    game.storage.set(setting.name, session[key]);
+    room.send(setting.name, session[key]);
     render();
   }
 
-  /** The combat time select: the admin picks; guests only see the choice. */
-  function renderCombatTime() {
+  /** The admin picks; guests only see the choice. The urchins' round is locked while they are off. */
+  function renderSettings() {
+    const isHost = !!session.room?.isHost;
     combatTime.value = String(session.combatTime);
-    combatTime.disabled = !session.room?.isHost;
-  }
-
-  // ---- Host: cards per player ----
-
-  /** Host: set how many cards each player picks after a trial, remember it and tell everyone. @param {unknown} count */
-  function setCardsPerPlayer(count) {
-    const room = session.room;
-    if (!room?.isHost) return;
-    session.cardsPerPlayer = cleanCardsPerPlayer(count);
-    game.storage.set('cards-per-player', session.cardsPerPlayer); // the admin's choice is kept for the next room
-    room.send('cards-per-player', session.cardsPerPlayer);
-    render();
-  }
-
-  /** The cards per player select: the admin picks; guests only see the choice. */
-  function renderCardsPerPlayer() {
     cardsPerPlayer.value = String(session.cardsPerPlayer);
-    cardsPerPlayer.disabled = !session.room?.isHost;
+    urchinRound.value = String(session.urchinRound);
+    urchinsToggle.textContent = t(session.urchinsOn ? 'lobby.yes' : 'lobby.no');
+    urchinsToggle.setAttribute('aria-pressed', String(session.urchinsOn));
+    for (const control of [combatTime, cardsPerPlayer, urchinsToggle]) control.disabled = !isHost;
+    urchinRound.disabled = !isHost || !session.urchinsOn;
+    urchinRound.closest('label')?.classList.toggle('off', !session.urchinsOn);
   }
 
   // ---- Drawing ----
@@ -200,8 +210,7 @@ export function createLobbyScene(game) {
     keepFocus(lineupList, () => lineupList.replaceChildren(...room.players.map(humanRow), ...session.bots.map(botRow)));
     renderPalette();
     renderTrials();
-    renderCombatTime();
-    renderCardsPerPlayer();
+    renderSettings();
     $('[data-host-tools]').hidden = !room.isHost;
     const total = room.players.length + session.bots.length;
     /** @type {HTMLButtonElement} */ ($('[data-action="bot-add"]')).disabled = total >= MATCH.maxCrabs;
@@ -325,8 +334,7 @@ export function createLobbyScene(game) {
     session.room = room;
     session.bots = [];
     session.trials = room.isHost ? cleanTrialKinds(game.storage.get('trials', TRIAL_KINDS)) : [];
-    session.combatTime = cleanCombatTime(room.isHost ? game.storage.get('combat-time', null) : null);
-    session.cardsPerPlayer = cleanCardsPerPlayer(room.isHost ? game.storage.get('cards-per-player', null) : null);
+    for (const setting of SETTINGS) keep(setting, room.isHost ? game.storage.get(setting.name, null) : null);
     showPalette(false);
     const onRoster = () => {
       const fix = humanColorFix(humans(), room.selfId);
@@ -338,23 +346,19 @@ export function createLobbyScene(game) {
         session.bots = fixed;
         room.send('bots', fixed); // also brings new guests up to date
         room.send('trials', session.trials);
-        room.send('combat-time', session.combatTime);
-        room.send('cards-per-player', session.cardsPerPlayer);
+        for (const { key, name } of SETTINGS) room.send(name, session[key]);
       }
       if (game.scenes.current === lobby) render();
     };
     room.onRoster(onRoster);
     room.on('bots', (list, from) => from === room.hostId && receiveBots(list));
-    room.on('combat-time', (seconds, from) => {
-      if (from !== room.hostId) return;
-      session.combatTime = cleanCombatTime(seconds);
-      if (game.scenes.current === lobby) render();
-    });
-    room.on('cards-per-player', (count, from) => {
-      if (from !== room.hostId) return;
-      session.cardsPerPlayer = cleanCardsPerPlayer(count);
-      if (game.scenes.current === lobby) render();
-    });
+    for (const setting of SETTINGS) {
+      room.on(setting.name, (value, from) => {
+        if (from !== room.hostId) return;
+        keep(setting, value);
+        if (game.scenes.current === lobby) render();
+      });
+    }
     room.on('trials', (list, from) => {
       if (from !== room.hostId) return;
       session.trials = cleanTrialKinds(list);
@@ -423,20 +427,23 @@ export function createLobbyScene(game) {
     nameInput.value = name;
     room?.setProfile({ name });
   });
-  combatTime.addEventListener('change', () => setCombatTime(combatTime.value));
-  cardsPerPlayer.addEventListener('change', () => setCardsPerPlayer(cardsPerPlayer.value));
+  combatTime.addEventListener('change', () => set('combatTime', combatTime.value));
+  cardsPerPlayer.addEventListener('change', () => set('cardsPerPlayer', cardsPerPlayer.value));
+  urchinRound.addEventListener('change', () => set('urchinRound', urchinRound.value));
   allLevels.addEventListener('change', () => {
     if (allLevels.value) setBots(setAllBotLevels(session.bots, /** @type {any} */ (allLevels.value)));
     allLevels.value = '';
   });
 
-  /** Fill the "all bots", combat time and cards per player selects (again when the language changes). */
+  /** Fill the "all bots" and the settings' selects (again when the language changes). */
   function fillAllLevels() {
     allLevels.replaceChildren(new Option(t('lobby.all-bots-pick'), ''), ...BOT_LEVEL_NAMES.map((l) => new Option(t(`bots.${l}`), l)));
     combatTime.replaceChildren(...ROUNDS.combatTimes.map((s) => new Option(t('lobby.seconds', { n: s }), String(s))));
     combatTime.value = String(session.combatTime);
     cardsPerPlayer.replaceChildren(...CARDS.perPlayerOptions.map((n) => new Option(String(n))));
     cardsPerPlayer.value = String(session.cardsPerPlayer);
+    urchinRound.replaceChildren(...URCHINS.fromRounds.map((n) => new Option(String(n))));
+    urchinRound.value = String(session.urchinRound);
   }
   fillAllLevels();
   game.i18n.onChange(() => {
@@ -478,8 +485,7 @@ export function createLobbyScene(game) {
       players: session.room?.players.map((p) => ({ name: p.name, color: p.color, ready: p.ready })) ?? [],
       bots: session.bots.map((b) => ({ name: b.name, level: b.level })),
       trials: session.trials,
-      combatTime: session.combatTime,
-      cardsPerPlayer: session.cardsPerPlayer
+      ...settingValues()
     }),
     /** UI actions, merged into game.actions by install.js. */
     actions: {
@@ -495,6 +501,7 @@ export function createLobbyScene(game) {
         if (room && me) room.setProfile({ ready: !me.ready });
       },
       'color-toggle': () => showPalette(palette.hidden),
+      'urchins-toggle': () => set('urchinsOn', !session.urchinsOn),
       'bot-add': () => setBots(addBot(humans(), session.bots, botName)),
       'room-start': () => {
         const room = session.room;
@@ -506,7 +513,7 @@ export function createLobbyScene(game) {
           return;
         }
         // The lineup fixes every crab's id on every machine.
-        const data = { seed: Math.floor(Math.random() * 2 ** 31), lineup: buildLineup(humans(), session.bots), trials: session.trials, combatTime: session.combatTime, cardsPerPlayer: session.cardsPerPlayer };
+        const data = { seed: Math.floor(Math.random() * 2 ** 31), lineup: buildLineup(humans(), session.bots), trials: session.trials, ...settingValues() };
         room.send('start', data);
         game.scenes.switch(game.sceneList.online, data);
       },

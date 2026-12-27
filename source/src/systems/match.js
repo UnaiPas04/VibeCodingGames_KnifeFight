@@ -3,9 +3,10 @@
 // again with the new effects, until one crab is left.
 // Pure logic: the machine that runs the match calls stepMatch; online guests only follow it.
 
-import { CARDS, MATCH, ROUNDS } from '../config.js';
+import { CARDS, MATCH, ROUNDS, URCHINS } from '../config.js';
 import { applyCard, cardTurn, cleanCardsPerPlayer, createDeal, dealCards, endRoundCards, isDealDone, pickCard, pickOrder, revealTime, stepDeal } from './cards.js';
 import { TRIAL_KINDS, cleanTrialKinds, createTrial, isTrialOver, stepTrial, trialPlayer, trialRanking, trialRules } from './trial.js';
+import { cleanUrchinRound, cleanUrchinsOn } from './urchins.js';
 import { createWorld, isOver, stepWorld } from './world.js';
 
 /** @typedef {'combat' | 'trial' | 'ranking' | 'cards'} Phase */
@@ -18,14 +19,23 @@ import { createWorld, isOver, stepWorld } from './world.js';
 export const cleanCombatTime = (value) => (ROUNDS.combatTimes.includes(Number(value)) ? Number(value) : ROUNDS.combatTime);
 
 /**
+ * World seconds the sea urchins start coming at. The world's clock only runs in combat, so a round
+ * starts every combatTime (also in a match without trials, which is one long combat).
+ * @param {boolean} on @param {number} round @param {number} combatTime
+ */
+const urchinsFrom = (on, round, combatTime) => (on ? (round - 1) * combatTime : Infinity);
+
+/**
  * @param {import('./lineup.js').Entry[]} lineup
  * @param {string[]} [kinds] Trials this match plays (the room admin's choice); none: combat only.
  * @param {unknown} [combatTime] Seconds of combat before each trial (the room admin's choice).
  * @param {unknown} [cardsPerPlayer] Cards each player picks after a trial (the room admin's choice).
+ * @param {unknown} [urchinsOn] Whether sea urchins come in the combat (the room admin's choice).
+ * @param {unknown} [urchinRound] Combat round they start coming in (the room admin's choice).
  */
-export function createMatch(lineup, kinds = TRIAL_KINDS, combatTime = ROUNDS.combatTime, cardsPerPlayer = CARDS.perPlayer) {
+export function createMatch(lineup, kinds = TRIAL_KINDS, combatTime = ROUNDS.combatTime, cardsPerPlayer = CARDS.perPlayer, urchinsOn = true, urchinRound = URCHINS.fromRound) {
   return {
-    world: createWorld(lineup),
+    world: createWorld(lineup, urchinsFrom(cleanUrchinsOn(urchinsOn), cleanUrchinRound(urchinRound), cleanCombatTime(combatTime))),
     kinds: cleanTrialKinds(kinds),
     combatTime: cleanCombatTime(combatTime),
     cardsPerPlayer: cleanCardsPerPlayer(cardsPerPlayer),

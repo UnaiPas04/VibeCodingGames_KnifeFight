@@ -33,7 +33,7 @@ Move, aim, stab, slash, spin. In a trial: click (current: move).
 
 Phase A combat (20 s by default; the room admin picks 10 to 60 s) → Phase B trial → Phase C card pick → back to combat with the new effects. The match ends when one crab is left.
 
-**Built so far:** Phase A combat and Phase B with all six trials, in online rooms (people plus bots the room admin adds); the last crab standing wins. In the room the admin picks how long each combat lasts and which trials the match plays (all by default, remembered for the next room; none means combat only); each Phase B draws one of them, never the same one twice in a row. After each trial its ranking shows for a few seconds, then Phase C: everyone picks their cards (1 to 3, a room setting) in ranking order, and combat resumes with the new effects.
+**Built so far:** Phase A combat and Phase B with all six trials, in online rooms (people plus bots the room admin adds); the last crab standing wins. In the room the admin picks how long each combat lasts, whether sea urchins come and which trials the match plays (all by default, remembered for the next room; none means combat only); each Phase B draws one of them, never the same one twice in a row. After each trial its ranking shows for a few seconds, then Phase C: everyone picks their cards (1 to 3, a room setting) in ranking order, and combat resumes with the new effects.
 
 ## Players
 
@@ -56,6 +56,8 @@ The tutorial (`source/src/tutorial/`) teaches only what the player does on purpo
 Behind the title, tutorial, room and results menus there is an animated sea in dark blues: rays of light, krill in different blues crossing and nodding (the game's own art), swaying weeds and bubbles. It fills the whole window on its own canvas (`scenes/menu-sea.js`; what moves, `scenes/sea-life.js`), and `MENU_SEA` in `config.js` sets its colors, amounts and speeds. A scene shows it with `sea: true`. Pause and result menus keep the frozen arena, dimmed in blue.
 
 ## Sea urchins (combat)
+
+The room admin can turn them off or pick the combat round they start coming in (on from round 1 by default, remembered for the next room; offline `?urchins=0`, or `?urchins=5` for a round). In a match without trials a round is still one combat time long. The current trial keeps its own.
 
 They keep late duels moving, since healing upgrades can make them very long. They come out from behind the arena's wall, every point around it as likely, and swim after the nearest crab: at 75% of a base crab's speed plus the water's 70% (the same bonus as the crabs). On the sand they do not chase: they crawl to the center of the arena at 5% of their base speed, until the tide covers them again. A slash pushes them and a stab lifts them, but nothing hurts them. Touching a crab they die: it loses 20% of the base health and is lifted 0.3 s (then 0.7 s safe from others). One in the air, or still coming out of the wall (0.15 s), stings nobody. Bots steer away from them.
 
@@ -259,3 +261,4 @@ Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the ca
 | 2026-12-27 | Lighter online messages: guests work out what they can by themselves (see the online section); measured with bots, the host sends 86% less with 10 crabs (19.5 -> 2.6 KB/s to each guest) and a guest's controls 96% less (4 -> 0.14 KB/s) | to playtest on a real network |
 | 2026-12-27 | The urchin art file is `sea-urchin.json`: ad blockers block `/urchin.js` (an old Google Analytics script), which also matches `urchin.json`, and the game did not start | - |
 | 2026-12-27 | Smoother with many crabs: their textures, the sea urchins and the paused arena behind the trials, the ranking and the card pick are kept pictures instead of being redrawn every frame (same look) | - |
+| 2026-12-27 | Room setting: sea urchins in the combat on or off, and since which round (on from round 1 by default, remembered by the admin; ?urchins=N offline, 0 for none) | to playtest: whether late duels drag on without them |

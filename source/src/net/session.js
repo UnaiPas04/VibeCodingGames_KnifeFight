@@ -1,12 +1,22 @@
 // The current online room, shared by the lobby, match and results scenes.
 
-import { CARDS, GAME_ID, MATCH, ROUNDS } from '../config.js';
+import { CARDS, GAME_ID, MATCH, ROUNDS, URCHINS } from '../config.js';
+
+/** What a room starts with, before the host's choices. */
+const roomDefaults = () => ({
+  /** @type {import('../systems/lineup.js').Bot[]} */ bots: [],
+  /** @type {string[]} */ trials: [],
+  combatTime: ROUNDS.combatTime,
+  cardsPerPlayer: CARDS.perPlayer,
+  urchinsOn: true,
+  urchinRound: URCHINS.fromRound
+});
 
 /**
- * The room, and the bots, trials, combat time and cards per player of its next match (chosen by the host, copied to guests).
- * @type {{room: import('./room.js').Room | null, bots: import('../systems/lineup.js').Bot[], trials: string[], combatTime: number, cardsPerPlayer: number}}
+ * The room, and the bots and settings of its next match (chosen by the host, copied to guests).
+ * @type {{room: import('./room.js').Room | null} & ReturnType<typeof roomDefaults>}
  */
-export const session = { room: null, bots: [], trials: [], combatTime: ROUNDS.combatTime, cardsPerPlayer: CARDS.perPlayer };
+export const session = { room: null, ...roomDefaults() };
 
 /** Namespaced app id: rooms of different games never mix on public relays. */
 export const APP_ID = `web-2d-games/${GAME_ID}`;
@@ -30,10 +40,6 @@ export const NET = {
 /** Leave the current room (if any). The only place where a room is left on purpose. */
 export function leaveRoom() {
   const room = session.room;
-  session.room = null;
-  session.bots = [];
-  session.trials = [];
-  session.combatTime = ROUNDS.combatTime;
-  session.cardsPerPlayer = CARDS.perPlayer;
+  Object.assign(session, { room: null, ...roomDefaults() });
   room?.leave();
 }

@@ -559,6 +559,8 @@ export const URCHINS = {
   every: 20,
   facing: { hold: 0.15, step: 0.5, turn: 10 }, // their eyes look the way they move (drawing only): a direction counts after moving this far, and they turn to it at this rate (higher: faster); pushed by a slash they keep looking where they did, until `hold` s after it
   first: 0.5, // the first one of a match comes after this share of the wait
+  fromRound: 1, // combat round they start coming in, unless the room admin picks another of fromRounds
+  fromRounds: [1, 5, 10, 15, 20, 25], // rounds the room admin can pick
   max: 20, // most urchins at once; when one stings and dies another can come
   perCard: 0.2,
   radius: 6,

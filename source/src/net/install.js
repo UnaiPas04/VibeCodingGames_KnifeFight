@@ -45,6 +45,10 @@ const NET_HTML = `
         <div class="row" data-trial-picks></div>
         <p class="hint" data-bind="trials-note"></p>
         <label class="inline"><span data-i18n="lobby.combat-time"></span> <select data-field="combat-time"></select></label>
+        <div class="setting-pair">
+          <label class="inline"><span data-i18n="lobby.urchins"></span> <button class="small trial-pick" data-action="urchins-toggle"></button></label>
+          <label class="inline"><span data-i18n="lobby.urchin-round"></span> <select data-field="urchin-round"></select></label>
+        </div>
         <label class="inline"><span data-i18n="lobby.cards-per-player"></span> <select data-field="cards-per-player"></select></label>
       </div>
     </div>

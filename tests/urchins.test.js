@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ARENA, CRAB, CRAB_COLORS, URCHINS } from '../source/src/config.js';
+import { ARENA, CRAB, CRAB_COLORS, ROUNDS, URCHINS } from '../source/src/config.js';
 import { constantCurve } from '../source/src/core/curve.js';
 import { createRng } from '../source/src/core/rng.js';
 import { createCrab, idleIntent, updateCrab } from '../source/src/entities/crab.js';
@@ -10,7 +10,8 @@ import { applySnapshot, decodeSnapshot, encodeSnapshot } from '../source/src/net
 import { botIntent, createBrain } from '../source/src/systems/bot.js';
 import { applyCard } from '../source/src/systems/cards.js';
 import { moveUrchins } from '../source/src/systems/combat.js';
-import { createUrchin, createUrchins, updateUrchins, urchinAtWall, urchinRate } from '../source/src/systems/urchins.js';
+import { createMatch, stepMatch } from '../source/src/systems/match.js';
+import { cleanUrchinRound, cleanUrchinsOn, createUrchin, createUrchins, updateUrchins, urchinAtWall, urchinRate } from '../source/src/systems/urchins.js';
 import { createWorld, stepWorld } from '../source/src/systems/world.js';
 
 const DT = 1 / 60;
@@ -49,6 +50,39 @@ test('urchins: the rate grows in a straight line with the cards of all the livin
   rates.forEach((r, i) => assert.ok(Math.abs(r - base * (1 + URCHINS.perCard * crabs.length * (i + 1))) < 1e-9));
   crabs[2].alive = false; // 3 cards each: 6 left
   assert.equal(urchinRate(crabs), base * (1 + URCHINS.perCard * 6), 'the dead do not count');
+});
+
+test('urchins: the room admin can turn them off: then none ever comes', () => {
+  const crab = crabAt(0);
+  crab.cards = 100;
+  for (const from of [0, Infinity]) {
+    const state = createUrchins(from);
+    run(state, [crab], 60, 0.9);
+    assert.equal(state.items.length > 0, from === 0);
+  }
+  const lineup = [0, 1].map((i) => ({ id: `p${i}`, name: '', color: CRAB_COLORS[i], bot: false }));
+  assert.equal(createMatch(lineup, [], undefined, undefined, false, 3).world.urchins.from, Infinity);
+  assert.equal(createMatch(lineup).world.urchins.from, 0, 'on by default, from the first round');
+  assert.deepEqual([true, false, undefined, null, 'x'].map(cleanUrchinsOn), [true, false, true, true, true]);
+});
+
+test('urchins: the room admin picks the combat round they start coming in, with trials or without', () => {
+  const lineup = [0, 1].map((i) => ({ id: `p${i}`, name: '', color: CRAB_COLORS[i], bot: false }));
+  const combatTime = ROUNDS.combatTimes[0];
+  for (const kinds of [[], ['aim']]) {
+    const match = createMatch(lineup, kinds, combatTime, 1, true, 5);
+    const rng = createRng(5);
+    for (const c of match.world.crabs) Object.assign(c, { cards: 100, stingSafe: Infinity }); // they would come at once
+    let rounds = 1;
+    while (match.world.time < 5 * combatTime - 1) {
+      if (match.phase === 'trial') Object.assign(match, { phase: 'combat', clock: 0, trial: null }, void rounds++); // straight to the next round
+      stepMatch(match, new Map(), DT, rng);
+      if (match.world.time < 4 * combatTime) assert.equal(match.world.urchins.items.length, 0, `none at ${match.world.time} s`);
+    }
+    assert.equal(rounds, kinds.length ? 5 : 1);
+    assert.ok(match.world.urchins.items.length > 0, 'they come in the fifth');
+  }
+  assert.deepEqual([5, '10', 7, 0, null].map(cleanUrchinRound), [5, 10, 1, 1, 1]);
 });
 
 test('urchins: never more than URCHINS.max at once; when one dies another can come', () => {

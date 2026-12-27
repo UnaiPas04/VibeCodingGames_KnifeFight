@@ -13,8 +13,9 @@ import { createUrchins, updateUrchins } from './urchins.js';
  * Build a match from its lineup (systems/lineup.js). Crab ids are the lineup indexes, the same
  * on every machine of an online match.
  * @param {import('./lineup.js').Entry[]} lineup
+ * @param {number} [urchinsFrom] World seconds the sea urchins start coming at (Infinity: never).
  */
-export function createWorld(lineup) {
+export function createWorld(lineup, urchinsFrom = 0) {
   if (lineup.length < 1 || lineup.length > MATCH.maxCrabs) throw new Error(`createWorld: 1-${MATCH.maxCrabs} crabs, got ${lineup.length}`);
   const crabs = spawnPoints(lineup.length, ARENA.radius * MATCH.spawnRadius).map((p, i) =>
     createCrab({ id: i, name: lineup[i].name, color: lineup[i].color, x: p.x, y: p.y, aim: p.aim, bot: lineup[i].bot, armed: isArmed(lineup[i]) })
@@ -22,7 +23,7 @@ export function createWorld(lineup) {
   return {
     crabs,
     pickups: createPickups(),
-    urchins: createUrchins(),
+    urchins: createUrchins(urchinsFrom),
     time: 0,
     tide: TIDE, // the tutorial's videos use their own
     /** @type {number[]} Crab ids in the order they died. */

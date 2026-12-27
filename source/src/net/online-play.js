@@ -30,7 +30,7 @@ import { applyPhaseMessage, phaseMessage } from './match-sync.js';
 import { NET, leaveRoom, session } from './session.js';
 import { applySnapshot, createSnapshotWriter, decodeSnapshot, extrapolate } from './snapshot.js';
 
-/** @typedef {{seed: number, lineup: import('../systems/lineup.js').Entry[], trials: string[], combatTime?: number, cardsPerPlayer?: number}} StartData  trials, combatTime and cardsPerPlayer: the room admin's choice. */
+/** @typedef {{seed: number, lineup: import('../systems/lineup.js').Entry[], trials: string[], combatTime?: number, cardsPerPlayer?: number, urchinsOn?: boolean, urchinRound?: number}} StartData  trials and the rest: the room admin's choice. */
 
 /** Most trial actions one guest message may carry (more are dropped). */
 const MAX_ACTIONS = 8;
@@ -242,7 +242,7 @@ export function createOnlinePlayScene(game) {
       effects = createEffects();
       controls = createHumanControls();
       rng = createRng(data.seed);
-      match = createMatch(data.lineup, data.trials, data.combatTime, data.cardsPerPlayer);
+      match = createMatch(data.lineup, data.trials, data.combatTime, data.cardsPerPlayer, data.urchinsOn, data.urchinRound);
       targets = match.world.crabs.map((c) => ({ x: c.x, y: c.y }));
       urchinFixes.clear();
       brains.clear();

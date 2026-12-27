@@ -32,7 +32,8 @@ export function createPlayScene(game) {
   const kinds = game.params.get('trials')?.split(',') ?? TRIAL_KINDS;
   const combatTime = game.params.get('combat'); // ?combat=10: seconds of combat per round (one of ROUNDS.combatTimes)
   const cardsPerPlayer = game.params.get('cards'); // ?cards=3: cards each player picks (one of CARDS.perPlayerOptions)
-  let match = createMatch(lineup, kinds, combatTime, cardsPerPlayer);
+  const urchins = game.params.get('urchins'); // ?urchins=5: sea urchins from that combat round on (one of URCHINS.fromRounds); 0: none
+  let match = createMatch(lineup, kinds, combatTime, cardsPerPlayer, urchins !== '0', urchins);
   let effects = createEffects();
   /** @type {Map<number, import('../systems/bot.js').Brain>} */
   let brains = new Map();
@@ -48,7 +49,7 @@ export function createPlayScene(game) {
     name: 'play',
     enter() {
       lineup = newLineup();
-      match = createMatch(lineup, kinds, combatTime, cardsPerPlayer);
+      match = createMatch(lineup, kinds, combatTime, cardsPerPlayer, urchins !== '0', urchins);
       effects = createEffects();
       brains = new Map(lineup.flatMap((e, i) => (e.bot && e.level ? [/** @type {[number, import('../systems/bot.js').Brain]} */ ([i, createBrain(e.level)])] : [])));
       overTime = 0;

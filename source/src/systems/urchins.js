@@ -7,10 +7,18 @@ import { damageCrab, movePushed, stunCrab } from '../entities/crab.js';
 import { isInRing, keepInArena } from './arena.js';
 import { separateBodies } from './combat.js';
 
-export function createUrchins() {
+/** Whether urchins come, from the network or storage: yes unless it says no. @param {unknown} value */
+export const cleanUrchinsOn = (value) => value !== false;
+
+/** A combat round from the network or storage: one of URCHINS.fromRounds, else the default. @param {unknown} value */
+export const cleanUrchinRound = (value) => (URCHINS.fromRounds.includes(Number(value)) ? Number(value) : URCHINS.fromRound);
+
+/** @param {number} [from] World seconds they start coming at (Infinity: never). */
+export function createUrchins(from = 0) {
   return {
     /** @type {Urchin[]} */
     items: [],
+    from,
     due: URCHINS.first, // urchins left to wait for: goes down at urchinRate; at 0 one comes (Infinity: none ever)
     nextId: 1
   };
@@ -58,7 +66,7 @@ export const urchinSpeed = (inWater) => URCHINS.speed * (inWater ? 1 + ARENA.rin
  */
 export function updateUrchins(state, crabs, dt, rng, events, time, tide) {
   const living = crabs.filter((c) => c.alive);
-  state.due -= urchinRate(crabs) * dt;
+  if (time >= state.from) state.due -= urchinRate(crabs) * dt;
   if (state.due <= 0) {
     state.due += rng.range(1 - URCHINS.random, 1 + URCHINS.random); // 1 on average
     if (state.items.length < URCHINS.max) spawn(state, rng);

@@ -318,6 +318,23 @@ select {
   color: var(--text);
 }
 
+/* A setting that hangs from another, beside it; greyed out while that one is off. */
+.setting-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+label.off {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+label.off select {
+  cursor: not-allowed;
+}
+
 select:focus-visible {
   outline: none;
   border-color: var(--accent);
