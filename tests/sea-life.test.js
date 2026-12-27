@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MENU_SEA } from '../source/src/config.js';
+import { hexToHsv } from '../source/src/core/color.js';
 import { bubbleAt, createSeaLife, floorHeight, rayLight, shoalAt, weedLine } from '../source/src/scenes/sea-life.js';
 
 const WIDTH = 640;
@@ -55,6 +56,17 @@ test('sea: krill nod within the limit, nose up while they rise', () => {
   const most = life.shoals.flatMap((s) => s.krill.map((k) => k.nod));
   assert.ok(most.every((nod) => nod >= MENU_SEA.shoals.nod.min && nod <= MENU_SEA.shoals.nod.max));
   assert.ok(Math.max(...most) > 2 * Math.min(...most), 'some nod much more than others');
+});
+
+test('sea: each krill keeps its own color, within the range of the config', () => {
+  const colors = life.shoals.flatMap((s) => s.krill.map((k) => k.color));
+  assert.equal(new Set(colors).size, colors.length);
+  const { h } = MENU_SEA.shoals.color;
+  const hues = colors.map((c) => hexToHsv(c).h);
+  assert.ok(hues.every((hue) => hue >= h.min - 1 && hue <= h.max + 1), `hues ${hues}`);
+  assert.ok(Math.max(...hues) - Math.min(...hues) > (h.max - h.min) / 2, 'they spread over the range');
+  const [shoal] = life.shoals;
+  for (const t of [0, 9]) assert.deepEqual(shoalAt(shoal, t, WIDTH).map((k) => k.color), shoal.krill.map((k) => k.color));
 });
 
 test('sea: weeds stay rooted, and light and floor within their limits', () => {

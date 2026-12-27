@@ -282,7 +282,7 @@ export const MENU_SEA = {
   maxPixels: 1600, // longest side of its picture: larger screens stretch it
   rays: { across: 640, alpha: 0.24, color: '96,178,224', count: 9, lean: { max: 0.5, min: 0.2 }, pulse: { max: 13, min: 7 }, wide: { max: 150, min: 50 } }, // light from the surface: lean is the way sideways per unit down, pulse a cycle from dim to bright; windows narrower than across dim them
   seed: 7, // where everything goes
-  shoals: { bob: { by: 4, time: { max: 3.4, min: 2 } }, color: '#3f86ad', count: 3, faces: 1, krill: 7, long: 110, nod: { max: 0.46, min: 0.08 }, r: { max: 8, min: 4 }, tall: 46, time: { max: 70, min: 45 }, y: { max: 220, min: 50 } }, // time: to cross the window; bob: up and down; nod: how far each one tilts with it, in radians; faces: 1 if the krill art looks right, -1 if left
+  shoals: { bob: { by: 4, time: { max: 3.4, min: 2 } }, color: { h: { max: 325, min: 165 }, s: { max: 62, min: 42 }, v: { max: 80, min: 62 } }, count: 3, faces: 1, krill: 7, long: 110, nod: { max: 0.46, min: 0.08 }, r: { max: 8, min: 4 }, tall: 46, time: { max: 70, min: 45 }, y: { max: 220, min: 50 } }, // time: to cross the window; color: each krill's own, in HSV (from teal to pink); bob: up and down; nod: how far each one tilts with it, in radians; faces: 1 if the krill art looks right, -1 if left
   sway: { bend: 0.16, joints: 8, ripple: 2.2, time: 7 }, // the weeds: bend is how far the tip goes, as a share of the height; ripple how late it follows the root
   veil: 'rgba(3,16,32,0.6)', // over the frozen arena, behind the pause and result menus
   water: ['#1b5a86', '#0f3a5e', '#08223c', '#041222'] // from the surface to the bottom

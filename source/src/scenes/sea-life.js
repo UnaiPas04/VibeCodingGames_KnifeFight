@@ -4,6 +4,7 @@
 // the scene fills any window.
 
 import { MENU_SEA } from '../config.js';
+import { hsvToHex } from '../core/color.js';
 import { createRng } from '../core/rng.js';
 
 const TURN = Math.PI * 2;
@@ -11,7 +12,7 @@ const TURN = Math.PI * 2;
 /** @typedef {{x: number, wide: number, lean: number, phase: number, pulse: number}} Ray */
 /** @typedef {{x: number, r: number, time: number, phase: number}} Bubble */
 /** @typedef {{x: number, tall: number, wide: number, phase: number}} Weed */
-/** @typedef {{y: number, time: number, start: number, way: 1 | -1, krill: {x: number, y: number, r: number, phase: number, time: number, nod: number}[]}} Shoal */
+/** @typedef {{y: number, time: number, start: number, way: 1 | -1, krill: {x: number, y: number, r: number, phase: number, time: number, nod: number, color: string}[]}} Shoal */
 /** @typedef {{weeds: Weed[], phase: number}} Floor */
 
 /** @param {{min: number, max: number}} span @param {number} k */
@@ -55,7 +56,15 @@ export function createSeaLife(seed = MENU_SEA.seed) {
       time: within(shoals.time, rng.next()),
       start: spread(i, shoals.count),
       way: i % 2 ? -1 : 1,
-      krill: list(shoals.krill, () => ({ x: (rng.next() - 0.5) * shoals.long, y: (rng.next() - 0.5) * shoals.tall, r: within(shoals.r, rng.next()), phase: rng.next() * TURN, time: within(shoals.bob.time, rng.next()), nod: within(shoals.nod, rng.next()) }))
+      krill: list(shoals.krill, () => ({
+        x: (rng.next() - 0.5) * shoals.long,
+        y: (rng.next() - 0.5) * shoals.tall,
+        r: within(shoals.r, rng.next()),
+        phase: rng.next() * TURN,
+        time: within(shoals.bob.time, rng.next()),
+        nod: within(shoals.nod, rng.next()),
+        color: hsvToHex({ h: within(shoals.color.h, rng.next()), s: within(shoals.color.s, rng.next()), v: within(shoals.color.v, rng.next()) })
+      }))
     }))
   };
 }
@@ -80,7 +89,7 @@ export function shoalAt(shoal, time, width) {
   const x = -margin + (shoal.way > 0 ? gone : 1 - gone) * (width + 2 * margin);
   return shoal.krill.map((k) => {
     const turn = (time / k.time) * TURN + k.phase;
-    return { x: x + k.x, y: shoal.y + k.y + Math.sin(turn) * bob.by, r: k.r, nod: Math.cos(turn) * k.nod };
+    return { x: x + k.x, y: shoal.y + k.y + Math.sin(turn) * bob.by, r: k.r, nod: Math.cos(turn) * k.nod, color: k.color };
   });
 }
 

@@ -74,7 +74,7 @@ export function createMenuSea(canvas) {
         ctx.save();
         ctx.translate(k.x, k.y);
         ctx.scale(shoal.way * MENU_SEA.shoals.faces, 1);
-        drawArt(ctx, PROP_ART.krill, { angle: k.nod, size: k.r, tint: MENU_SEA.shoals.color });
+        drawArt(ctx, PROP_ART.krill, { angle: k.nod, size: k.r, tint: k.color });
         ctx.restore();
       }
     }
