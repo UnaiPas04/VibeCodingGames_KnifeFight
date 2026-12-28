@@ -268,3 +268,5 @@ Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the ca
 | 2026-12-28 | One bubble shield: the card's and the slash hit's are the same (50%, one value and one look, never two at once); the card had a thin ring of its own | - |
 | 2026-12-28 | Target and bubble shield add up instead of multiplying: with both, 75% of the damage (was 62.5%), as the cards read; black edge around the anchor and the target in combat | - |
 | 2026-12-28 | Target and bubble shield multiply again (62.5% with both). Only the cards with a single item (one-round ones and the golden krill) are limited to one per deal; the rest may repeat, so there can be several food cards | to playtest: whether deals feel varied enough |
+| 2026-12-28 | Pairs: its card back follows the prize cards' (dark, scales, border and "?" in one color), in blue; the sea blue one with diamonds is gone | - |
+| 2026-12-28 | New krill, picked among ten designs: realistic, curled, without outlines, with two-tone plates, legs and a tail fan (was a plain arc with lines) | - |

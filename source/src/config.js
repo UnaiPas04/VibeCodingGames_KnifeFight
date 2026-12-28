@@ -150,24 +150,15 @@ export const CARDS = {
     discRadius: 14, // behind the "?"
     font: '800 21px system-ui, sans-serif', // the "?"
     frameInset: 4, // from the card's edge to the frame
-    pairs: {
-      // The pairs trial's: a sea blue gradient (top to bottom) with diamonds.
-      bottom: '#1f4a78',
-      disc: '#173a61',
-      edge: 'rgba(0,0,0,0.5)', // the card's border
-      frame: 'rgba(241,236,220,0.6)', // inner frame and the disc's ring
-      mark: '#f1ecdc', // the "?"
-      pattern: 'rgba(255,255,255,0.13)',
-      top: '#3b82b8'
-    },
-    patternStep: 9.5, // between diamond lines, and the width of a scale
-    prize: { border: 2, bottom: 0.1, disc: 0.08, frame: 0.45, pattern: 0.3, top: 0.26 }, // the prize cards', dark like their front, with scales: how much of the group's color each part has over `face`; the border (in pixels) and the "?" have all of it
+    pairs: '#4fa3ff', // the color of the pairs trial's back; a prize card's is its group's border color
+    patternStep: 9.5, // the width of a scale
+    shares: { border: 2, bottom: 0.1, disc: 0.08, frame: 0.45, pattern: 0.3, top: 0.26 }, // dark like the front of the cards, with scales: how much of its color each part has over `face`; the border (in pixels) and the "?" have all of it
     width: 46
   },
   botWaitMax: 1.6, // bots pick a random card after a random wait, in seconds
   botWaitMin: 0.7,
   doneTime: 2.5, // seconds the picked cards stay on screen before combat resumes
-  face: '#1b1b2a', // the front of the cards drawn on a canvas (the tutorial's and the pairs trial's; the HTML ones: --panel-solid), and the base of the prize cards' back
+  face: '#1b1b2a', // the front of the cards drawn on a canvas (the tutorial's and the pairs trial's; the HTML ones: --panel-solid), and the base of their back
   flip: { gap: 0.1, start: 0.4, time: 0.3 }, // the pick starts with the cards face down: after `start` s they turn over, one every `gap` s, each in `time` s; then the first turn starts
   groups: {
     food: { border: '#6ee07a', chance: 0.3 }, // border color, and chance of each card being of this group
