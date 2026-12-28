@@ -30,6 +30,10 @@ const NET_HTML = `
         <button class="small" data-action="room-copy-code" data-i18n="net.copy-code"></button>
         <button class="small" data-action="room-copy" data-i18n="net.copy-link"></button>
       </p>
+      <div class="version-warning" data-version-warning role="alert" hidden>
+        <p data-bind="version-warning"></p>
+        <button class="small" data-action="room-reload" data-i18n="lobby.version.reload"></button>
+      </div>
       <div class="row name-row">
         <input data-field="name" autocomplete="off" data-i18n-attr="aria-label:net.your-name" />
         <button class="color-toggle" data-action="color-toggle" aria-expanded="false"><span class="swatch" data-my-color></span><span data-i18n="lobby.change-color"></span></button>

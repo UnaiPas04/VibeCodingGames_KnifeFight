@@ -335,6 +335,20 @@ export const PREVIEW = {
 };
 
 /**
+ * The crabs of the room list (ui/crab-avatars.js): each one walks on the spot, turns and stabs at its
+ * own pace, between min and max. Sizes in page pixels, times in seconds.
+ */
+export const ROOM_CRABS = {
+  height: 60, // of each crab's picture: taller than its row, so a stab can go over the next ones
+  scale: 1.5, // pixels per game unit: a crab's body is 18 units across
+  stab: { every: { max: 6, min: 2.5 }, extend: 0.6 }, // one stab in each stretch this long, at any moment of it; extend: how far the knife goes, in knife lengths (shorter than in combat, to fit)
+  turn: { by: 0.5, every: { max: 4, min: 1.8 }, time: 0.4 }, // up to this far (radians) from looking right, one turn in each stretch, taking `time`
+  walk: { max: 0.9, min: 0.55 }, // speed of the walk animation (1: as in combat)
+  width: 74,
+  x: 23 // where the crab is, from the left of its picture
+};
+
+/**
  * The match cycle: Phase A combat, then a Phase B trial (combat paused), then the trial ranking,
  * then combat again, until one crab is left (Phase C, the card pick, will go after the ranking).
  */

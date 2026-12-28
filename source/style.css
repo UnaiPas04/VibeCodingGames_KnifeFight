@@ -280,6 +280,34 @@ input:focus-visible {
   flex: 1;
 }
 
+/* My page has another version of the game than the host's. */
+.version-warning {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 2px solid var(--danger);
+  border-radius: var(--radius);
+  text-align: left;
+  font-size: 14px;
+}
+
+.version-warning[hidden] {
+  display: none;
+}
+
+.version-warning p {
+  flex: 1;
+  margin: 0;
+}
+
+/* The live crab of each row: its picture is taller than the row and goes over the ones around it. */
+.lineup .crab-avatar {
+  flex: none;
+  margin-block: -16px;
+  pointer-events: none;
+}
+
 /* Short rows: a full room is a long list. */
 .lineup select {
   padding-block: 2px;

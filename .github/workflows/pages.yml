@@ -25,11 +25,20 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the whole history: the version counts its commits
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Unit tests
         run: npm test
+      # Rooms warn about pages with another version (source/src/net/version.js). Only commits that
+      # change the game count: the others publish the same files.
+      - name: Write the version
+        run: |
+          version="$(git rev-list --count HEAD -- source)-$(git log -1 --format=%h -- source)"
+          sed -i "s/^export const VERSION = '';/export const VERSION = '$version';/" source/src/net/version.js
+          grep "VERSION = '$version'" source/src/net/version.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

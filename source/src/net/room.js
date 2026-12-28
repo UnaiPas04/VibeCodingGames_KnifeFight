@@ -20,6 +20,7 @@ export const CODE_ATTEMPTS = 8;
  * @property {string} name
  * @property {string} color
  * @property {boolean} ready
+ * @property {string} version Of the game in their page ('' if unknown).
  */
 
 /**
@@ -27,6 +28,7 @@ export const CODE_ATTEMPTS = 8;
  * @property {string} appId Namespaced id, unique per game: `web-2d-games/${GAME_ID}`.
  * @property {string} [name]
  * @property {string} [color]
+ * @property {string} [version] Of the game in this page; everyone in the room can see it.
  * @property {number} [maxUsers=4] Including the host.
  * @property {string} [password]
  * @property {'trystero' | 'local'} [transport] Defaults to 'local' with ?net=local, else 'trystero'.
@@ -85,7 +87,7 @@ async function openRoom(code, isHost, options) {
   /** @type {Map<string, Player>} */
   const players = new Map();
   /** @type {Player} */
-  const me = { id: selfId, name: options.name ?? 'Player', color: options.color ?? '#f4d35e', ready: false };
+  const me = { id: selfId, name: options.name ?? 'Player', color: options.color ?? '#f4d35e', ready: false, version: options.version ?? '' };
   let hostId = isHost ? selfId : '';
   let closed = false;
   /** A new host first listens for another host on the same code (see createRoom). */
@@ -140,7 +142,7 @@ async function openRoom(code, isHost, options) {
 
   transport.onPeerJoin((id) => {
     if (isHost) send('_host', null, id); // tells a new host that this code is in use
-    else if (!hostId) send('_hello', { name: me.name, color: me.color }, id);
+    else if (!hostId) send('_hello', { name: me.name, color: me.color, version: me.version }, id);
   });
 
   transport.onPeerLeave((id) => {
@@ -164,7 +166,7 @@ async function openRoom(code, isHost, options) {
           send('_reject', { reason: 'room-full' }, from);
           return;
         }
-        players.set(from, { id: from, name: String(d?.name ?? 'Player').slice(0, 20), color: String(d?.color ?? '#ffffff'), ready: false });
+        players.set(from, { id: from, name: String(d?.name ?? 'Player').slice(0, 20), color: String(d?.color ?? '#ffffff'), ready: false, version: String(d?.version ?? '').slice(0, 40) });
         send('_welcome', { players: list() }, from);
         broadcastRoster();
         return;
@@ -209,9 +211,9 @@ async function openRoom(code, isHost, options) {
   /** @param {Player[]} incoming */
   function replacePlayers(incoming) {
     players.clear();
-    for (const p of incoming ?? []) players.set(p.id, p);
+    for (const p of incoming ?? []) players.set(p.id, { ...p, version: String(p.version ?? '') }); // hosts from before versions send none
     const mine = players.get(selfId);
-    if (mine) Object.assign(me, mine);
+    if (mine) Object.assign(me, mine, { version: me.version });
   }
 
   if (isHost) {

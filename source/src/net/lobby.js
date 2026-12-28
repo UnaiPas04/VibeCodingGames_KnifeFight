@@ -5,7 +5,7 @@
 // Lineup rules (unique colors, the 10-crab limit) live in systems/lineup.js; this file is the UI.
 // The room stays open between matches; it is left only through leaveRoom().
 
-import { CARDS, CRAB, CRAB_COLORS, MATCH, ROUNDS, URCHINS } from '../config.js';
+import { BOT_LEVELS, CARDS, CRAB, CRAB_COLORS, MATCH, ROUNDS, URCHINS } from '../config.js';
 import { BOT_LEVEL_NAMES } from '../systems/bot.js';
 import { cleanCardsPerPlayer } from '../systems/cards.js';
 import { cleanCombatTime } from '../systems/match.js';
@@ -26,8 +26,10 @@ import {
   takenColors
 } from '../systems/lineup.js';
 import { cleanUrchinRound, cleanUrchinsOn } from '../systems/urchins.js';
+import { createCrabAvatars } from '../ui/crab-avatars.js';
 import { createRoom, joinRoom, normalizeCode } from './room.js';
 import { APP_ID, NET, leaveRoom, session } from './session.js';
+import { VERSION, commitOf, compareVersions, reloadFresh } from './version.js';
 
 /** Error codes with a translated message (key: net.error.<code>). */
 const KNOWN_ERRORS = ['room-full', 'room-not-found', 'host-left', 'load-failed', 'relay-failed', 'peer-connect-failed'];
@@ -62,6 +64,7 @@ export function createLobbyScene(game) {
   });
   const allLevels = /** @type {HTMLSelectElement} */ ($('[data-field="all-levels"]'));
   const lineupList = $('[data-lineup]');
+  const crabs = createCrabAvatars();
   const trialPicks = $('[data-trial-picks]');
   const combatTime = /** @type {HTMLSelectElement} */ ($('[data-field="combat-time"]'));
   const cardsPerPlayer = /** @type {HTMLSelectElement} */ ($('[data-field="cards-per-player"]'));
@@ -207,6 +210,7 @@ export function createLobbyScene(game) {
     if (waiting) ui.set('lobby-wait', t(waiting === 'create' ? 'lobby.creating' : 'lobby.joining'));
     if (!room || waiting) return;
     ui.set('room-code', room.code);
+    renderVersionWarning();
     keepFocus(lineupList, () => lineupList.replaceChildren(...room.players.map(humanRow), ...session.bots.map(botRow)));
     renderPalette();
     renderTrials();
@@ -229,13 +233,29 @@ export function createLobbyScene(game) {
     if (document.activeElement !== nameInput && me) nameInput.value = me.name;
   }
 
+  /** The version of the game in the host's page. @param {import('./room.js').Room} room */
+  const hostVersion = (room) => room.players.find((p) => p.id === room.hostId)?.version ?? '';
+
+  /** Guests: my page has another version of the game than the host's. Reloading helps unless mine is the newer one. */
+  function renderVersionWarning() {
+    const room = /** @type {import('./room.js').Room} */ (session.room);
+    const host = hostVersion(room);
+    const result = compareVersions(VERSION, host);
+    $('[data-version-warning]').hidden = result === 'same';
+    if (result === 'same') return;
+    const name = (/** @type {string} */ version) => commitOf(version) || t('lobby.version.unknown');
+    ui.set('version-warning', t(`lobby.version.${result}`, { mine: name(VERSION), host: name(host) }));
+    $('[data-action="room-reload"]').hidden = result === 'newer';
+  }
+
   /** @param {import('./room.js').Player} p */
   function humanRow(p) {
     const room = /** @type {import('./room.js').Room} */ (session.room);
     const li = document.createElement('li');
     li.style.setProperty('--player', p.color);
-    const tags = [p.id === room.hostId && t('net.tag-host'), p.id === room.selfId && t('net.tag-you')].filter(Boolean).join(', ');
-    li.append(swatch(p.color), label(`${p.name}${tags ? ` (${tags})` : ''}${p.ready || p.id === room.hostId ? ' ✓' : ''}`));
+    const isOther = compareVersions(p.version, hostVersion(room)) !== 'same';
+    const tags = [p.id === room.hostId && t('net.tag-host'), p.id === room.selfId && t('net.tag-you'), isOther && `⚠ ${t('lobby.version.tag')}`].filter(Boolean).join(', ');
+    li.append(crabs.element(p.id, p.color, true), label(`${p.name}${tags ? ` (${tags})` : ''}${p.ready || p.id === room.hostId ? ' ✓' : ''}`));
     return li;
   }
 
@@ -244,7 +264,7 @@ export function createLobbyScene(game) {
     const room = /** @type {import('./room.js').Room} */ (session.room);
     const li = document.createElement('li');
     li.style.setProperty('--player', CRAB.botColor);
-    li.append(swatch(CRAB.botColor));
+    li.append(crabs.element(b.id, CRAB.botColor, BOT_LEVELS[b.level].armed));
     if (!room.isHost) {
       li.append(label(`${b.name} (${t(`bots.${b.level}`)})`));
       return li;
@@ -268,14 +288,6 @@ export function createLobbyScene(game) {
     const el = document.createElement('span');
     el.className = 'who';
     el.textContent = text;
-    return el;
-  }
-
-  /** @param {string} color */
-  function swatch(color) {
-    const el = document.createElement('span');
-    el.className = 'swatch';
-    el.style.background = color;
     return el;
   }
 
@@ -415,6 +427,7 @@ export function createLobbyScene(game) {
     appId: APP_ID,
     name: cleanName(game.storage.get('name', ''), t('net.default-name')),
     color: game.storage.get('color', CRAB_COLORS[0]),
+    version: VERSION,
     maxUsers: NET.maxUsers
   });
 
@@ -479,6 +492,9 @@ export function createLobbyScene(game) {
     update() {
       ui.navigate(game.input);
     },
+    render() {
+      crabs.draw(performance.now() / 1000);
+    },
     debugState: () => ({
       room: session.room?.code ?? null,
       isHost: session.room?.isHost ?? false,
@@ -499,6 +515,13 @@ export function createLobbyScene(game) {
         const room = session.room;
         const me = room?.players.find((p) => p.id === room.selfId);
         if (room && me) room.setProfile({ ready: !me.ready });
+      },
+      'room-reload': (/** @type {HTMLButtonElement} */ button) => {
+        const url = session.room?.inviteUrl; // comes back to the same room
+        if (!url) return;
+        button.disabled = true; // the page is on its way out
+        leaveRoom();
+        reloadFresh(url);
       },
       'color-toggle': () => showPalette(palette.hidden),
       'urchins-toggle': () => set('urchinsOn', !session.urchinsOn),
