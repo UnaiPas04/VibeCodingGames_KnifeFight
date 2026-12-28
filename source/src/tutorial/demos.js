@@ -379,11 +379,7 @@ export function pairsTimeline(board, rng) {
   ];
   const gone = new Set([blue, blue2]);
   const seen = new Set([red, blue, blue2, green]);
-  const unseen = board.map((_, i) => i).filter((i) => !seen.has(i));
-  for (let i = unseen.length - 1; i > 0; i--) {
-    const j = rng.int(0, i);
-    [unseen[i], unseen[j]] = [unseen[j], unseen[i]];
-  }
+  const unseen = rng.shuffle(board.map((_, i) => i).filter((i) => !seen.has(i)));
   // Unseen now: the other red, the other green and the two golden cards. One plain card first (it
   // pairs with the one seen before), then the golden pair, then the last plain card.
   const plain = unseen.filter((i) => board[i] !== GOLD_PAIR);

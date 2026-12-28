@@ -12,6 +12,18 @@ export function createRng(seed = Date.now()) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
+  const int = (/** @type {number} */ min, /** @type {number} */ max) => min + Math.floor(next() * (max - min + 1));
+
+  /** A shuffled copy (Fisher-Yates). @template T @param {T[]} list @returns {T[]} */
+  function shuffle(list) {
+    const mixed = [...list];
+    for (let i = mixed.length - 1; i > 0; i--) {
+      const j = int(0, i);
+      [mixed[i], mixed[j]] = [mixed[j], mixed[i]];
+    }
+    return mixed;
+  }
+
   return {
     seed,
     /** Float in [0, 1). */
@@ -19,7 +31,8 @@ export function createRng(seed = Date.now()) {
     /** Float in [min, max). */
     range: (/** @type {number} */ min, /** @type {number} */ max) => min + next() * (max - min),
     /** Integer in [min, max] (inclusive). */
-    int: (/** @type {number} */ min, /** @type {number} */ max) => min + Math.floor(next() * (max - min + 1)),
+    int,
+    shuffle,
     /** @template T @param {T[]} list @returns {T} */
     pick: (list) => list[Math.floor(next() * list.length)],
     chance: (/** @type {number} */ p) => next() < p

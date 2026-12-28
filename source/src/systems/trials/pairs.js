@@ -35,12 +35,7 @@ export const GOLD_PAIR = PAIRS.colors.length;
  */
 export function dealBoard(seed, id, n) {
   const rng = createRng(mixSeed(seed, id, n));
-  const cards = [0, 1, 2, GOLD_PAIR].flatMap((c) => [c, c]);
-  for (let i = cards.length - 1; i > 0; i--) {
-    const j = rng.int(0, i);
-    [cards[i], cards[j]] = [cards[j], cards[i]];
-  }
-  return cards;
+  return rng.shuffle([0, 1, 2, GOLD_PAIR].flatMap((c) => [c, c]));
 }
 
 /**

@@ -16,23 +16,23 @@
       .toolbar button { width: auto; margin: 0; padding: 5px 12px; font-size: 14px; }
       .page { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
       #cards { flex: 1 1 420px; min-width: 0; transform-origin: top left; }
-      #odds { flex: 0 1 520px; margin-top: 18px; padding: 14px; border-radius: var(--radius); background: var(--panel-solid); text-align: left; }
-      .odds-row { display: grid; grid-template-columns: 116px 18px minmax(60px, 1fr) 68px 56px 56px; align-items: center; gap: 10px; padding: 2px 0; font-size: 13px; }
-      .odds-row.group { margin-top: 12px; font-size: 15px; }
-      .odds-row.titles { color: var(--muted); font-size: 12px; }
-      .odds-row[hidden] { display: none; }
-      .odds-row.count { grid-template-columns: 1fr 56px 56px; }
-      .odds-row.count span { text-align: right; color: var(--muted); }
-      #odds .fold { padding: 2px 0; border: 0; background: none; color: inherit; font-size: 13px; font-weight: 400; text-align: left; margin-left: -12px; white-space: nowrap; }
-      #odds .fold:hover, #odds .fold:focus-visible { color: var(--accent); text-decoration: underline; }
-      .odds-row input { width: 100%; margin: 0; padding: 3px 5px; }
-      .odds-row input[type='range'] { padding: 0; accent-color: currentcolor; }
-      .odds-row input:disabled { opacity: 0.45; }
-      .odds-row output { text-align: right; font-family: var(--mono); }
-      #odds .hint { font-size: 12px; margin-top: 10px; }
-      .odds-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
-      .odds-actions .hint { margin: 0 !important; }
-      .odds-actions button:disabled { opacity: 0.4; cursor: default; }
+      #piles { flex: 0 1 540px; margin-top: 18px; padding: 14px; border-radius: var(--radius); background: var(--panel-solid); text-align: left; }
+      .pile-row { display: grid; align-items: center; gap: 8px; padding: 2px 0; font-size: 13px; }
+      .pile-row.group { grid-template-columns: 90px 18px minmax(60px, 1fr) 68px 12px 74px; margin-top: 14px; font-size: 15px; }
+      .pile-row.card-copies { grid-template-columns: minmax(100px, 1fr) repeat(5, 46px) 52px 52px; }
+      .pile-row.titles { color: var(--muted); font-size: 12px; text-align: center; }
+      .pile-row.titles span:first-child { text-align: left; }
+      .pile-row input { width: 100%; margin: 0; padding: 3px 5px; }
+      .pile-row input.none { opacity: 0.5; }
+      .pile-row input[type='range'] { padding: 0; accent-color: currentcolor; }
+      .pile-row input:disabled { opacity: 0.45; }
+      .pile-row output { text-align: right; font-family: var(--mono); font-size: 12px; }
+      #piles .hint { font-size: 12px; margin-top: 12px; }
+      #piles .hint.error { color: var(--danger); }
+      .pile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+      #piles .pile-actions .hint { margin: 0; }
+      .pile-actions button:disabled { opacity: 0.4; cursor: default; }
+      #cards .left { margin-left: 14px; }
       #cards h2 { margin: 26px 0 14px; font-size: 16px; }
       #cards .card-picker { position: static; justify-content: flex-start; align-content: flex-start; margin-bottom: 18px; }
       #cards .deal { justify-content: center; max-width: 960px; }
@@ -44,19 +44,20 @@
       <label>View
         <select id="view">
           <option value="all">Every card</option>
-          <option value="deal">A random deal</option>
+          <option value="deal">Deals of a match</option>
         </select>
       </label>
       <label id="players-label">Players <input id="players" type="range" min="2" /> <output id="players-value"></output></label>
       <label>Cards each <select id="perPlayer"></select></label>
       <output id="count"></output>
-      <button id="again">Deal again</button>
+      <button id="next">Next deal</button>
+      <button id="again">New match</button>
       <label>Language <select id="language"></select></label>
       <label>Zoom <input id="zoom" type="range" min="0.5" max="3" step="0.25" /> <output id="zoom-value"></output></label>
       <label><input id="taken" type="checkbox" /> Taken</label>
     </header>
     <div class="page">
-      <section id="odds" aria-label="Card odds"></section>
+      <section id="piles" aria-label="Piles of cards"></section>
       <main id="cards"></main>
     </div>
     <script type="module" src="./preview.js"></script>

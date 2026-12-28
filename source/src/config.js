@@ -1,6 +1,6 @@
 // Every tunable value lives here, so a retune is a one-line change.
 // The crab color palette is data: source/assets/data/palette.json (edit it with npm run palette).
-// So are the odds of the cards: source/assets/data/cards.json (npm run cards).
+// So are the piles of cards: source/assets/data/cards.json (npm run cards).
 // Rule: exported constants, and the keys inside each of them, in alphabetical order
 // (tests/config.test.js checks it).
 
@@ -131,8 +131,8 @@ export const BOT_LEVELS = {
 /**
  * Phase C: after each trial ranking, 1 to 3 cards per player are dealt; players pick one at a time
  * in ranking order, as many rounds as cards each, and the last pick is the card nobody took. Bots
- * pick at random. How likely each card is, and how many times it may come in a deal, is data:
- * assets/data/cards.json (edit it with npm run cards).
+ * pick at random. The cards come from three piles, one per group; how many of each card they have
+ * and how likely each pile is are data: assets/data/cards.json (edit it with npm run cards).
  * kinds: each card's group, how many items it can show (min-max, drawn per card), what one item
  * does (per), its color, and how long it lasts as the card tells it (instant, permanent or round:
  * until the next trial; the effects themselves are in systems/cards.js).
@@ -182,6 +182,7 @@ export const CARDS = {
     'rotten-krill': { color: '#b1b8c5', group: 'punishment', lasts: 'instant', max: 5, min: 2, per: 0.06 }, // share of max health lost per krill (never kills: 1 health is left)
     target: { color: '#b1b8c5', group: 'punishment', lasts: 'round', max: 1, min: 1, per: 0.25 } // share of extra damage taken until the next trial (of what the bubble shield lets through: with both, 0.5 x 1.25 = 62.5%)
   },
+  maxCopies: 99, // most copies of a card in its pile
   moveTime: 0.3, // seconds the cards take to slide when a taken one goes to the end
   perPlayer: 1, // cards each player picks, unless the room admin picks another of perPlayerOptions
   perPlayerOptions: [1, 2, 3],

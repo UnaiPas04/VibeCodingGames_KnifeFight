@@ -24,6 +24,20 @@ test('circle overlaps', () => {
   assert.equal(circleRectOverlap({ x: -3, y: 5, r: 4 }, { x: 0, y: 0, w: 10, h: 10 }), true);
 });
 
+test('rng shuffles a copy: the same items, every order as likely', () => {
+  const rng = createRng(1);
+  const list = [1, 2, 3];
+  /** @type {Record<string, number>} */
+  const seen = {};
+  for (let i = 0; i < 6000; i++) {
+    const order = rng.shuffle(list).join('');
+    seen[order] = (seen[order] ?? 0) + 1;
+  }
+  assert.deepEqual(list, [1, 2, 3]);
+  assert.deepEqual(Object.keys(seen).sort(), ['123', '132', '213', '231', '312', '321']);
+  assert.ok(Object.values(seen).every((n) => Math.abs(n - 1000) < 150));
+});
+
 test('rng is deterministic for a seed', () => {
   const a = createRng(42);
   const b = createRng(42);

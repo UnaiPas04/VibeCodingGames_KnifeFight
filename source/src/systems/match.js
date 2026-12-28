@@ -4,7 +4,7 @@
 // Pure logic: the machine that runs the match calls stepMatch; online guests only follow it.
 
 import { CARDS, MATCH, ROUNDS, URCHINS } from '../config.js';
-import { applyCard, cardTurn, cleanCardsPerPlayer, createDeal, dealCards, endRoundCards, isDealDone, pickCard, pickOrder, revealTime, stepDeal } from './cards.js';
+import { applyCard, cardTurn, cleanCardsPerPlayer, createDeal, createPiles, dealCards, endRoundCards, isDealDone, pickCard, pickOrder, revealTime, stepDeal } from './cards.js';
 import { TRIAL_KINDS, cleanTrialKinds, createTrial, isTrialOver, stepTrial, trialPlayer, trialRanking, trialRules } from './trial.js';
 import { cleanUrchinRound, cleanUrchinsOn } from './urchins.js';
 import { createWorld, isOver, stepWorld } from './world.js';
@@ -51,7 +51,9 @@ export function createMatch(lineup, kinds = TRIAL_KINDS, combatTime = ROUNDS.com
     /** @type {number[]} Crab ids of the last trial, first to last (Phase C pick order). */
     ranking: [],
     /** @type {import('./cards.js').Deal | null} The card pick in progress (Phase C). */
-    deal: null
+    deal: null,
+    /** The piles the cards come from, on the machine that runs the match (guests get the cards dealt). */
+    piles: createPiles()
   };
 }
 
@@ -83,7 +85,7 @@ export function stepMatch(match, intents, dt, rng) {
     }
   } else if (match.phase === 'ranking' && match.clock >= ROUNDS.rankingTime) {
     const order = pickOrder(match.ranking, match.cardsPerPlayer);
-    startCards(match, dealCards(order.length, rng), order);
+    startCards(match, dealCards(order.length, rng, match.piles), order);
     events.push({ type: 'phase', phase: 'cards' });
   } else if (match.phase === 'cards' && match.deal) {
     events.push(...takeCards(match, stepDeal(match.deal, dt, rng, (id) => match.levels[id] != null)));

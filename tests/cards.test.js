@@ -18,6 +18,7 @@ import {
   cardValue,
   cleanCardsPerPlayer,
   createDeal,
+  createPiles,
   dealCards,
   endRoundCards,
   freeCards,
@@ -35,20 +36,16 @@ import {
   turnShare,
   turnTimeLeft
 } from '../source/src/systems/cards.js';
-import { CARD_ODDS, formatCardOdds, mostOf, normalizeCardOdds } from '../source/src/systems/card-odds.js';
+import { CARD_PILES, countsOf, formatPiles, fullPile, normalizePiles } from '../source/src/systems/card-piles.js';
 import { createMatch, endTrial, followMatch, pickMatchCard, startCards, startTrial, stepMatch } from '../source/src/systems/match.js';
 
 const DT = 1 / 60;
-/** Odds of these tests: every card can come. The game's own are data that changes with every retune (npm run cards). @param {Record<string, number | null>} [max] Limits. @param {Record<string, Record<string, number>>} [byCount] Limits by number of items. */
-const someOdds = (max = {}, byCount = {}) => {
-  /** @type {Record<string, import('../source/src/systems/card-odds.js').CardOdd>} */
-  const cards = {};
-  for (const group of Object.keys(CARDS.groups)) {
-    const kinds = CARD_KINDS.filter((k) => cardGroup(k) === group);
-    kinds.forEach((k, i) => (cards[k] = { chance: i ? 5 : 100 - 5 * (kinds.length - 1), max: max[k] ?? null, maxByCount: byCount[k] ?? {} }));
-  }
-  return normalizeCardOdds({ groups: { food: 50, punishment: 20, upgrade: 30 }, cards });
-};
+/** Piles of these tests: every card is there. The game's own are data that changes with every retune (npm run cards). @param {number} [copies] Of each card. */
+const somePiles = (copies = 1) =>
+  normalizePiles({
+    groups: { food: 50, punishment: 20, upgrade: 30 },
+    copies: Object.fromEntries(CARD_KINDS.map((k) => [k, Object.fromEntries(countsOf(k).map((n) => [n, copies]))]))
+  });
 const key = (/** @type {{kind: string, count: number}} */ c) => `${c.kind}:${c.count}`;
 const crab = () => createCrab({ id: 0, color: '#fff', x: 0, y: 0 });
 /** @param {number} humans @param {number} bots */
@@ -60,8 +57,9 @@ const lineup = (humans, bots) => [
 test('cards: a deal has one card per player, with any number of items', () => {
   const rng = createRng(3);
   const counts = new Set();
-  for (let i = 0; i < 1000; i++) {
-    const cards = dealCards(MATCH.maxCrabs, rng, someOdds());
+  const piles = createPiles(somePiles());
+  for (let i = 0; i < 100; i++) {
+    const cards = dealCards(MATCH.maxCrabs, rng, piles);
     assert.equal(cards.length, MATCH.maxCrabs, 'a full room');
     assert.ok(cards.every(isCard));
     for (const c of cards) counts.add(key(c));
@@ -70,17 +68,14 @@ test('cards: a deal has one card per player, with any number of items', () => {
   assert.equal(counts.size, all, 'every number of items shows up');
 });
 
-test('cards: a card comes as often as its group chance times its own chance', () => {
+test('cards: each card comes from a pile chosen by its chance', () => {
   const rng = createRng(9);
-  const odds = someOdds();
+  const piles = createPiles(somePiles());
   /** @type {Record<string, number>} */
-  const seen = Object.fromEntries(CARD_KINDS.map((k) => [k, 0]));
+  const seen = { food: 0, punishment: 0, upgrade: 0 };
   const N = 20000;
-  for (let i = 0; i < N; i++) seen[dealCards(1, rng, odds)[0].kind]++;
-  for (const kind of CARD_KINDS) {
-    const chance = (odds.groups[cardGroup(kind)] / 100) * (odds.cards[kind].chance / 100);
-    assert.ok(Math.abs(seen[kind] / N - chance) < 0.015, `${kind}: ${seen[kind] / N} vs ${chance}`);
-  }
+  for (const c of dealCards(N, rng, piles)) seen[cardGroup(c.kind)]++;
+  for (const [group, chance] of Object.entries(piles.setup.groups)) assert.ok(Math.abs(seen[group] / N - chance / 100) < 0.015, `${group}: ${seen[group] / N}`);
 });
 
 test('cards: players pick in order; the last one gets the card left; invalid picks do nothing', () => {
@@ -366,70 +361,57 @@ test('the end of a turn counts down 3, 2, 1 and the time bar empties', () => {
   assert.equal(turnCountdown(deal), null, 'every card is taken');
 });
 
-test('cards: a card comes at most its max times in a deal; those with no max repeat freely', () => {
-  const odds = someOdds({ anchor: 1, 'green-krill': 2, target: 3 });
-  const total = MATCH.maxCrabs * Math.max(...CARDS.perPlayerOptions);
-  /** @type {Record<string, number>} */
-  const most = {};
+test('cards: a dealt card is gone from its pile until the pile runs out; then it is filled and shuffled again', () => {
+  const setup = normalizePiles({ ...somePiles(2), groups: { food: 0, punishment: 100, upgrade: 0 } });
   const rng = createRng(1);
-  for (let i = 0; i < 300; i++) {
-    const kinds = dealCards(total, rng, odds).map((c) => c.kind);
-    assert.equal(kinds.length, total);
-    for (const kind of CARD_KINDS) most[kind] = Math.max(most[kind] ?? 0, kinds.filter((k) => k === kind).length);
-  }
-  assert.deepEqual([most.anchor, most['green-krill'], most.target], [1, 2, 3]);
-  assert.ok(most['red-knife'] > 3 && most.chains > 3);
+  const piles = createPiles(setup);
+  const full = fullPile(setup, 'punishment').map((c) => key(c));
+  assert.equal(full.length, 12, 'two of each: chains, target and the rotten krill with 2 to 5');
+  // Several deals share the piles: the round does not matter, only the cards left.
+  const rounds = Array.from({ length: 3 }, () => [5, 4, 3].flatMap((n) => dealCards(n, rng, piles).map(key)));
+  for (const round of rounds) assert.deepEqual([...round].sort(), [...full].sort());
+  assert.notDeepEqual(rounds[0], rounds[1], 'another order');
+  dealCards(5, rng, piles);
+  assert.equal(piles.left.punishment.length, 7);
+  assert.equal(piles.left.food.length, 0, 'a pile with no chance is never touched');
 });
 
-test('cards: a number of items can have its own maximum, besides the one of the card', () => {
-  const odds = someOdds({ chains: 1, 'red-knife': 3, target: 1 }, { 'green-krill': { 3: 1, 5: 2 }, 'red-knife': { 2: 1 }, 'rotten-krill': { 2: 1, 3: 1, 4: 1, 5: 1 } });
-  /** @type {Record<string, number>} */
-  const most = {};
+test('cards: a card with no copies never comes', () => {
+  const setup = somePiles();
+  setup.copies['green-krill'] = { 2: 0, 3: 1, 4: 0, 5: 0 };
+  const cards = dealCards(200, createRng(1), createPiles(normalizePiles(setup)));
+  assert.deepEqual([...new Set(cards.filter((c) => c.kind === 'green-krill').map(key))], ['green-krill:3']);
+});
+
+test('match: the piles last the whole match, and another match has its own', () => {
+  const match = createMatch(lineup(4, 0), ['aim']);
+  const sizes = () => Object.values(match.piles.left).reduce((sum, pile) => sum + pile.length, 0);
+  const total = Object.keys(CARDS.groups).reduce((sum, g) => sum + fullPile(CARD_PILES, g).length, 0);
   const rng = createRng(1);
-  for (let i = 0; i < 300; i++) {
-    /** @type {Record<string, number>} */
-    const seen = {};
-    for (const c of dealCards(30, rng, odds)) for (const id of [c.kind, key(c)]) seen[id] = (seen[id] ?? 0) + 1;
-    for (const [id, n] of Object.entries(seen)) most[id] = Math.max(most[id] ?? 0, n);
-  }
-  assert.deepEqual([most['green-krill:3'], most['green-krill:5'], most['red-knife:2'], most['red-knife']], [1, 2, 1, 3]);
-  assert.ok(most['green-krill:2'] > 2, 'the others have no limit');
-  assert.equal(most['rotten-krill'], 4, 'one of each number: then it cannot come any more');
-  assert.deepEqual(['green-krill', 'red-knife', 'rotten-krill', 'anchor'].map((k) => mostOf(odds, k)), [Infinity, 3, 4, Infinity]);
+  endTrial(match, [0, 1, 2, 3]);
+  while (match.phase === 'ranking') stepMatch(match, new Map(), DT, rng);
+  assert.equal(match.deal?.cards.length, 4);
+  assert.ok(sizes() > 0 && sizes() < total, 'they lost the cards dealt');
+  assert.ok(Object.values(createMatch(lineup(4, 0), ['aim']).piles.left).every((pile) => !pile.length));
 });
 
-test('cards: when the maximums do not allow the whole deal, they start again once all are used up', () => {
-  const odds = someOdds(Object.fromEntries(CARD_KINDS.map((k) => [k, 1])));
-  const kinds = dealCards(CARD_KINDS.length * 2, createRng(1), odds).map((c) => c.kind);
-  for (const half of [kinds.slice(0, CARD_KINDS.length), kinds.slice(CARD_KINDS.length)]) assert.deepEqual([...half].sort(), [...CARD_KINDS].sort());
-});
-
-test('cards: a card or a group at 0% never comes, not even when the rest are used up', () => {
-  const odds = someOdds({ 'green-krill': 1, 'rotten-krill': 1 });
-  Object.assign(odds.groups, { food: 50, punishment: 50, upgrade: 0 });
-  for (const k of CARD_KINDS) if (cardGroup(k) === 'punishment') odds.cards[k].chance = k === 'rotten-krill' ? 100 : 0;
-  const kinds = new Set(dealCards(30, createRng(1), normalizeCardOdds(odds)).map((c) => c.kind));
-  assert.deepEqual([...kinds].sort(), ['green-krill', 'rotten-krill']);
-});
-
-test('card odds: the ones of the game are valid and saved as the card preview saves them; wrong ones fail clearly', () => {
+test('card piles: the ones of the game are valid and saved as the card preview saves them; wrong ones fail clearly', () => {
   const text = readFileSync(new URL('../source/assets/data/cards.json', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-  assert.equal(text, formatCardOdds(CARD_ODDS));
-  /** @param {(odds: any) => void} change @param {RegExp} message */
+  assert.equal(text, formatPiles(CARD_PILES));
+  /** @param {(setup: any) => void} change @param {RegExp} message */
   const bad = (change, message) => {
-    const odds = someOdds();
-    change(odds);
-    assert.throws(() => normalizeCardOdds(odds), message);
+    const setup = somePiles();
+    change(setup);
+    assert.throws(() => normalizePiles(setup), message);
   };
-  bad((o) => (o.groups.food = 60), /the groups add up to 110%/);
-  bad((o) => (o.cards.anchor.chance += 1), /the upgrade cards add up to 101%/);
-  bad((o) => (o.cards.anchor.chance = -1), /anchor needs a percentage/);
-  bad((o) => (o.cards.anchor.max = 0), /max of anchor/);
-  bad((o) => (o.cards['red-knife'].maxByCount = { 6: 1 }), /red-knife never has 6 items/);
-  bad((o) => (o.cards['red-knife'].maxByCount = { 3: 0 }), /max of red-knife with 3 items/);
-  bad((o) => delete o.cards.anchor, /"anchor" is missing/);
-  bad((o) => (o.cards.squid = { chance: 0, max: null }), /"squid" is unknown/);
-  assert.throws(() => normalizeCardOdds(null), /"groups" is missing/);
+  bad((s) => (s.groups.food = 60), /the groups add up to 110%/);
+  bad((s) => (s.groups.food = -1), /food needs a percentage/);
+  bad((s) => (s.copies.anchor[1] = 1.5), /copies of anchor with 1/);
+  bad((s) => (s.copies.anchor[1] = CARDS.maxCopies + 1), /copies of anchor with 1/);
+  bad((s) => (s.copies['red-knife'][6] = 1), /"6" is unknown in red-knife/);
+  bad((s) => delete s.copies.anchor, /"anchor" is missing/);
+  bad((s) => (s.copies['green-krill'] = { 2: 0, 3: 0, 4: 0, 5: 0 }), /the food pile has no cards/);
+  assert.throws(() => normalizePiles(null), /"groups" is missing/);
 });
 
 test('cards: several per player: rounds in ranking order; taken cards go to the end as they are taken', () => {
