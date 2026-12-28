@@ -15,6 +15,7 @@ import {
   phaseAt,
   poseAtPhase,
   poseOf,
+  silhouette,
   tintShade,
   tintValue,
   toArt,
@@ -658,6 +659,88 @@ test('prop art: a chained crab in combat wears the chain ring design, at its bod
   assert.deepEqual(scales[0], [0.25, 0.25], 'the design radius is the crab body');
   assert.deepEqual(f.paints[0], `fill ${CARDS.kinds.chains.color}`);
   assert.deepEqual([moves[1], moves[3]], [[44, 0], [50, 0]], 'key frames play over time');
+});
+
+test('prop art: a crab with the target card has a target over it in combat', async () => {
+  const { createWorld } = await import('../source/src/systems/world.js');
+  const { applyCard, endRoundCards } = await import('../source/src/systems/cards.js');
+  const { createEffects, drawWorld } = await import('../source/src/scenes/play-render.js');
+  const { PROP_ART, drawMarkArt } = await import('../source/src/scenes/prop-art.js');
+  const world = createWorld([{ id: 'p0', name: 'P0', color: '#ff0000', bot: false }]);
+  const paints = () => {
+    const f = fakeContext();
+    drawWorld(f.ctx, world, createEffects(), 0);
+    return f.paints.length;
+  };
+  const plain = paints();
+  applyCard(world.crabs[0], { kind: 'target', count: 1 });
+  const own = fakeContext();
+  drawMarkArt(own.ctx, PROP_ART.target, 0, 0, 7, '#ffffff');
+  assert.equal(paints() - plain, own.paints.length);
+  endRoundCards(world.crabs[0]);
+  assert.equal(paints(), plain, 'gone with the round');
+});
+
+test('prop art: the edge of a mark goes around the whole picture: all of it is under every piece', async () => {
+  const { drawMarkArt } = await import('../source/src/scenes/prop-art.js');
+  const { MARKS } = await import('../source/src/config.js');
+  const line = { type: 'line', points: [[-5, 0], [5, 0]], stroke: 'tint', lineWidth: 3 };
+  const art = normalizeArt({ name: 'mark', radius: 16, shapes: [{ type: 'circle', fill: '#111111', stroke: null, opacity: 0.5 }, line, { ...line, rotation: 90 }] });
+  const f = fakeContext();
+  drawMarkArt(f.ctx, art, 0, 0, 8, '#00ff00');
+  const edge = `stroke ${MARKS.edge.color}`;
+  assert.deepEqual(f.paints, [edge, edge, 'fill #111111', 'stroke #00ff00', 'stroke #00ff00'], 'no edge on the see-through piece');
+  const [grown] = silhouette(art, 1, '#000000').shapes;
+  assert.equal(grown.lineWidth, 5, 'one more on each side');
+});
+
+test('play: the anchor card draws a glowing anchor over the crab; with the bubble card both show', async () => {
+  const { createWorld } = await import('../source/src/systems/world.js');
+  const { applyCard } = await import('../source/src/systems/cards.js');
+  const { createEffects, drawWorld } = await import('../source/src/scenes/play-render.js');
+  const { drawBubbleArt } = await import('../source/src/scenes/prop-art.js');
+  const { MARKS } = await import('../source/src/config.js');
+  const world = createWorld([{ id: 'p0', name: 'P0', color: '#ff0000', bot: false }]);
+  const none = fakeContext();
+  drawWorld(none.ctx, world, createEffects(), 0);
+  applyCard(world.crabs[0], { kind: 'bubble', count: 1 });
+  const alone = fakeContext();
+  drawWorld(alone.ctx, world, createEffects(), 0);
+  const own = fakeContext();
+  drawBubbleArt(own.ctx, 0, 0, 14);
+  assert.ok(own.paints.length > 0);
+  assert.equal(alone.paints.length - none.paints.length, own.paints.length, 'the bubble is the design of its card');
+  applyCard(world.crabs[0], { kind: 'anchor', count: 1 });
+  const f = fakeContext();
+  drawWorld(f.ctx, world, createEffects(), 0);
+  const bubble = f.paints.lastIndexOf(own.paints[own.paints.length - 1]);
+  world.crabs[0].shield = 0.2; // a slash hit on top of the card
+  const both = fakeContext();
+  drawWorld(both.ctx, world, createEffects(), 0);
+  assert.deepEqual(both.paints, f.paints, 'the same shield: never two bubbles');
+  const anchor = f.paints.lastIndexOf(`stroke ${MARKS.edge.color}`); // its edge: the colors of the design are the user's and change
+  assert.ok(bubble >= 0 && anchor > bubble, 'the anchor goes on top of the bubble');
+});
+
+test('play: with both the anchor and the target cards, their pictures go like the 2 of a die, smaller, on the crab', async () => {
+  const { createCrab } = await import('../source/src/entities/crab.js');
+  const { applyCard, endRoundCards } = await import('../source/src/systems/cards.js');
+  const { marksOf } = await import('../source/src/scenes/play-render.js');
+  const { MARKS } = await import('../source/src/config.js');
+  const c = createCrab({ id: 0, color: '#ff0000', x: 0, y: 0 });
+  const alone = (/** @type {'anchor' | 'target'} */ kind) => [{ kind, dx: 0, dy: 0, radius: MARKS[kind].radius }];
+  assert.deepEqual(marksOf(c), []);
+  applyCard(c, { kind: 'target', count: 1 });
+  assert.deepEqual(marksOf(c), alone('target'));
+  applyCard(c, { kind: 'anchor', count: 1 });
+  const [target, anchor] = marksOf(c);
+  assert.deepEqual([target.kind, anchor.kind], ['target', 'anchor'], 'always in the same order');
+  assert.ok(target.dx > 0 && target.dy < 0 && anchor.dx < 0 && anchor.dy > 0, 'the target top right, the anchor bottom left');
+  assert.ok(anchor.radius < MARKS.anchor.radius && target.radius < MARKS.target.radius);
+  assert.ok(Math.hypot(anchor.dx - target.dx, anchor.dy - target.dy) >= anchor.radius + target.radius, 'they do not cover each other');
+  endRoundCards(c);
+  applyCard(c, { kind: 'anchor', count: 1 });
+  assert.deepEqual(marksOf(c), alone('anchor'));
 });
 
 test('aim trial: the krill at the center is golden, 20% smaller, on a red center ring', async () => {

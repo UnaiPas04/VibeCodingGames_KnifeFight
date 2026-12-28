@@ -1,7 +1,7 @@
 // Crab entity: body, knife, health, ammo, attacks and timers.
 // Plain data + pure functions (no canvas, no DOM) so it can be unit tested.
 
-import { AMMO, ARENA, ATTACKS, CRAB, KNIFE, PICKUPS } from '../config.js';
+import { AMMO, ARENA, ATTACKS, CARDS, CRAB, KNIFE, PICKUPS } from '../config.js';
 import { approach } from '../core/math.js';
 
 const TAU = Math.PI * 2;
@@ -20,14 +20,16 @@ const TAU = Math.PI * 2;
  */
 
 /**
- * Multipliers changed by upgrade cards. 1 (or 0 for lifesteal) is the base value.
+ * What cards change. 1 (0 for lifesteal and weakness, false for bubble and steady) is the base value.
  * @typedef {object} CrabStats
  * @property {number} damageMul Red knives.
  * @property {number} reloadMul Red claws.
  * @property {number} speedMul Golden claws.
  * @property {number} knifeScale Cyan knives: size and reach of every attack.
  * @property {number} lifesteal Green knives: share of dealt damage healed.
- * @property {number} damageTakenMul Bubble shield.
+ * @property {boolean} bubble Bubble card: the shield is on the whole round (see isShielded).
+ * @property {number} weakness Target: share of extra damage taken, of what the shield lets through.
+ * @property {boolean} steady Anchor: cannot be pushed nor stunned.
  */
 
 /** @typedef {'rest' | 'stab' | 'slash' | 'spin'} KnifeMode */
@@ -40,7 +42,7 @@ const TAU = Math.PI * 2;
 export const idleIntent = () => ({ moveX: 0, moveY: 0, aim: 0, stab: false, slash: false, spin: false, spinDir: 1, preview: /** @type {'stab' | 'slash' | null} */ (null) });
 
 /** @returns {CrabStats} */
-export const baseStats = () => ({ damageMul: 1, reloadMul: 1, speedMul: 1, knifeScale: 1, lifesteal: 0, damageTakenMul: 1 });
+export const baseStats = () => ({ damageMul: 1, reloadMul: 1, speedMul: 1, knifeScale: 1, lifesteal: 0, bubble: false, weakness: 0, steady: false });
 
 /**
  * @param {object} options
@@ -81,7 +83,7 @@ export function createCrab({ id, name = '', color, x, y, aim = 0, bot = false, a
     /** @type {Push | null} */
     push: null,
     slashBonus: 0, // speed bonus time after a slash hit
-    shield: 0, // bubble shield time after a slash hit (less damage taken)
+    shield: 0, // bubble shield time left after a slash hit (see isShielded)
     fury: 0, // reload bonus time
     stingSafe: 0, // no sea urchin stings it while > 0 (it was just stung)
     cards: 0, // cards picked so far (more cards, more urchins)
@@ -397,15 +399,17 @@ export function spinBlockReason(c) {
   return 'no-ammo';
 }
 
+/** Is the bubble shield on? One and the same, from the card or from a slash hit. @param {Crab} c */
+export const isShielded = (c) => c.stats.bubble || c.shield > 0;
+
 /**
  * Take damage; returns the damage really taken.
  * @param {Crab} c
  * @param {number} amount Before the victim's own multipliers.
  */
 export function damageCrab(c, amount) {
-  // Shields do not stack: the stronger one (card or slash bubble) counts.
-  const shieldMul = c.shield > 0 ? 1 - ATTACKS.slash.shield : 1;
-  const taken = Math.min(c.hp, amount * Math.min(c.stats.damageTakenMul, shieldMul));
+  const share = (isShielded(c) ? 1 - CARDS.kinds.bubble.per : 1) * (1 + c.stats.weakness);
+  const taken = Math.min(c.hp, amount * share);
   c.hp -= taken;
   if (c.hp <= 0) {
     c.hp = 0;
@@ -425,13 +429,14 @@ export function healCrab(c, amount) {
 
 /**
  * Push a crab away from a point (slash hit), along the ground: it cannot walk until the push ends,
- * but it still aims, attacks and spins. A new push replaces the one under way.
- * @param {{x: number, y: number, push: Push | null}} c A crab or an urchin.
+ * but it still aims, attacks and spins. A new push replaces the one under way. A steady crab stays put.
+ * @param {{x: number, y: number, push: Push | null, stats?: CrabStats}} c A crab or an urchin.
  * @param {{x: number, y: number}} from
  * @param {number} distance
  * @param {number} [fallback] Direction (radians) when the crab is right on that point.
  */
 export function pushCrab(c, from, distance, fallback = 0) {
+  if (c.stats?.steady) return;
   const angle = c.x === from.x && c.y === from.y ? fallback : Math.atan2(c.y - from.y, c.x - from.x);
   c.push = { dx: Math.cos(angle) * distance, dy: Math.sin(angle) * distance, time: ATTACKS.slash.pushTime };
 }
@@ -451,11 +456,12 @@ export function liftBody(body, time) {
 
 /**
  * Stop moving and attacking for a while (stab hit). Drawn as a lift off the ground. A crab already
- * in the air is not stunned again: only a stab on the ground stuns.
+ * in the air is not stunned again: only a stab on the ground stuns. A steady crab is never stunned.
  * @param {Crab} c
  * @param {number} time
  */
 export function stunCrab(c, time) {
+  if (c.stats.steady) return;
   if (!liftBody(c, time)) return; // already in the air: a new stun only lands on the ground
   c.spinning = false;
   c.attack = null;

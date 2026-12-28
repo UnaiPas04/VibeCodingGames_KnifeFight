@@ -47,7 +47,7 @@ export const ATTACKS = {
   buffer: 0.25, // an attack released this many seconds before it is allowed still fires when it is
   slash: {
     arc: (120 * Math.PI) / 180, // cone swept in front of the crab: 120 degrees
-    bonusTime: 0.3, // seconds the speed bonus and the shield of an uncharged slash hit last
+    bonusTime: 0.3, // seconds the speed bonus and the bubble shield (the bubble card's, CARDS.kinds.bubble) of an uncharged slash hit last
     chargeArc: 0.5, // aiming longer (holding the button) adds up to +50% cone (120 -> 180 degrees)...
     chargeBonusTime: 1, // ...up to +100% time for the hit's speed bonus and shield (0.3 -> 0.6 s)...
     chargePush: 2, // ...up to +200% push distance (12 -> 36)...
@@ -60,7 +60,6 @@ export const ATTACKS = {
     extend: 1.4, // pushes the knife out for most of the sweep: less reach than the stab
     push: 12, // a hit pushes the victim this far from where the attacker started the slash (a crab's body is 18 across)
     pushTime: 0.2, // seconds the push lasts, whatever its distance: the victim cannot walk meanwhile, but aims and attacks
-    shield: 0.5, // a hit also wraps the attacker in a bubble that takes 50% less damage, for bonusTime (does not stack with the shield card: the stronger one counts)
     speedBonus: 0.5 // +50% speed for the attacker on a hit, for bonusTime
   },
   spin: {
@@ -129,8 +128,8 @@ export const BOT_LEVELS = {
 };
 
 /**
- * Phase C: after each trial ranking, 1 to 3 cards per player are dealt (a kind repeats only once all are
- * out); players pick one at a time in ranking order, as many rounds as cards each, and the last pick is
+ * Phase C: after each trial ranking, 1 to 3 cards per player are dealt (one at most of each
+ * kind with a single item, max 1; the others may repeat); players pick one at a time in ranking order, as many rounds as cards each, and the last pick is
  * the card nobody took. Bots pick at random.
  * kinds: each card's group, how many items it can show (min-max, drawn per card), what one item
  * does (per), its color, and how long it lasts as the card tells it (instant, permanent or round:
@@ -139,7 +138,7 @@ export const BOT_LEVELS = {
 export const CARDS = {
   art: {
     halo: 10, // glow around every picture, in its color (blur, in pixels)
-    icon: 1.4, // chains and bubble: times their design size
+    icon: 1.4, // cards with one picture of their own (anchor, bubble, chains, target): times their design size
     item: { claw: 1.05, knife: 23, knifeWidth: 1.7, krill: 10 }, // size of each item: claw (times its design size), knife length (and how many times wider than the knife in the game), krill radius (pixels)
     single: 2, // an item alone on its card (golden krill) is this many times bigger
     spread: { x: 27, y: 20 } // items sit like the dots of a die, this far from the middle (pixels)
@@ -177,7 +176,8 @@ export const CARDS = {
   },
   hover: { maxScale: 1.6, scale: 1.12, time: 0.12 }, // the card under the pointer (prize cards and the pairs trial) grows this much, in this many seconds; prize cards made smaller to fit grow more, up to maxScale
   kinds: {
-    bubble: { color: '#5ce1ff', group: 'upgrade', lasts: 'round', max: 1, min: 1, per: 0.5 }, // share of damage not taken until the next trial (the slash bubble does not stack: the stronger counts)
+    anchor: { color: '#5ce1ff', group: 'upgrade', lasts: 'round', max: 1, min: 1, per: 1 }, // no pushes nor stuns until the next trial (on or off: per is not used)
+    bubble: { color: '#5ce1ff', group: 'upgrade', lasts: 'round', max: 1, min: 1, per: 0.5 }, // share of damage not taken with the bubble shield on: until the next trial with the card, for a moment after a slash hit (the same shield: never two at once)
     chains: { color: '#b1b8c5', group: 'punishment', lasts: 'round', max: 1, min: 1, per: 5 }, // seconds without moving (attacks still work) at the start of the next combat
     'cyan-knife': { color: '#5ce1ff', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.09 }, // knife size (and reach) per knife
     'golden-claw': { color: '#ffd166', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.042 }, // move speed per claw
@@ -186,7 +186,8 @@ export const CARDS = {
     'green-krill': { color: '#6ee07a', group: 'food', lasts: 'instant', max: 5, min: 2, per: 0.1 }, // share of max health healed per krill
     'red-claw': { color: '#ff5c5c', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.042 }, // reload speed per claw
     'red-knife': { color: '#ff5c5c', group: 'upgrade', lasts: 'permanent', max: 5, min: 2, per: 0.06 }, // damage per knife
-    'rotten-krill': { color: '#b1b8c5', group: 'punishment', lasts: 'instant', max: 5, min: 2, per: 0.06 } // share of max health lost per krill (never kills: 1 health is left)
+    'rotten-krill': { color: '#b1b8c5', group: 'punishment', lasts: 'instant', max: 5, min: 2, per: 0.06 }, // share of max health lost per krill (never kills: 1 health is left)
+    target: { color: '#b1b8c5', group: 'punishment', lasts: 'round', max: 1, min: 1, per: 0.25 } // share of extra damage taken until the next trial (of what the bubble shield lets through: with both, 0.5 x 1.25 = 62.5%)
   },
   moveTime: 0.3, // seconds the cards take to slide when a taken one goes to the end
   perPlayer: 1, // cards each player picks, unless the room admin picks another of perPlayerOptions
@@ -256,6 +257,18 @@ export const LIFT = {
   height: 28, // peak height of the jump, in game units
   scale: 0.35, // extra size at the peak (+35%): the crab seems to come towards the camera
   shadow: 'rgba(0,0,0,0.45)'
+};
+
+/** Pictures over a crab in combat while its one-round cards last (anchor, target). With both, they go like the 2 of a die, smaller. Sizes in game units (the crab's body is 9). */
+export const MARKS = {
+  anchor: {
+    color: '#8df0ff',
+    halo: { blur: 14, color: '#00d5ff' }, // glow around its edge, as see-through as the edge (blur in screen pixels)
+    radius: 7
+  },
+  edge: { color: '#000000', opacity: 0.5, width: 0.6 }, // around the whole picture, not each piece
+  pair: { scale: 0.68, spread: 3.7 }, // with both: how much smaller each one is, and how far from the middle of the crab, across and down (like the 2 of a die: target top right, anchor bottom left)
+  target: { color: '#dfe5ee', radius: 7 }
 };
 
 export const MATCH = {
@@ -337,10 +350,8 @@ export const ROUNDS = {
   rankingTime: 3.5 // seconds the trial ranking stays on screen before combat resumes
 };
 
-/** Bubble drawn around a crab while a shield is on (slash hit). */
+/** The bubble around a crab while its shield is on (the bubble card's or a slash hit's: the same). Its look is the card's picture, assets/art/bubble.json. */
 export const SHIELD = {
-  edge: 'rgba(150,240,255,0.75)',
-  fill: 'rgba(80,220,255,0.25)', // cyan, see-through
   pad: 5 // gap between the body and the bubble
 };
 

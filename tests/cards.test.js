@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CARDS, CRAB, CRAB_COLORS, MATCH } from '../source/src/config.js';
 import { createRng } from '../source/src/core/rng.js';
-import { createCrab, damageCrab, idleIntent, knifeLength, updateCrab } from '../source/src/entities/crab.js';
+import { createCrab, damageCrab, idleIntent, knifeLength, pushCrab, stunCrab, updateCrab } from '../source/src/entities/crab.js';
 import { applyPhaseMessage, phaseMessage } from '../source/src/net/match-sync.js';
 import { decodeSnapshot, encodeSnapshot } from '../source/src/net/snapshot.js';
 import {
@@ -26,6 +26,7 @@ import {
   isDealDone,
   isPickOrder,
   isRevealed,
+  isUnique,
   layoutOrder,
   pickCard,
   pickOrder,
@@ -46,14 +47,12 @@ const lineup = (humans, bots) => [
   ...Array.from({ length: bots }, (_, i) => ({ id: `bot-${i}`, name: `Bot ${i}`, color: '#888888', bot: true, level: /** @type {const} */ ('normal') }))
 ];
 
-test('cards: a deal has one card per player and never two of the same kind', () => {
-  // Bug: 2 red knives and 3 red knives counted as different cards and could be dealt together.
+test('cards: a deal has one card per player, with any number of items', () => {
   const rng = createRng(3);
   const counts = new Set();
   for (let i = 0; i < 200; i++) {
     const cards = dealCards(MATCH.maxCrabs, rng);
-    assert.equal(cards.length, MATCH.maxCrabs, 'enough kinds for a full room');
-    assert.equal(new Set(cards.map((c) => c.kind)).size, cards.length, 'all of different kinds');
+    assert.equal(cards.length, MATCH.maxCrabs, 'a full room');
     assert.ok(cards.every(isCard));
     for (const c of cards) counts.add(key(c));
   }
@@ -70,12 +69,6 @@ test('cards: group odds follow CARDS.groups', () => {
   for (const [group, { chance }] of Object.entries(CARDS.groups)) {
     assert.ok(Math.abs(seen[group] / N - chance) < 0.02, `${group}: ${seen[group] / N} vs ${chance}`);
   }
-});
-
-test('cards: a group with no cards left gives its turn to the others', () => {
-  const rng = createRng(1);
-  const cards = dealCards(CARD_KINDS.length, rng);
-  assert.deepEqual(cards.map((c) => c.kind).sort(), [...CARD_KINDS].sort(), 'every kind, once');
 });
 
 test('cards: players pick in order; the last one gets the card left; invalid picks do nothing', () => {
@@ -191,6 +184,32 @@ test('cards: what each card does', () => {
   assert.equal(damageCrab(c, 40), 40, 'the bubble lasts one round');
 });
 
+test('cards: an anchored crab is neither pushed nor stunned for one round, but still takes the damage', () => {
+  const c = crab();
+  applyCard(c, { kind: 'anchor', count: 1 });
+  updateCrab(c, { ...idleIntent(), spin: true }, DT, []);
+  stunCrab(c, 0.3);
+  pushCrab(c, { x: -10, y: 0 }, 40);
+  assert.deepEqual([c.stun, c.push], [0, null]);
+  assert.ok(c.spinning, 'a stab does not stop its spin');
+  assert.equal(damageCrab(c, 40), 40);
+  endRoundCards(c);
+  stunCrab(c, 0.3);
+  pushCrab(c, { x: -10, y: 0 }, 40);
+  assert.equal(c.stun, 0.3);
+  assert.ok(c.push, 'the anchor lasts one round');
+});
+
+test('cards: a crab with the target takes 25% more damage for one round, 62.5% in all with a bubble (0.5 x 1.25)', () => {
+  const c = crab();
+  applyCard(c, { kind: 'target', count: 1 });
+  assert.equal(damageCrab(c, 40), 50);
+  applyCard(c, { kind: 'bubble', count: 1 });
+  assert.equal(damageCrab(c, 40), 25);
+  endRoundCards(c);
+  assert.equal(damageCrab(c, 40), 40);
+});
+
 test('cards: chained crabs cannot move for the first seconds of combat, but still aim, attack and spin', () => {
   const c = crab();
   applyCard(c, { kind: 'chains', count: 1 });
@@ -214,6 +233,7 @@ test('cards: chained crabs cannot move for the first seconds of combat, but stil
 test('cards: card values for the texts', () => {
   assert.equal(cardValue({ kind: 'red-knife', count: 3 }), Math.round(CARDS.kinds['red-knife'].per * 300));
   assert.equal(cardValue({ kind: 'chains', count: 1 }), CARDS.kinds.chains.per);
+  assert.equal(cardValue({ kind: 'target', count: 1 }), 25);
   assert.ok(!isCard({ kind: 'red-knife', count: 9 }));
   assert.ok(!isCard({ kind: 'constructor', count: 1 }));
   assert.ok(!isCard(null));
@@ -244,12 +264,12 @@ test('match: the cards take effect; one-round cards wear off when the next trial
   assert.equal(pickMatchCard(match, 1, 0).length, 2, 'the pick and the card left');
   const [a, b] = match.world.crabs;
   assert.ok(Math.abs(a.stats.damageMul - (1 + CARDS.kinds['red-knife'].per * 2)) < 1e-9);
-  assert.equal(b.stats.damageTakenMul, 1 - CARDS.kinds.bubble.per);
+  assert.ok(b.stats.bubble);
   const rng = createRng(1);
   for (let t = 0; t < CARDS.doneTime + DT; t += DT) stepMatch(match, new Map(), DT, rng);
   assert.equal(match.phase, 'combat');
   startTrial(match, 'aim', 1);
-  assert.equal(b.stats.damageTakenMul, 1, 'the bubble is gone');
+  assert.ok(!b.stats.bubble, 'the bubble is gone');
   assert.ok(a.stats.damageMul > 1, 'permanent upgrades stay');
 });
 
@@ -334,13 +354,18 @@ test('the end of a turn counts down 3, 2, 1 and the time bar empties', () => {
   assert.equal(turnCountdown(deal), null, 'every card is taken');
 });
 
-test('cards: a kind repeats only once every kind is out (several cards per player)', () => {
-  const total = MATCH.maxCrabs * 3;
-  const cards = dealCards(total, createRng(1));
-  assert.equal(cards.length, total);
-  for (let i = 0; i + CARD_KINDS.length <= total; i += CARD_KINDS.length) {
-    assert.equal(new Set(cards.slice(i, i + CARD_KINDS.length).map((c) => c.kind)).size, CARD_KINDS.length);
+test('cards: those with a single item come once at most in a deal, even in the largest one; the others repeat', () => {
+  const unique = CARD_KINDS.filter(isUnique);
+  assert.deepEqual(unique, ['anchor', 'bubble', 'chains', 'golden-krill', 'target'], 'the one-round ones and the golden krill');
+  const total = MATCH.maxCrabs * Math.max(...CARDS.perPlayerOptions);
+  const repeated = new Set();
+  const rng = createRng(1);
+  for (let i = 0; i < 200; i++) {
+    const kinds = dealCards(total, rng).map((c) => c.kind);
+    assert.equal(kinds.length, total);
+    for (const kind of CARD_KINDS) if (kinds.filter((k) => k === kind).length > 1) repeated.add(kind);
   }
+  assert.deepEqual([...repeated].sort(), CARD_KINDS.filter((k) => !isUnique(k)));
 });
 
 test('cards: several per player: rounds in ranking order; taken cards go to the end as they are taken', () => {

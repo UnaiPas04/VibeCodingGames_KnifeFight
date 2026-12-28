@@ -121,15 +121,13 @@ test('a stunned crab cannot move nor attack', () => {
   assert.equal(c.attack, null);
 });
 
-test('the slash bubble halves damage for its time; shields do not stack', () => {
+test('the bubble shield of a slash hit halves damage for its time; it is the same as the card shield: with both, half too', () => {
   const c = crab();
   c.shield = ATTACKS.slash.bonusTime;
-  assert.equal(damageCrab(c, 10), 10 * (1 - ATTACKS.slash.shield));
-  c.stats.damageTakenMul = 0.2; // a stronger card shield: only the card counts
-  assert.equal(damageCrab(c, 10), 2);
-  c.stats.damageTakenMul = 0.8; // a weaker one: only the bubble counts
-  assert.equal(damageCrab(c, 10), 10 * (1 - ATTACKS.slash.shield));
-  c.stats.damageTakenMul = 1;
+  assert.equal(damageCrab(c, 10), 5);
+  c.stats.bubble = true;
+  assert.equal(damageCrab(c, 10), 5);
+  c.stats.bubble = false;
   run(c, {}, Math.ceil(ATTACKS.slash.bonusTime / DT) + 1);
   assert.equal(c.shield, 0);
   assert.equal(damageCrab(c, 10), 10, 'gone after its time');
@@ -137,11 +135,11 @@ test('the slash bubble halves damage for its time; shields do not stack', () => 
 
 test('damage kills at zero health; heal is capped; shield reduces damage', () => {
   const c = crab();
-  c.stats.damageTakenMul = 0.2;
-  assert.equal(damageCrab(c, 10), 2);
+  c.stats.bubble = true;
+  assert.equal(damageCrab(c, 10), 5);
   healCrab(c, 50);
   assert.equal(c.hp, c.maxHp);
-  c.stats.damageTakenMul = 1;
+  c.stats.bubble = false;
   damageCrab(c, c.maxHp + 5);
   assert.equal(c.hp, 0);
   assert.equal(c.alive, false);

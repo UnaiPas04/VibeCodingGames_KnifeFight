@@ -81,6 +81,21 @@ test('a slash hit gives the attacker a speed bonus', () => {
   assert.ok(a.shield > 0, 'a slash hit also wraps the attacker in the bubble');
 });
 
+test('a slash hit with the bubble card on gives the speed bonus but no second shield', () => {
+  const [a, v] = pair(TOUCH);
+  a.stats.bubble = true;
+  v.aim = Math.PI / 2;
+  a.touching.add(v.id);
+  const events = [];
+  updateCrab(a, { ...idleIntent(), slash: true }, DT, events);
+  for (let i = 0; i < 12; i++) {
+    resolveKnifeHits([a, v], events);
+    updateCrab(a, idleIntent(), DT, events);
+  }
+  assert.ok(a.slashBonus > 0);
+  assert.equal(a.shield, 0);
+});
+
 test('a fast spin hits a nearby crab about once per turn, not more', () => {
   const [a, v] = pair(TOUCH);
   v.aim = Math.PI / 2;

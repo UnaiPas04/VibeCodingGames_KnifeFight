@@ -92,7 +92,7 @@ function applyHit(attacker, victim, mode, events) {
     const charge = attacker.attack?.charge ?? 0;
     const time = ATTACKS.slash.bonusTime * (1 + ATTACKS.slash.chargeBonusTime * charge);
     attacker.slashBonus = time;
-    attacker.shield = time;
+    if (!attacker.stats.bubble) attacker.shield = time; // the card's shield is already on
     if (victim.alive) slashPush(attacker, victim);
   }
   events.push({ type: 'hit', attacker: attacker.id, victim: victim.id, mode, damage, x: victim.x, y: victim.y });

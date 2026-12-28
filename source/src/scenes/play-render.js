@@ -1,14 +1,15 @@
 // Draws the Phase A combat world on the canvas (crabs from their shape art, the rest greybox).
 // Reads world data, never changes it.
 
-import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
+import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, MARKS, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
 import { mixHex } from '../core/color.js';
 import { clamp } from '../core/math.js';
 import { createRng } from '../core/rng.js';
+import { dieSpots } from './card-art.js';
 import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from './crab-art.js';
-import { PROP_ART, drawChainRingArt, drawIconArt } from './prop-art.js';
+import { PROP_ART, drawBubbleArt, drawChainRingArt, drawIconArt, drawMarkArt } from './prop-art.js';
 import { shoreRadius, widestShore } from '../systems/arena.js';
-import { aimedFor, attackReach, canAttack, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
+import { aimedFor, attackReach, canAttack, isShielded, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
 import { createUrchinFacings, drawUrchin } from './urchin-art.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
 
@@ -254,13 +255,30 @@ function drawLiftedUrchin(ctx, u, facing) {
 }
 
 /**
+ * The pictures over a crab: the anchor and the target while their cards last; with both, smaller
+ * and like the 2 of a die.
+ * @param {import('../entities/crab.js').Crab} c
+ * @returns {{kind: 'anchor' | 'target', dx: number, dy: number, radius: number}[]} dx, dy: from its center.
+ */
+export function marksOf(c) {
+  /** @type {('anchor' | 'target')[]} */
+  const kinds = [];
+  if (c.stats.weakness > 0) kinds.push('target');
+  if (c.stats.steady) kinds.push('anchor'); // the last spot: at the bottom
+  if (kinds.length === 0) return [];
+  const { scale, spread } = kinds.length > 1 ? MARKS.pair : { scale: 1, spread: 0 };
+  const spots = dieSpots(kinds.length);
+  return kinds.map((kind, i) => ({ kind, dx: spots[i][0] * spread, dy: spots[i][1] * spread, radius: MARKS[kind].radius * scale }));
+}
+
+/**
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('../entities/crab.js').Crab} c
  * @param {boolean} isHuman
  * @param {import('../core/shape-art.js').Phase} phase Where its walk animation is.
  * @param {number} time World time, for the chain ring's animation.
  */
-function drawCrab(ctx, c, isHuman, phase, time) {
+export function drawCrab(ctx, c, isHuman, phase, time) {
   if (!c.alive) {
     ctx.globalAlpha = Math.max(0, 1 - c.deadTime / CRAB.deathFade) * 0.6;
     if (ctx.globalAlpha <= 0) {
@@ -294,23 +312,16 @@ function drawCrab(ctx, c, isHuman, phase, time) {
   const pose = armed ? knifePose(c) : { ...knifePose(c), angle: facing, offset: 0 };
   const knife = { angle: pose.angle, ...knifeSegment(c, pose) };
   drawCrabArt(ctx, CRAB_SHAPES, { x: c.x, y: c.y, r: c.r, facing, tint: c.color, knife, armed, phase });
-  if (c.alive && c.shield > 0) {
-    // Slash hit: a see-through cyan bubble around the crab.
-    circle(ctx, c.x, c.y, c.r + SHIELD.pad);
-    ctx.fillStyle = SHIELD.fill;
-    ctx.fill();
-    ctx.strokeStyle = SHIELD.edge;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-  if (c.alive && c.stats.damageTakenMul < 1) {
-    // Bubble shield card (this round): a thin cyan ring.
-    circle(ctx, c.x, c.y, c.r + SHIELD.pad + 2);
-    ctx.strokeStyle = SHIELD.edge;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+  if (c.alive && isShielded(c)) {
+    // Bubble shield (the card's or a slash hit's): the bubble of the card, around the crab.
+    drawBubbleArt(ctx, c.x, c.y, c.r + SHIELD.pad);
   }
   if (c.alive && c.chains > 0) drawChainRingArt(ctx, c.x, c.y, c.r, time); // grey chains card (assets/art/chain-ring.json)
+  for (const { kind, dx, dy, radius } of c.alive ? marksOf(c) : []) {
+    // Over the crab and its bubble.
+    const { color, halo } = { halo: undefined, ...MARKS[kind] };
+    drawMarkArt(ctx, PROP_ART[kind], c.x + dx, c.y + dy, radius, color, halo);
+  }
   ctx.restore();
   ctx.globalAlpha = 1;
 }
@@ -323,7 +334,7 @@ function drawCrab(ctx, c, isHuman, phase, time) {
  * @param {number} time World time, for the blink.
  * @param {import('./hp-trail.js').HpTrail} [heal] Health bar animation (heal and damage) of this crab.
  */
-function drawBars(ctx, c, time, heal) {
+export function drawBars(ctx, c, time, heal) {
   const x = c.x - BARS.width / 2;
   const lift = liftHeight(c, LIFT.height); // the bars rise with a lifted crab
   const top = c.y - lift - c.r * (1 + (lift / LIFT.height) * LIFT.scale) - BARS.offset - BARS.height * 2 - BARS.gap;

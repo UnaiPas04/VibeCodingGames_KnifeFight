@@ -116,19 +116,19 @@ export function drawShape(ctx, s, tint, { changing = false } = {}) {
 const textureKey = (s, tint) => JSON.stringify([s.type, s.w, s.h, s.corner, s.smooth, POINT_TYPES.includes(s.type) ? s.points : 0, s.texture, resolveColor(s.texture.color, tint)]);
 
 /**
- * Draw a whole design that never changes (no animation, no tint) from a picture of it: for the
- * ones on screen many times.
+ * Draw a whole design that never changes (no animation) from a picture of it: for the ones on
+ * screen many times, and to make a design see-through as one piece.
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('./shape-art.js').Art} art Its name tells it from the others.
- * @param {{x: number, y: number, angle: number, size: number}} place
+ * @param {{x: number, y: number, angle: number, size: number, tint?: string}} place
  */
-export function drawStillArt(ctx, art, { x, y, angle, size }) {
+export function drawStillArt(ctx, art, { x, y, angle, size, tint }) {
   const k = size / art.radius;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.scale(k, k);
-  stamps.draw(ctx, `art ${art.name}`, artReach(art), (to) => drawArt(to, art));
+  stamps.draw(ctx, `art ${art.name} ${tint ?? ''}`, artReach(art), (to) => drawArt(to, art, { tint }));
   ctx.restore();
 }
 

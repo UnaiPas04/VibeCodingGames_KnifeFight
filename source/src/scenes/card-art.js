@@ -1,5 +1,5 @@
 // Card pictures: the items a card shows, one per item (knives, krill, claws), placed
-// like the dots of a die, or one for the card (chains, bubble), in the card kind's color and with a
+// like the dots of a die, or one for the card (anchor, bubble, chains, target), in the card kind's color and with a
 // halo around it. Knives and krill are the same designs the game uses
 // everywhere; the other icons are their own designs (scenes/prop-art.js, made with npm run art).
 // Drawn into each card's small canvas by ui/card-view.js.
@@ -68,7 +68,7 @@ export function drawCardArt(ctx, card, w, h) {
   const fit = Math.min(w / CARDS.artWidth, h / CARDS.artHeight);
   ctx.translate(w / 2, h / 2);
   ctx.scale(fit, fit);
-  if (shape === 'chains' || shape === 'bubble') drawIconArt(ctx, PROP_ART[shape], 0, 0, color, icon);
+  if (shape === 'anchor' || shape === 'bubble' || shape === 'chains' || shape === 'target') drawIconArt(ctx, PROP_ART[shape], 0, 0, color, icon);
   else {
     const size = card.count === 1 ? single : 1;
     const knife = item.knife * size;

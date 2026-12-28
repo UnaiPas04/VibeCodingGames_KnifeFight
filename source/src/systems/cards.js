@@ -38,29 +38,30 @@ export function isCard(card) {
   return Number.isInteger(card.count) && card.count >= min && card.count <= max;
 }
 
+/** Is there one card of this kind at most in a deal? Those that show a single item: the one-round ones and the golden krill. @param {CardKind} kind */
+export const isUnique = (kind) => CARDS.kinds[kind].max === 1;
+
 /**
- * Deal n cards. A kind repeats only when every kind is already out. Each one's group by CARDS.groups chances (among the groups with
- * kinds left), then any kind of that group, with any number of items it can have.
+ * Deal n cards. Each one's group by CARDS.groups chances (among the groups with kinds left), then
+ * any kind of that group, with any number of items it can have. Kinds may repeat, but the unique ones.
  * @param {number} n
  * @param {import('../core/rng.js').Rng} rng
  * @returns {Card[]}
  */
 export function dealCards(n, rng) {
-  /** @type {Record<string, CardKind[]>} Kinds not dealt yet, by group. */
+  /** @type {Record<string, CardKind[]>} Kinds that can still be dealt, by group. */
   const pool = {};
-  const fillPool = () => {
-    for (const kind of CARD_KINDS) (pool[cardGroup(kind)] ??= []).push(kind);
-  };
+  for (const kind of CARD_KINDS) (pool[cardGroup(kind)] ??= []).push(kind);
   /** @type {Card[]} */
   const cards = [];
   while (cards.length < n) {
-    if (cards.length % CARD_KINDS.length === 0) fillPool(); // the start, or every kind is out: again
     const groups = /** @type {CardGroup[]} */ (Object.keys(pool).filter((g) => pool[g].length));
     const total = groups.reduce((sum, g) => sum + CARDS.groups[g].chance, 0);
     let roll = rng.next() * total;
     const group = groups.find((g) => (roll -= CARDS.groups[g].chance) < 0) ?? groups[groups.length - 1];
     const list = pool[group];
-    const kind = list.splice(rng.int(0, list.length - 1), 1)[0];
+    const kind = rng.pick(list);
+    if (isUnique(kind)) list.splice(list.indexOf(kind), 1);
     const { min, max } = CARDS.kinds[kind];
     cards.push({ kind, count: rng.int(min, max) });
   }
@@ -227,6 +228,12 @@ export function applyCard(c, card) {
   const amount = per * card.count;
   c.cards++;
   switch (card.kind) {
+    case 'anchor':
+      c.stats.steady = true;
+      break;
+    case 'target':
+      c.stats.weakness = per;
+      break;
     case 'rotten-krill':
       if (c.alive) c.hp = Math.max(1, c.hp - c.maxHp * amount); // a punishment, never a death
       break;
@@ -241,7 +248,7 @@ export function applyCard(c, card) {
       healCrab(c, CRAB.maxHp * amount);
       break;
     case 'bubble':
-      c.stats.damageTakenMul = Math.min(c.stats.damageTakenMul, 1 - per);
+      c.stats.bubble = true;
       break;
     case 'red-knife':
       c.stats.damageMul += amount;
@@ -262,10 +269,12 @@ export function applyCard(c, card) {
 }
 
 /**
- * The round is over (the next trial starts): one-round cards (bubble, chains) wear off.
+ * The round is over (the next trial starts): one-round cards (anchor, bubble, chains, target) wear off.
  * @param {import('../entities/crab.js').Crab} c
  */
 export function endRoundCards(c) {
-  c.stats.damageTakenMul = 1;
+  c.stats.bubble = false;
+  c.stats.steady = false;
+  c.stats.weakness = 0;
   c.chains = 0;
 }

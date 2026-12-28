@@ -318,6 +318,22 @@ export function formatArt(art) {
   return `{\n  "version": ${art.version},\n  "name": ${JSON.stringify(art.name)},\n  "radius": ${art.radius},\n  "frames": ${art.frames},\n  "frameTime": ${art.frameTime},\n  "easing": ${JSON.stringify(art.easing)},\n  "anchors": ${JSON.stringify(art.anchors)},\n  "shapes": ${shapes}\n}\n`;
 }
 
+/**
+ * The design in one flat color and grown all around: drawn under the design, it is an edge around
+ * the whole picture instead of around each shape. See-through shapes (a glass, a shadow) have none.
+ * @param {Art} art
+ * @param {number} grow Art units.
+ * @param {string} color
+ * @returns {Art}
+ */
+export const silhouette = (art, grow, color) => ({
+  ...art,
+  name: `${art.name} ${color} +${grow}`, // each one is kept as a picture by its name (drawStillArt)
+  shapes: art.shapes
+    .filter((s) => s.opacity === 1)
+    .map((s) => ({ ...s, fill: s.fill && color, stroke: color, lineWidth: (s.stroke ? s.lineWidth : 0) + 2 * grow, texture: { ...s.texture, kind: 'none' } }))
+});
+
 /** Every part name used in the design, in drawing order. @param {Art} art */
 export const artParts = (art) => [...new Set(art.shapes.map((s) => s.part).filter(Boolean))];
 

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "target",
+  "radius": 16,
+  "frames": 1,
+  "frameTime": 0.15,
+  "easing": "smooth",
+  "anchors": {},
+  "shapes": [
+    {"type":"circle","name":"ring","part":"ring","x":0,"y":0,"offsetX":0,"offsetY":0,"w":24,"h":24,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":null,"stroke":"tint","lineWidth":3,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"circle","name":"dot","part":"ring","x":0,"y":0,"offsetX":0,"offsetY":0,"w":6.5,"h":6.5,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"tint","stroke":null,"lineWidth":2,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"line","name":"up","part":"cross","x":0,"y":0,"offsetX":0,"offsetY":0,"w":30,"h":30,"rotation":0,"corner":0,"points":[[0,-17],[0,-7.5]],"smooth":false,"fill":null,"stroke":"tint","lineWidth":3,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"line","name":"down","part":"cross","x":0,"y":0,"offsetX":0,"offsetY":0,"w":30,"h":30,"rotation":0,"corner":0,"points":[[0,17],[0,7.5]],"smooth":false,"fill":null,"stroke":"tint","lineWidth":3,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"line","name":"left","part":"cross","x":0,"y":0,"offsetX":0,"offsetY":0,"w":30,"h":30,"rotation":0,"corner":0,"points":[[-17,0],[-7.5,0]],"smooth":false,"fill":null,"stroke":"tint","lineWidth":3,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"line","name":"right","part":"cross","x":0,"y":0,"offsetX":0,"offsetY":0,"w":30,"h":30,"rotation":0,"corner":0,"points":[[17,0],[7.5,0]],"smooth":false,"fill":null,"stroke":"tint","lineWidth":3,"opacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]}
+  ]
+}
