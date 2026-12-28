@@ -8,10 +8,10 @@
     "golden-claw": { "chance": 12.5, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
     "golden-krill": { "chance": 12.5, "max": 2, "maxByCount": {} },
     "green-knife": { "chance": 12.5, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
-    "green-krill": { "chance": 100, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
+    "green-krill": { "chance": 100, "max": 8, "maxByCount": { "2": 2, "3": 2, "4": 2, "5": 2 } },
     "red-claw": { "chance": 12.5, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
     "red-knife": { "chance": 12.5, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
-    "rotten-krill": { "chance": 40, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
-    "target": { "chance": 30, "max": 2, "maxByCount": {} }
+    "rotten-krill": { "chance": 40, "max": 8, "maxByCount": { "2": 2, "3": 2, "4": 2, "5": 2 } },
+    "target": { "chance": 30, "max": 3, "maxByCount": {} }
   }
 }
