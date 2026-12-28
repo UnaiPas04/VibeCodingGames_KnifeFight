@@ -37,17 +37,11 @@
         color: var(--muted);
       }
       .bar {
-        position: sticky;
-        top: 0;
-        z-index: 2;
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
         align-items: center;
         padding: 12px 0;
-        background: var(--bg);
-        border-bottom: 1px solid var(--line);
-        margin: 16px 0;
       }
       .bar .status {
         flex: 1;
@@ -88,38 +82,42 @@
         opacity: 0.35;
         cursor: not-allowed;
       }
-      .preview {
+      .top {
+        position: sticky; /* the crabs stay in view while their colors change */
+        top: 0;
+        z-index: 2;
+        margin: 16px 0;
+        padding-bottom: 10px;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+      }
+      @media (max-height: 640px) {
+        .top {
+          position: static;
+        }
+      }
+      #preview {
+        display: block;
+        width: 100%;
+        border-radius: var(--radius);
+        cursor: pointer;
+      }
+      .options {
         display: flex;
         flex-wrap: wrap;
-        gap: 14px;
-        padding: 18px;
-        border-radius: var(--radius);
-        border: 1px solid var(--line);
+        gap: 6px 14px;
+        align-items: center;
+        margin-top: 10px;
+        font-size: 14px;
       }
-      .crab {
-        position: relative;
-        width: 34px;
-        height: 34px;
+      .options label {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        cursor: pointer;
       }
-      .crab span {
-        position: absolute;
-        border-radius: 50%;
-        background: var(--c);
-        border: 1px solid rgba(0, 0, 0, 0.45);
-      }
-      .crab .body {
-        inset: 4px;
-      }
-      .crab .claw {
-        width: 12px;
-        height: 12px;
-        top: -1px;
-      }
-      .crab .claw.l {
-        left: 2px;
-      }
-      .crab .claw.r {
-        right: 2px;
+      .options .mode button {
+        padding: 4px 10px;
       }
       .list {
         display: grid;
@@ -135,6 +133,9 @@
         background: var(--panel);
         border: 1px solid var(--line);
         border-radius: var(--radius);
+      }
+      .row.picked {
+        border-color: var(--accent);
       }
       .row.dup {
         border-color: var(--danger);
@@ -227,23 +228,32 @@
       <h1>Crab palette</h1>
       <p>Colors players can pick in the room. Edit them in HSV or RGB; saving writes <code>source/assets/data/palette.json</code> and the game tab reloads with them.</p>
 
-      <div class="bar">
-        <button id="save" title="Ctrl+S">Save</button>
-        <button id="add" class="ghost">Add color</button>
-        <button id="revert" class="ghost">Revert</button>
-        <div class="mode" role="group" aria-label="Sliders">
-          <button class="ghost" data-mode="hsv">HSV</button>
-          <button class="ghost" data-mode="rgb">RGB</button>
+      <div class="top">
+        <div class="bar">
+          <button id="save" title="Ctrl+S">Save</button>
+          <button id="add" class="ghost">Add color</button>
+          <button id="revert" class="ghost">Revert</button>
+          <div class="mode" role="group" aria-label="Sliders">
+            <button class="ghost" data-mode="hsv">HSV</button>
+            <button class="ghost" data-mode="rgb">RGB</button>
+          </div>
+          <span class="status" id="status" role="status"></span>
         </div>
-        <span class="status" id="status" role="status"></span>
-      </div>
 
-      <div class="preview" id="preview" aria-label="Preview on the arena floor"></div>
+        <canvas id="preview" title="Click a crab to go to its color" aria-label="Every color on a crab, as in the game"></canvas>
+        <div class="options" id="options">
+          <div class="mode" role="group" aria-label="Floor">
+            <button class="ghost" data-floor="sand">Sand</button>
+            <button class="ghost" data-floor="water">Water</button>
+          </div>
+        </div>
+      </div>
       <div class="list" id="list"></div>
     </main>
 
     <script type="module">
-      import { HSV_DECIMALS, hexToHsv, hexToRgb, hsvToHex, rgbToHex } from './color.js';
+      import { HSV_DECIMALS, hexToHsv, hexToRgb, hsvToHex, rgbToHex } from '/source/src/core/color.js';
+      import { LOOKS, ROUND_CARDS, STATES, colorAt, drawPreview } from './crab-preview.js';
 
       const round1 = (/** @type {number} */ x) => Math.round(x * 10) / 10;
       /** A color as RGB, and an HSV color with one RGB channel changed (kept exact, see HSV_DECIMALS). */
@@ -283,7 +293,6 @@
       /** @type {{h: number, s: number, v: number}[]} */
       let colors = [];
       let min = 10;
-      let arena = { floor: '#1d2433', ring: '#2e2c1e' };
       let dirty = false;
       /** @type {(() => void)[]} One per row: writes the color back into its controls. */
       let refreshers = [];
@@ -295,12 +304,11 @@
       };
 
       async function load() {
-        const res = await fetch('./palette');
+        const res = await fetch('/palette');
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
         colors = data.colors.map((c) => ({ h: c.h, s: c.s, v: c.v }));
         min = data.min;
-        arena = data.arena;
         dirty = false;
         render();
         status(`${colors.length} colors loaded. At least ${min} are needed (one per crab of a full room).`);
@@ -312,17 +320,6 @@
       }
 
       function render() {
-        // Preview on the arena floors (sand, water).
-        $('preview').style.background = `linear-gradient(90deg, ${arena.floor} 0 50%, ${arena.ring} 50%)`;
-        $('preview').replaceChildren(
-          ...colors.map((c) => {
-            const crab = document.createElement('div');
-            crab.className = 'crab';
-            crab.style.setProperty('--c', hsvToHex(c));
-            crab.innerHTML = '<span class="claw l"></span><span class="claw r"></span><span class="body"></span>';
-            return crab;
-          })
-        );
         refreshers = colors.map(() => () => {});
         $('list').replaceChildren(...colors.map((c, i) => row(i)));
         refreshAll();
@@ -381,7 +378,6 @@
           const c = colors[i];
           const hex = hsvToHex(c);
           swatch.style.background = hex;
-          $('preview').children[i]?.style.setProperty('--c', hex);
           if (document.activeElement !== hexInput) hexInput.value = hex;
           for (const [key, { range, number }] of Object.entries(inputs)) {
             const ch = CHANNELS.hsv[key] ?? CHANNELS.rgb[key];
@@ -442,7 +438,7 @@
 
       async function save() {
         if ($('save').disabled) return;
-        const res = await fetch('./palette', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ colors }) });
+        const res = await fetch('/palette', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ colors }) });
         const data = await res.json();
         if (!res.ok) return status(data.error, 'error');
         dirty = false;
@@ -466,7 +462,60 @@
       window.addEventListener('beforeunload', (e) => {
         if (dirty) e.preventDefault();
       });
-      load().catch((e) => status(e.message, 'error'));
+
+      // ---- The crabs ----
+
+      /** What the crabs have on and where they stand (remembered in this browser). */
+      const VIEW_KEY = 'palette-editor-view';
+      const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}');
+      const on = new Set(saved.on ?? []);
+      let floor = saved.floor === 'water' ? 'water' : 'sand';
+      const keepView = () => localStorage.setItem(VIEW_KEY, JSON.stringify({ on: [...on], floor }));
+
+      function setFloor(value) {
+        floor = value;
+        for (const b of document.querySelectorAll('[data-floor]')) b.setAttribute('aria-pressed', String(b.dataset.floor === floor));
+        keepView();
+      }
+      for (const b of document.querySelectorAll('[data-floor]')) b.addEventListener('click', () => setFloor(b.dataset.floor));
+      setFloor(floor);
+
+      async function addOptions() {
+        const texts = await (await fetch('/source/src/i18n/locales/en.json')).json();
+        const options = [
+          ...ROUND_CARDS.map((kind) => [kind, texts[`card.${kind}.name`]]),
+          ...Object.entries(STATES).map(([key, { label }]) => [key, label]),
+          ...Object.entries(LOOKS)
+        ];
+        for (const [key, name] of options) {
+          const label = document.createElement('label');
+          const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: on.has(key) });
+          box.addEventListener('change', () => {
+            if (box.checked) on.add(key);
+            else on.delete(key);
+            keepView();
+          });
+          label.append(box, name);
+          $('options').append(label);
+        }
+      }
+
+      $('preview').addEventListener('click', (e) => {
+        const i = colorAt($('preview'), colors.length, e.offsetX, e.offsetY);
+        if (i === null) return;
+        [...$('list').children].forEach((el, k) => el.classList.toggle('picked', k === i));
+        const el = $('list').children[i];
+        el.style.scrollMarginTop = `${document.querySelector('.top').offsetHeight + 10}px`; // not under the crabs
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      function frame(now) {
+        drawPreview($('preview'), colors.map(hsvToHex), on, floor, now / 1000);
+        requestAnimationFrame(frame);
+      }
+      Promise.all([load(), addOptions()])
+        .then(() => requestAnimationFrame(frame))
+        .catch((e) => status(e.message, 'error'));
     </script>
   </body>
 </html>
