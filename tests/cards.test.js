@@ -35,17 +35,17 @@ import {
   turnShare,
   turnTimeLeft
 } from '../source/src/systems/cards.js';
-import { CARD_ODDS, formatCardOdds, normalizeCardOdds } from '../source/src/systems/card-odds.js';
+import { CARD_ODDS, formatCardOdds, mostOf, normalizeCardOdds } from '../source/src/systems/card-odds.js';
 import { createMatch, endTrial, followMatch, pickMatchCard, startCards, startTrial, stepMatch } from '../source/src/systems/match.js';
 
 const DT = 1 / 60;
-/** Odds of these tests: every card can come. The game's own are data that changes with every retune (npm run cards). @param {Record<string, number | null>} [max] Limits. */
-const someOdds = (max = {}) => {
-  /** @type {Record<string, {chance: number, max: number | null}>} */
+/** Odds of these tests: every card can come. The game's own are data that changes with every retune (npm run cards). @param {Record<string, number | null>} [max] Limits. @param {Record<string, Record<string, number>>} [byCount] Limits by number of items. */
+const someOdds = (max = {}, byCount = {}) => {
+  /** @type {Record<string, import('../source/src/systems/card-odds.js').CardOdd>} */
   const cards = {};
   for (const group of Object.keys(CARDS.groups)) {
     const kinds = CARD_KINDS.filter((k) => cardGroup(k) === group);
-    kinds.forEach((k, i) => (cards[k] = { chance: i ? 5 : 100 - 5 * (kinds.length - 1), max: max[k] ?? null }));
+    kinds.forEach((k, i) => (cards[k] = { chance: i ? 5 : 100 - 5 * (kinds.length - 1), max: max[k] ?? null, maxByCount: byCount[k] ?? {} }));
   }
   return normalizeCardOdds({ groups: { food: 50, punishment: 20, upgrade: 30 }, cards });
 };
@@ -381,6 +381,23 @@ test('cards: a card comes at most its max times in a deal; those with no max rep
   assert.ok(most['red-knife'] > 3 && most.chains > 3);
 });
 
+test('cards: a number of items can have its own maximum, besides the one of the card', () => {
+  const odds = someOdds({ chains: 1, 'red-knife': 3, target: 1 }, { 'green-krill': { 3: 1, 5: 2 }, 'red-knife': { 2: 1 }, 'rotten-krill': { 2: 1, 3: 1, 4: 1, 5: 1 } });
+  /** @type {Record<string, number>} */
+  const most = {};
+  const rng = createRng(1);
+  for (let i = 0; i < 300; i++) {
+    /** @type {Record<string, number>} */
+    const seen = {};
+    for (const c of dealCards(30, rng, odds)) for (const id of [c.kind, key(c)]) seen[id] = (seen[id] ?? 0) + 1;
+    for (const [id, n] of Object.entries(seen)) most[id] = Math.max(most[id] ?? 0, n);
+  }
+  assert.deepEqual([most['green-krill:3'], most['green-krill:5'], most['red-knife:2'], most['red-knife']], [1, 2, 1, 3]);
+  assert.ok(most['green-krill:2'] > 2, 'the others have no limit');
+  assert.equal(most['rotten-krill'], 4, 'one of each number: then it cannot come any more');
+  assert.deepEqual(['green-krill', 'red-knife', 'rotten-krill', 'anchor'].map((k) => mostOf(odds, k)), [Infinity, 3, 4, Infinity]);
+});
+
 test('cards: when the maximums do not allow the whole deal, they start again once all are used up', () => {
   const odds = someOdds(Object.fromEntries(CARD_KINDS.map((k) => [k, 1])));
   const kinds = dealCards(CARD_KINDS.length * 2, createRng(1), odds).map((c) => c.kind);
@@ -408,6 +425,8 @@ test('card odds: the ones of the game are valid and saved as the card preview sa
   bad((o) => (o.cards.anchor.chance += 1), /the upgrade cards add up to 101%/);
   bad((o) => (o.cards.anchor.chance = -1), /anchor needs a percentage/);
   bad((o) => (o.cards.anchor.max = 0), /max of anchor/);
+  bad((o) => (o.cards['red-knife'].maxByCount = { 6: 1 }), /red-knife never has 6 items/);
+  bad((o) => (o.cards['red-knife'].maxByCount = { 3: 0 }), /max of red-knife with 3 items/);
   bad((o) => delete o.cards.anchor, /"anchor" is missing/);
   bad((o) => (o.cards.squid = { chance: 0, max: null }), /"squid" is unknown/);
   assert.throws(() => normalizeCardOdds(null), /"groups" is missing/);

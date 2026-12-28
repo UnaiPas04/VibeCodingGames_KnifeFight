@@ -5,7 +5,7 @@
 
 import { CARDS, CRAB } from '../config.js';
 import { healCrab } from '../entities/crab.js';
-import { CARD_ODDS } from './card-odds.js';
+import { CARD_ODDS, countsOf } from './card-odds.js';
 
 /** @typedef {keyof typeof CARDS.kinds} CardKind */
 /** @typedef {keyof typeof CARDS.groups} CardGroup */
@@ -48,8 +48,9 @@ function pickWeighted(weights, rng) {
 
 /**
  * Deal n cards. Each one's group by its chance (among the groups with kinds left), then a kind of
- * that group by its own, with any number of items it can have. A kind comes at most its max times;
- * if the maximums do not allow n cards, once all are used up they start again.
+ * that group by its own, with any number of items it can still have. A kind comes at most its max
+ * times, and with each number of items at most that number's; if the maximums do not allow n cards,
+ * once all are used up they start again.
  * @param {number} n
  * @param {import('../core/rng.js').Rng} rng
  * @param {import('./card-odds.js').CardOdds} [odds]
@@ -57,20 +58,28 @@ function pickWeighted(weights, rng) {
  */
 export function dealCards(n, rng, odds = CARD_ODDS) {
   const possible = CARD_KINDS.filter((kind) => odds.groups[cardGroup(kind)] > 0 && odds.cards[kind].chance > 0);
-  /** @type {Map<CardKind, number>} How many more of each kind can be dealt. */
+  /** @type {Map<CardKind, {cards: number, counts: Map<number, number>}>} How many more of each kind can be dealt, in all and with each number of items. */
   const left = new Map();
   /** @type {Card[]} */
   const cards = [];
   while (cards.length < n) {
-    if (!left.size) for (const kind of possible) left.set(kind, odds.cards[kind].max ?? Infinity);
+    if (!left.size) {
+      for (const kind of possible) {
+        const { max, maxByCount } = odds.cards[kind];
+        left.set(kind, { cards: max ?? Infinity, counts: new Map(countsOf(kind).map((n) => [n, maxByCount[n] ?? Infinity])) });
+      }
+    }
     const kinds = [...left.keys()];
     const group = pickWeighted(new Map(kinds.map((k) => [cardGroup(k), odds.groups[cardGroup(k)]])), rng);
     const kind = /** @type {CardKind} */ (pickWeighted(new Map(kinds.filter((k) => cardGroup(k) === group).map((k) => [k, odds.cards[k].chance])), rng));
-    const more = (left.get(kind) ?? 0) - 1;
-    if (more > 0) left.set(kind, more);
-    else left.delete(kind);
-    const { min, max } = CARDS.kinds[kind];
-    cards.push({ kind, count: rng.int(min, max) });
+    const more = /** @type {{cards: number, counts: Map<number, number>}} */ (left.get(kind));
+    const count = rng.pick([...more.counts.keys()]);
+    cards.push({ kind, count });
+    const same = (more.counts.get(count) ?? 0) - 1;
+    if (same > 0) more.counts.set(count, same);
+    else more.counts.delete(count);
+    more.cards--;
+    if (more.cards <= 0 || !more.counts.size) left.delete(kind);
   }
   return cards;
 }

@@ -11,7 +11,7 @@ import { createCardView } from '/src/ui/card-view.js';
 import { createOddsPanel } from './odds-panel.js';
 
 const KEY = 'card-preview';
-const settings = { language: 'en', locked: [], draft: null, perPlayer: CARDS.perPlayer, players: MATCH.maxCrabs, seed: 1, taken: false, view: 'all', zoom: 1.5, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+const settings = { language: 'en', locked: [], open: [], draft: null, perPlayer: CARDS.perPlayer, players: MATCH.maxCrabs, seed: 1, taken: false, view: 'all', zoom: 1.5, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
 const $ = (id) => document.getElementById(id);
 const i18n = await createI18n({ storage: { get: (key, fallback) => settings[key] ?? fallback, set: (key, value) => void (settings[key] = value) } });
 
@@ -19,6 +19,7 @@ const panel = createOddsPanel($('odds'), {
   t: i18n.t,
   draft: settings.draft,
   locked: settings.locked,
+  open: settings.open,
   onChange: () => (Object.assign(settings, panel.state()), render())
 });
 

@@ -8,8 +8,11 @@ import { TENTHS } from '../core/percentages.js';
 
 /**
  * Percentages with one decimal: the groups add up to 100, and so do the cards of each group.
- * max: most times the card comes in one deal; null: no limit.
- * @typedef {{groups: Record<string, number>, cards: Record<string, {chance: number, max: number | null}>}} CardOdds
+ * max: most times the card comes in one deal, whatever its number of items; null: no limit.
+ * maxByCount: most times it comes with each number of items ({3: 1}: once at most with 3); the
+ * numbers that are not there have no limit of their own.
+ * @typedef {{chance: number, max: number | null, maxByCount: Record<string, number>}} CardOdd
+ * @typedef {{groups: Record<string, number>, cards: Record<string, CardOdd>}} CardOdds
  */
 
 /** @param {any} value @param {string} where @returns {number} */
@@ -31,6 +34,20 @@ function checkKeys(value, keys, where) {
   if (wrong) throw new Error(`card odds: "${wrong}" is ${keys.includes(wrong) ? 'missing from' : 'unknown in'} ${where}`);
 }
 
+const isMax = (/** @type {unknown} */ v) => Number.isInteger(v) && Number(v) >= 1;
+
+/** Every number of items a card can have. @param {string} kind @returns {number[]} */
+export function countsOf(kind) {
+  const { max, min } = CARDS.kinds[/** @type {keyof typeof CARDS.kinds} */ (kind)];
+  return Array.from({ length: max - min + 1 }, (_, i) => min + i);
+}
+
+/** Most cards of a kind in one deal, with both maximums counted (Infinity: no limit). @param {CardOdds} odds @param {string} kind */
+export function mostOf(odds, kind) {
+  const { max, maxByCount } = odds.cards[kind];
+  return Math.min(max ?? Infinity, countsOf(kind).reduce((sum, n) => sum + (maxByCount[n] ?? Infinity), 0));
+}
+
 /** Check odds from a file or the editor; throws a clear message if they are not valid. @param {any} data @returns {CardOdds} */
 export function normalizeCardOdds(data) {
   const kinds = Object.entries(CARDS.kinds);
@@ -41,9 +58,13 @@ export function normalizeCardOdds(data) {
   const odds = { groups: {}, cards: {} };
   for (const group of groups) odds.groups[group] = percent(data.groups[group], group);
   for (const [kind] of kinds) {
-    const max = data.cards[kind]?.max;
-    if (max !== null && !(Number.isInteger(max) && max >= 1)) throw new Error(`card odds: the max of ${kind} must be a whole number from 1, or null for no limit`);
-    odds.cards[kind] = { chance: percent(data.cards[kind].chance, kind), max };
+    const { max, maxByCount = {} } = data.cards[kind] ?? {};
+    if (max !== null && !isMax(max)) throw new Error(`card odds: the max of ${kind} must be a whole number from 1, or null for no limit`);
+    for (const [count, most] of Object.entries(maxByCount)) {
+      if (!countsOf(kind).includes(Number(count))) throw new Error(`card odds: ${kind} never has ${count} items`);
+      if (!isMax(most)) throw new Error(`card odds: the max of ${kind} with ${count} items must be a whole number from 1`);
+    }
+    odds.cards[kind] = { chance: percent(data.cards[kind].chance, kind), max, maxByCount: { ...maxByCount } };
   }
   checkTotal(Object.values(odds.groups), 'the groups');
   for (const group of groups) checkTotal(kinds.filter(([, k]) => k.group === group).map(([kind]) => odds.cards[kind].chance), `the ${group} cards`);
@@ -52,9 +73,9 @@ export function normalizeCardOdds(data) {
 
 /** The text of the file: one card per line. @param {CardOdds} odds */
 export function formatCardOdds({ groups, cards }) {
-  const list = (/** @type {Record<string, number>} */ o) => Object.entries(o).map(([k, v]) => `"${k}": ${v}`).join(', ');
-  const lines = Object.entries(cards).map(([kind, { chance, max }]) => `    "${kind}": { "chance": ${chance}, "max": ${max} }`);
-  return `{\n  "groups": { ${list(groups)} },\n  "cards": {\n${lines.join(',\n')}\n  }\n}\n`;
+  const list = (/** @type {Record<string, number>} */ o) => (Object.keys(o).length ? `{ ${Object.entries(o).map(([k, v]) => `"${k}": ${v}`).join(', ')} }` : '{}');
+  const lines = Object.entries(cards).map(([kind, { chance, max, maxByCount }]) => `    "${kind}": { "chance": ${chance}, "max": ${max}, "maxByCount": ${list(maxByCount)} }`);
+  return `{\n  "groups": ${list(groups)},\n  "cards": {\n${lines.join(',\n')}\n  }\n}\n`;
 }
 
 /** The odds of every match (checked at load: a broken file fails right away, clearly). */

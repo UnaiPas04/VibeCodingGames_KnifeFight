@@ -1,17 +1,17 @@
 {
-  "groups": { "food": 30, "punishment": 30, "upgrade": 40 },
+  "groups": { "food": 35, "punishment": 25, "upgrade": 40 },
   "cards": {
-    "anchor": { "chance": 12.5, "max": 1 },
-    "bubble": { "chance": 12.5, "max": 1 },
-    "chains": { "chance": 30, "max": 1 },
-    "cyan-knife": { "chance": 12.5, "max": null },
-    "golden-claw": { "chance": 12.5, "max": null },
-    "golden-krill": { "chance": 12.5, "max": 1 },
-    "green-knife": { "chance": 12.5, "max": null },
-    "green-krill": { "chance": 100, "max": null },
-    "red-claw": { "chance": 12.5, "max": null },
-    "red-knife": { "chance": 12.5, "max": null },
-    "rotten-krill": { "chance": 40, "max": null },
-    "target": { "chance": 30, "max": 1 }
+    "anchor": { "chance": 12.5, "max": 2, "maxByCount": {} },
+    "bubble": { "chance": 12.5, "max": 2, "maxByCount": {} },
+    "chains": { "chance": 30, "max": 1, "maxByCount": {} },
+    "cyan-knife": { "chance": 12.5, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
+    "golden-claw": { "chance": 12.5, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
+    "golden-krill": { "chance": 12.5, "max": 2, "maxByCount": {} },
+    "green-knife": { "chance": 12.5, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
+    "green-krill": { "chance": 100, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
+    "red-claw": { "chance": 12.5, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
+    "red-knife": { "chance": 12.5, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
+    "rotten-krill": { "chance": 40, "max": 4, "maxByCount": { "2": 1, "3": 1, "4": 1, "5": 1 } },
+    "target": { "chance": 30, "max": 2, "maxByCount": {} }
   }
 }
