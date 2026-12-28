@@ -14,7 +14,20 @@
       .toolbar h1 { margin: 0; font-size: 18px; color: var(--accent); }
       .toolbar label { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 14px; }
       .toolbar button { width: auto; margin: 0; padding: 5px 12px; font-size: 14px; }
-      #cards { transform-origin: top left; }
+      .page { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+      #cards { flex: 1 1 420px; min-width: 0; transform-origin: top left; }
+      #odds { flex: 0 1 520px; margin-top: 18px; padding: 14px; border-radius: var(--radius); background: var(--panel-solid); text-align: left; }
+      .odds-row { display: grid; grid-template-columns: 116px 18px minmax(60px, 1fr) 68px 56px 56px; align-items: center; gap: 10px; padding: 2px 0; font-size: 13px; }
+      .odds-row.group { margin-top: 12px; font-size: 15px; }
+      .odds-row.titles { color: var(--muted); font-size: 12px; }
+      .odds-row input { width: 100%; margin: 0; padding: 3px 5px; }
+      .odds-row input[type='range'] { padding: 0; accent-color: currentcolor; }
+      .odds-row input:disabled { opacity: 0.45; }
+      .odds-row output { text-align: right; font-family: var(--mono); }
+      #odds .hint { font-size: 12px; margin-top: 10px; }
+      .odds-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+      .odds-actions .hint { margin: 0 !important; }
+      .odds-actions button:disabled { opacity: 0.4; cursor: default; }
       #cards h2 { margin: 26px 0 14px; font-size: 16px; }
       #cards .card-picker { position: static; justify-content: flex-start; align-content: flex-start; margin-bottom: 18px; }
       #cards .deal { justify-content: center; max-width: 960px; }
@@ -30,12 +43,17 @@
         </select>
       </label>
       <label id="players-label">Players <input id="players" type="range" min="2" /> <output id="players-value"></output></label>
+      <label>Cards each <select id="perPlayer"></select></label>
+      <output id="count"></output>
       <button id="again">Deal again</button>
       <label>Language <select id="language"></select></label>
       <label>Zoom <input id="zoom" type="range" min="0.5" max="3" step="0.25" /> <output id="zoom-value"></output></label>
       <label><input id="taken" type="checkbox" /> Taken</label>
     </header>
-    <main id="cards"></main>
+    <div class="page">
+      <section id="odds" aria-label="Card odds"></section>
+      <main id="cards"></main>
+    </div>
     <script type="module" src="./preview.js"></script>
   </body>
 </html>

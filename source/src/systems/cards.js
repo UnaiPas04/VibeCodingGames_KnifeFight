@@ -5,6 +5,7 @@
 
 import { CARDS, CRAB } from '../config.js';
 import { healCrab } from '../entities/crab.js';
+import { CARD_ODDS } from './card-odds.js';
 
 /** @typedef {keyof typeof CARDS.kinds} CardKind */
 /** @typedef {keyof typeof CARDS.groups} CardGroup */
@@ -38,30 +39,36 @@ export function isCard(card) {
   return Number.isInteger(card.count) && card.count >= min && card.count <= max;
 }
 
-/** Is there one card of this kind at most in a deal? Those that show a single item: the one-round ones and the golden krill. @param {CardKind} kind */
-export const isUnique = (kind) => CARDS.kinds[kind].max === 1;
+/** One of the keys at random, each as likely as its weight. @param {Map<string, number>} weights @param {import('../core/rng.js').Rng} rng */
+function pickWeighted(weights, rng) {
+  let roll = rng.next() * [...weights.values()].reduce((sum, w) => sum + w, 0);
+  const keys = [...weights.keys()];
+  return keys.find((k) => (roll -= weights.get(k) ?? 0) < 0) ?? keys[keys.length - 1];
+}
 
 /**
- * Deal n cards. Each one's group by CARDS.groups chances (among the groups with kinds left), then
- * any kind of that group, with any number of items it can have. Kinds may repeat, but the unique ones.
+ * Deal n cards. Each one's group by its chance (among the groups with kinds left), then a kind of
+ * that group by its own, with any number of items it can have. A kind comes at most its max times;
+ * if the maximums do not allow n cards, once all are used up they start again.
  * @param {number} n
  * @param {import('../core/rng.js').Rng} rng
+ * @param {import('./card-odds.js').CardOdds} [odds]
  * @returns {Card[]}
  */
-export function dealCards(n, rng) {
-  /** @type {Record<string, CardKind[]>} Kinds that can still be dealt, by group. */
-  const pool = {};
-  for (const kind of CARD_KINDS) (pool[cardGroup(kind)] ??= []).push(kind);
+export function dealCards(n, rng, odds = CARD_ODDS) {
+  const possible = CARD_KINDS.filter((kind) => odds.groups[cardGroup(kind)] > 0 && odds.cards[kind].chance > 0);
+  /** @type {Map<CardKind, number>} How many more of each kind can be dealt. */
+  const left = new Map();
   /** @type {Card[]} */
   const cards = [];
   while (cards.length < n) {
-    const groups = /** @type {CardGroup[]} */ (Object.keys(pool).filter((g) => pool[g].length));
-    const total = groups.reduce((sum, g) => sum + CARDS.groups[g].chance, 0);
-    let roll = rng.next() * total;
-    const group = groups.find((g) => (roll -= CARDS.groups[g].chance) < 0) ?? groups[groups.length - 1];
-    const list = pool[group];
-    const kind = rng.pick(list);
-    if (isUnique(kind)) list.splice(list.indexOf(kind), 1);
+    if (!left.size) for (const kind of possible) left.set(kind, odds.cards[kind].max ?? Infinity);
+    const kinds = [...left.keys()];
+    const group = pickWeighted(new Map(kinds.map((k) => [cardGroup(k), odds.groups[cardGroup(k)]])), rng);
+    const kind = /** @type {CardKind} */ (pickWeighted(new Map(kinds.filter((k) => cardGroup(k) === group).map((k) => [k, odds.cards[k].chance])), rng));
+    const more = (left.get(kind) ?? 0) - 1;
+    if (more > 0) left.set(kind, more);
+    else left.delete(kind);
     const { min, max } = CARDS.kinds[kind];
     cards.push({ kind, count: rng.int(min, max) });
   }

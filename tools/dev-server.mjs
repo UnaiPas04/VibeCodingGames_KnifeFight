@@ -6,12 +6,15 @@
 // - If the port is already serving this game, it reports the URL and exits instead of failing.
 //
 // - --mount <folder>: also serves a tool page from outside the root, at /__tool/ (and / opens it).
+//   If the folder has a save.js, what the page posts to /__tool/save goes to its save(data).
 //
 // Usage: node tools/dev-server.mjs [--port 5180] [--root source] [--mount folder] [--no-live]
 
 import { createReadStream, existsSync, statSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { readBody, sendJson } from './editor-server.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -24,6 +27,8 @@ const HOST = '127.0.0.1';
 const ROOT = resolve(option('root', 'source'));
 const MOUNT = option('mount', '') && resolve(option('mount', ''));
 const MOUNT_URL = '/__tool/';
+const SAVER = MOUNT && existsSync(join(MOUNT, 'save.js')) ? await import(pathToFileURL(join(MOUNT, 'save.js')).href) : null;
+const MAX_SAVE = 256 * 1024; // bytes a tool can post
 const LIVE = !args.includes('--no-live');
 const MARKER = 'x-web-2d-games-dev';
 
@@ -74,6 +79,14 @@ const server = createServer((req, res) => {
     res.write(': connected\n\n');
     clients.add(res);
     req.on('close', () => clients.delete(res));
+    return;
+  }
+
+  if (SAVER && req.method === 'POST' && url.pathname === `${MOUNT_URL}save`) {
+    readBody(req, MAX_SAVE)
+      .then((body) => SAVER.save(JSON.parse(body)))
+      .then(() => sendJson(res, 200, { saved: true }))
+      .catch((err) => sendJson(res, 400, { error: err.message }));
     return;
   }
 

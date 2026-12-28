@@ -26,7 +26,6 @@ import {
   isDealDone,
   isPickOrder,
   isRevealed,
-  isUnique,
   layoutOrder,
   pickCard,
   pickOrder,
@@ -36,9 +35,20 @@ import {
   turnShare,
   turnTimeLeft
 } from '../source/src/systems/cards.js';
+import { CARD_ODDS, formatCardOdds, normalizeCardOdds } from '../source/src/systems/card-odds.js';
 import { createMatch, endTrial, followMatch, pickMatchCard, startCards, startTrial, stepMatch } from '../source/src/systems/match.js';
 
 const DT = 1 / 60;
+/** Odds of these tests: every card can come. The game's own are data that changes with every retune (npm run cards). @param {Record<string, number | null>} [max] Limits. */
+const someOdds = (max = {}) => {
+  /** @type {Record<string, {chance: number, max: number | null}>} */
+  const cards = {};
+  for (const group of Object.keys(CARDS.groups)) {
+    const kinds = CARD_KINDS.filter((k) => cardGroup(k) === group);
+    kinds.forEach((k, i) => (cards[k] = { chance: i ? 5 : 100 - 5 * (kinds.length - 1), max: max[k] ?? null }));
+  }
+  return normalizeCardOdds({ groups: { food: 50, punishment: 20, upgrade: 30 }, cards });
+};
 const key = (/** @type {{kind: string, count: number}} */ c) => `${c.kind}:${c.count}`;
 const crab = () => createCrab({ id: 0, color: '#fff', x: 0, y: 0 });
 /** @param {number} humans @param {number} bots */
@@ -50,8 +60,8 @@ const lineup = (humans, bots) => [
 test('cards: a deal has one card per player, with any number of items', () => {
   const rng = createRng(3);
   const counts = new Set();
-  for (let i = 0; i < 200; i++) {
-    const cards = dealCards(MATCH.maxCrabs, rng);
+  for (let i = 0; i < 1000; i++) {
+    const cards = dealCards(MATCH.maxCrabs, rng, someOdds());
     assert.equal(cards.length, MATCH.maxCrabs, 'a full room');
     assert.ok(cards.every(isCard));
     for (const c of cards) counts.add(key(c));
@@ -60,14 +70,16 @@ test('cards: a deal has one card per player, with any number of items', () => {
   assert.equal(counts.size, all, 'every number of items shows up');
 });
 
-test('cards: group odds follow CARDS.groups', () => {
+test('cards: a card comes as often as its group chance times its own chance', () => {
   const rng = createRng(9);
+  const odds = someOdds();
   /** @type {Record<string, number>} */
-  const seen = { food: 0, punishment: 0, upgrade: 0 };
+  const seen = Object.fromEntries(CARD_KINDS.map((k) => [k, 0]));
   const N = 20000;
-  for (let i = 0; i < N; i++) seen[cardGroup(dealCards(1, rng)[0].kind)]++;
-  for (const [group, { chance }] of Object.entries(CARDS.groups)) {
-    assert.ok(Math.abs(seen[group] / N - chance) < 0.02, `${group}: ${seen[group] / N} vs ${chance}`);
+  for (let i = 0; i < N; i++) seen[dealCards(1, rng, odds)[0].kind]++;
+  for (const kind of CARD_KINDS) {
+    const chance = (odds.groups[cardGroup(kind)] / 100) * (odds.cards[kind].chance / 100);
+    assert.ok(Math.abs(seen[kind] / N - chance) < 0.015, `${kind}: ${seen[kind] / N} vs ${chance}`);
   }
 });
 
@@ -354,18 +366,51 @@ test('the end of a turn counts down 3, 2, 1 and the time bar empties', () => {
   assert.equal(turnCountdown(deal), null, 'every card is taken');
 });
 
-test('cards: those with a single item come once at most in a deal, even in the largest one; the others repeat', () => {
-  const unique = CARD_KINDS.filter(isUnique);
-  assert.deepEqual(unique, ['anchor', 'bubble', 'chains', 'golden-krill', 'target'], 'the one-round ones and the golden krill');
+test('cards: a card comes at most its max times in a deal; those with no max repeat freely', () => {
+  const odds = someOdds({ anchor: 1, 'green-krill': 2, target: 3 });
   const total = MATCH.maxCrabs * Math.max(...CARDS.perPlayerOptions);
-  const repeated = new Set();
+  /** @type {Record<string, number>} */
+  const most = {};
   const rng = createRng(1);
-  for (let i = 0; i < 200; i++) {
-    const kinds = dealCards(total, rng).map((c) => c.kind);
+  for (let i = 0; i < 300; i++) {
+    const kinds = dealCards(total, rng, odds).map((c) => c.kind);
     assert.equal(kinds.length, total);
-    for (const kind of CARD_KINDS) if (kinds.filter((k) => k === kind).length > 1) repeated.add(kind);
+    for (const kind of CARD_KINDS) most[kind] = Math.max(most[kind] ?? 0, kinds.filter((k) => k === kind).length);
   }
-  assert.deepEqual([...repeated].sort(), CARD_KINDS.filter((k) => !isUnique(k)));
+  assert.deepEqual([most.anchor, most['green-krill'], most.target], [1, 2, 3]);
+  assert.ok(most['red-knife'] > 3 && most.chains > 3);
+});
+
+test('cards: when the maximums do not allow the whole deal, they start again once all are used up', () => {
+  const odds = someOdds(Object.fromEntries(CARD_KINDS.map((k) => [k, 1])));
+  const kinds = dealCards(CARD_KINDS.length * 2, createRng(1), odds).map((c) => c.kind);
+  for (const half of [kinds.slice(0, CARD_KINDS.length), kinds.slice(CARD_KINDS.length)]) assert.deepEqual([...half].sort(), [...CARD_KINDS].sort());
+});
+
+test('cards: a card or a group at 0% never comes, not even when the rest are used up', () => {
+  const odds = someOdds({ 'green-krill': 1, 'rotten-krill': 1 });
+  Object.assign(odds.groups, { food: 50, punishment: 50, upgrade: 0 });
+  for (const k of CARD_KINDS) if (cardGroup(k) === 'punishment') odds.cards[k].chance = k === 'rotten-krill' ? 100 : 0;
+  const kinds = new Set(dealCards(30, createRng(1), normalizeCardOdds(odds)).map((c) => c.kind));
+  assert.deepEqual([...kinds].sort(), ['green-krill', 'rotten-krill']);
+});
+
+test('card odds: the ones of the game are valid and saved as the card preview saves them; wrong ones fail clearly', () => {
+  const text = readFileSync(new URL('../source/assets/data/cards.json', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(text, formatCardOdds(CARD_ODDS));
+  /** @param {(odds: any) => void} change @param {RegExp} message */
+  const bad = (change, message) => {
+    const odds = someOdds();
+    change(odds);
+    assert.throws(() => normalizeCardOdds(odds), message);
+  };
+  bad((o) => (o.groups.food = 60), /the groups add up to 110%/);
+  bad((o) => (o.cards.anchor.chance += 1), /the upgrade cards add up to 101%/);
+  bad((o) => (o.cards.anchor.chance = -1), /anchor needs a percentage/);
+  bad((o) => (o.cards.anchor.max = 0), /max of anchor/);
+  bad((o) => delete o.cards.anchor, /"anchor" is missing/);
+  bad((o) => (o.cards.squid = { chance: 0, max: null }), /"squid" is unknown/);
+  assert.throws(() => normalizeCardOdds(null), /"groups" is missing/);
 });
 
 test('cards: several per player: rounds in ranking order; taken cards go to the end as they are taken', () => {

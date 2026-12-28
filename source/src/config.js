@@ -1,5 +1,6 @@
 // Every tunable value lives here, so a retune is a one-line change.
 // The crab color palette is data: source/assets/data/palette.json (edit it with npm run palette).
+// So are the odds of the cards: source/assets/data/cards.json (npm run cards).
 // Rule: exported constants, and the keys inside each of them, in alphabetical order
 // (tests/config.test.js checks it).
 
@@ -128,9 +129,10 @@ export const BOT_LEVELS = {
 };
 
 /**
- * Phase C: after each trial ranking, 1 to 3 cards per player are dealt (one at most of each
- * kind with a single item, max 1; the others may repeat); players pick one at a time in ranking order, as many rounds as cards each, and the last pick is
- * the card nobody took. Bots pick at random.
+ * Phase C: after each trial ranking, 1 to 3 cards per player are dealt; players pick one at a time
+ * in ranking order, as many rounds as cards each, and the last pick is the card nobody took. Bots
+ * pick at random. How likely each card is, and how many times it may come in a deal, is data:
+ * assets/data/cards.json (edit it with npm run cards).
  * kinds: each card's group, how many items it can show (min-max, drawn per card), what one item
  * does (per), its color, and how long it lasts as the card tells it (instant, permanent or round:
  * until the next trial; the effects themselves are in systems/cards.js).
@@ -161,9 +163,9 @@ export const CARDS = {
   face: '#1b1b2a', // the front of the cards drawn on a canvas (the tutorial's and the pairs trial's; the HTML ones: --panel-solid), and the base of their back
   flip: { gap: 0.1, start: 0.4, time: 0.3 }, // the pick starts with the cards face down: after `start` s they turn over, one every `gap` s, each in `time` s; then the first turn starts
   groups: {
-    food: { border: '#6ee07a', chance: 0.3 }, // border color, and chance of each card being of this group
-    punishment: { border: '#b1b8c5', chance: 0.3 },
-    upgrade: { border: '#ffd166', chance: 0.4 }
+    food: { border: '#6ee07a' }, // border color
+    punishment: { border: '#b1b8c5' },
+    upgrade: { border: '#ffd166' }
   },
   hover: { maxScale: 1.6, scale: 1.12, time: 0.12 }, // the card under the pointer (prize cards and the pairs trial) grows this much, in this many seconds; prize cards made smaller to fit grow more, up to maxScale
   kinds: {
