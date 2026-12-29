@@ -157,7 +157,7 @@ export const CARDS = {
     shares: { border: 2, bottom: 0.1, disc: 0.08, frame: 0.45, pattern: 0.3, top: 0.26 }, // dark like the front of the cards, with scales: how much of its color each part has over `face`; the border (in pixels) and the "?" have all of it
     width: 46
   },
-  botWaitMax: 1.6, // bots pick a random card after a random wait, in seconds
+  botWaitMax: 1.6, // bots pick a random card (a punishment only if nothing else is left) after a random wait, in seconds
   botWaitMin: 0.7,
   doneTime: 2.5, // seconds the picked cards stay on screen before combat resumes
   face: '#1b1b2a', // the front of the cards drawn on a canvas (the tutorial's and the pairs trial's; the HTML ones: --panel-solid), and the base of their back
@@ -183,11 +183,11 @@ export const CARDS = {
     target: { color: '#b1b8c5', group: 'punishment', lasts: 'round', max: 1, min: 1, per: 0.25 } // share of extra damage taken until the next trial (of what the bubble shield lets through: with both, 0.5 x 1.25 = 62.5%)
   },
   maxCopies: 99, // most copies of a card in its pile
-  moveTime: 0.3, // seconds the cards take to slide when a taken one goes to the end
   perPlayer: 1, // cards each player picks, unless the room admin picks another of perPlayerOptions
   perPlayerOptions: [1, 2, 3],
   pickTime: 10, // seconds each player has to pick; then a random card is picked for them
-  urgentTime: 3 // your last seconds to pick: a big 3, 2, 1 and the time bar blinks in red
+  takenAlpha: 0.45, // a taken card stays in its place, this see-through
+  urgentTime: 3 // your last seconds to pick: a big 3, 2, 1 and the time bar blinks in orange
 };
 
 /** Mouse controls that are not plain buttons. */
@@ -488,8 +488,8 @@ export const TRIALS = {
     // A board of 8 face-down cards, 4 krill colors twice each: flip two, equal ones go away and give
     // a golden krill (it flies from between them to the krill row).
     botMatch: { easy: 0.35, hard: 0.7, normal: 0.5, static: 0.3, unarmed: 0.3 }, // bots: chance that their two flips are a pair
-    botWaitMax: 1.1, // bots: seconds between two turns, between min and max
-    botWaitMin: 0.5,
+    botWaitMax: 1.65, // bots: seconds between two turns, between min and max
+    botWaitMin: 0.75,
     card: { gap: 8, h: 66, w: 46, x: 225, y: 190 }, // 4 columns, 2 rows, around (x, y)
     colors: ['#ff6b6b', '#4dabf7', '#69db7c', '#ffd166'], // krill colors, two cards of each
     foundColor: '#7ddc7a', // ring around a pair just found, while it shows

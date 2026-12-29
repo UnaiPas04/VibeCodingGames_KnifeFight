@@ -1047,9 +1047,9 @@ button[aria-disabled='true'] {
   opacity: 1;
 }
 
-/* Taken: see-through, with a ring in the color of who took it (and a badge with their place). */
+/* Taken: see-through in its place, with a ring in the color of who took it (and a badge with their place). */
 .card-picker .card.taken {
-  opacity: 0.65;
+  opacity: var(--taken-alpha);
   outline: 3px solid var(--player);
   outline-offset: 2px;
 }

@@ -1,4 +1,4 @@
-// Draws a match, whatever phase it is in: the combat live, the trial, and deep water behind the ranking
+// Draws a match, whatever phase it is in: the combat live in a still sea, the trial, and deep water behind the ranking
 // and the card pick. During the pick the paused arena is on a map (ui/arena-map.js): a kept picture,
 // painted again only when something in it changes: a health bar still moving, a card that heals, a
 // player who leaves. Reads match data, never changes it.
@@ -6,6 +6,7 @@
 import { ARENA, TRIALS, VIEW } from '../config.js';
 import { openSea } from './deep-sea.js';
 import { drawWorld } from './play-render.js';
+import { drawStillSea } from './still-sea.js';
 import { drawTrial } from './trial-render.js';
 
 /** Everything the paused arena looks like depends on, as text. @param {import('../systems/world.js').World} world @param {import('./play-render.js').Effects} effects */
@@ -37,7 +38,7 @@ export function createMatchPainter({ paint = drawWorld } = {}) {
     map.width = map.height = side; // also clears it
     const ctx = /** @type {CanvasRenderingContext2D} */ (map.getContext('2d'));
     ctx.setTransform(unit, 0, 0, unit, (REACH - ARENA.x) * unit, (REACH - ARENA.y) * unit);
-    paint(ctx, match.world, effects, selfId, false);
+    paint(ctx, match.world, effects, selfId);
     taken = { map, match, look: now, clock: match.clock };
   }
 
@@ -52,7 +53,11 @@ export function createMatchPainter({ paint = drawWorld } = {}) {
      * @param {HTMLCanvasElement | null} [map] Card pick: the canvas the arena goes on.
      */
     draw(ctx, match, effects, selfId, t, pointer = null, map = null) {
-      if (match.phase === 'combat') return drawWorld(ctx, match.world, effects, selfId);
+      if (match.phase === 'combat') {
+        drawStillSea(ctx);
+        paint(ctx, match.world, effects, selfId);
+        return;
+      }
       const trialTime = match.trial?.time ?? 0;
       // The ranking goes on from the water of the trial.
       openSea(ctx, match.phase === 'trial' ? trialTime : match.phase === 'ranking' ? trialTime + match.clock : match.clock);

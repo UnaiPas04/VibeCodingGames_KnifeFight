@@ -274,6 +274,8 @@ function drawArena() {
   world.tide = tide;
   world.time = time;
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, (SIDE / 2 - ARENA.y) * SCALE);
+  ctx.fillStyle = VIEW.background;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   drawWorld(ctx, world, effects, -1);
 }
 

@@ -9,6 +9,7 @@ import { drawPrizeBack } from '../scenes/card-back.js';
 import { CRAB_SHAPES, drawCrabArt } from '../scenes/crab-art.js';
 import { smallSea } from '../scenes/deep-sea.js';
 import { drawBasin, drawIsland } from '../scenes/island-art.js';
+import { drawSmallStillSea } from '../scenes/still-sea.js';
 import { drawTrial } from '../scenes/trial-render.js';
 import { drawKrill } from '../scenes/trials/kit.js';
 import { cardFlip, cardGroup } from '../systems/cards.js';
@@ -69,10 +70,9 @@ export function createDemoPainter(t) {
     draw(ctx, demo) {
       const frame = demoFrame(demo);
       const cam = frame.camera;
-      if (demo.kind === 'combat') {
-        ctx.fillStyle = VIEW.background;
-        ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-      } else smallSea(ctx, clock); // as in a match, and still while the camera is somewhere else
+      // As in a match, and in its place while the camera is somewhere else.
+      if (demo.kind === 'combat') drawSmallStillSea(ctx);
+      else smallSea(ctx, clock);
       ctx.save();
       ctx.translate(VIEW.width / 2, VIEW.height / 2);
       ctx.scale(cam.zoom, cam.zoom);
@@ -247,6 +247,7 @@ function drawCards(ctx, demo, artOf, t) {
     ctx.translate(x, 0);
     ctx.scale(Math.max(flip.width, 0.001), 1);
     ctx.translate(-x, 0);
+    if (demo.picks[i] !== null) ctx.globalAlpha = CARDS.takenAlpha;
     if (flip.up) drawCard(ctx, { card, x, y, w, h }, artOf, t);
     else drawPrizeBack(ctx, { x: left - 1, y: top - 1, w: w + 2, h: h + 2 }, 6, cardGroup(/** @type {import('../systems/cards.js').CardKind} */ (card.kind))); // the front's border is half outside too
     ctx.restore();

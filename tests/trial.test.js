@@ -556,6 +556,18 @@ test('current: solo bots take about 15 s (50% longer than when they ignored the 
   for (const bot of bots) assert.ok(total[bot] / runs > 13 && total[bot] / runs < 18.5, `${bot}: ${(total[bot] / runs).toFixed(1)} s`);
 });
 
+test('pairs: solo bots take about 8 s (50% longer than when the trial became one board)', () => {
+  const runs = 200;
+  let total = 0;
+  for (let seed = 1; seed <= runs; seed++) {
+    const trial = createTrial('pairs', [{ id: 0, bot: 'normal' }], seed);
+    const rng = createRng(seed);
+    while (trial.time < TRIALS.maxTime && trial.players[0].doneAt === null) stepTrial(trial, DT, rng);
+    total += trial.players[0].doneAt ?? TRIALS.maxTime;
+  }
+  assert.ok(total / runs > 7.2 && total / runs < 9.5, `${(total / runs).toFixed(1)} s`); // before: 5.6 s
+});
+
 test('current: bot routes go around the urchins, and a failing attempt ends touching one', () => {
   // Bug: bots were drawn walking straight through the urchins.
   const touch = TRIALS.current.urchinRadius + TRIALS.current.crabRadius;

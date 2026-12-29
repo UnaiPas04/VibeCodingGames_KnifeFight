@@ -8,7 +8,7 @@ import { createRng } from '/src/core/rng.js';
 import { LANGUAGES, createI18n } from '/src/i18n/i18n.js';
 import { fullPile } from '/src/systems/card-piles.js';
 import { CARD_KINDS, cardGroup, createPiles, dealCards } from '/src/systems/cards.js';
-import { createCardView } from '/src/ui/card-view.js';
+import { createCardView, markTaken } from '/src/ui/card-view.js';
 import { createPilesPanel } from './piles-panel.js';
 
 const KEY = 'card-preview';
@@ -27,7 +27,11 @@ const panel = createPilesPanel($('piles'), {
 function row(cards, className = '') {
   const el = document.createElement('div');
   el.className = `card-picker ${className}`;
-  el.append(...cards.map((card, i) => createCardView(i18n.t, card, settings.taken ? { place: i + 1, color: CRAB_COLORS[i % CRAB_COLORS.length] } : null)));
+  cards.forEach((card, i) => {
+    const button = createCardView(i18n.t, card);
+    if (settings.taken) markTaken(button, { place: i + 1, color: CRAB_COLORS[i % CRAB_COLORS.length] });
+    el.append(button);
+  });
   return el;
 }
 

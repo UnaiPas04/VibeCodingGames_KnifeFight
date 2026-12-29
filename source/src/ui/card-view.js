@@ -1,5 +1,5 @@
 // One card as HTML: its group, picture, effect and how long it lasts, from top to bottom, a border in its group's color, and,
-// once taken, a ring and a badge with the place of who took it. Used by the card pick
+// once taken, see-through with a ring and a badge with the place of who took it. Used by the card pick
 // (ui/card-picker.js) and the card preview tool (npm run cards). Styles: .card-picker in style.css.
 
 import { CARDS } from '../config.js';
@@ -48,9 +48,8 @@ function picture(card) {
 /**
  * @param {Translate} t
  * @param {import('../systems/cards.js').Card} card
- * @param {{place: number, color: string} | null} taken Who took it: their ranking place and color.
  */
-export function createCardView(t, card, taken) {
+export function createCardView(t, card) {
   const group = cardGroup(card.kind);
   const { effect, lasts } = cardTexts(t, card);
   const button = document.createElement('button');
@@ -60,12 +59,16 @@ export function createCardView(t, card, taken) {
   button.style.setProperty('--hover-time', `${CARDS.hover.time}s`);
   button.setAttribute('aria-label', `${cardName(t, card)}: ${effect}. ${lasts}`); // screen readers cannot see the picture
   button.append(text('group', t(`card.group.${group}`)), picture(card), text('effect', effect), text('lasts', lasts));
-  if (taken) {
-    button.classList.add('taken');
-    button.style.setProperty('--player', taken.color);
-    button.append(text('by', String(taken.place)));
-  }
   return button;
+}
+
+/** Mark a card as taken, where it is. @param {HTMLElement} button A createCardView. @param {{place: number, color: string}} by Who took it: their ranking place and color. */
+export function markTaken(button, { color, place }) {
+  if (button.classList.contains('taken')) return;
+  button.classList.add('taken');
+  button.style.setProperty('--player', color);
+  button.style.setProperty('--taken-alpha', String(CARDS.takenAlpha));
+  button.append(text('by', String(place)));
 }
 
 /**

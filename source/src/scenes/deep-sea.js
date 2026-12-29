@@ -1,12 +1,12 @@
 // Deep water with weeds, a simpler version of the sea behind the menus: behind the trials, and around
-// the arena in the card pick. It fills the window: what does not fit in the game's 16:9 canvas is
-// drawn around it by scenes/surround.js, from what this module says was shown (takeOpenSea).
+// the arena in the card pick. It fills the window (scenes/window-sea.js).
 
-import { SCENERY, VIEW } from '../config.js';
+import { SCENERY } from '../config.js';
 import { mixHex } from '../core/color.js';
 import { createRng } from '../core/rng.js';
 import { drawWeed } from './sea-weed.js';
 import { TAU, disc, vertical } from './trials/shapes.js';
+import { VIEW_BOX, seaBox, showSea } from './window-sea.js';
 
 const { deep, waterDeep } = SCENERY.colors;
 /** Colors: the two strips of floor, back to front, the light, and the water from top to bottom. */
@@ -20,7 +20,7 @@ const FLOORS = [
 const MAX_PLANTED = 6;
 const BUBBLES = 9;
 
-/** @typedef {{x: number, y: number, w: number, h: number}} Box Its middle, and half its width and height. */
+/** @typedef {Readonly<import('./window-sea.js').Box>} Box */
 
 /** The weeds of each scene, planted once. @type {Map<string, (import('./sea-life.js').Weed)[][]>} */
 const planted = new Map();
@@ -80,28 +80,12 @@ function deepSea(ctx, box, t) {
   }
 }
 
-/** The window, in the game's units around the middle of its view: at least the view itself. */
-let extent = { h: VIEW.height / 2, w: VIEW.width / 2 };
-/** When the sea drawn since the last takeOpenSea was at. @type {number | null} */
-let shown = null;
-
-/** How much of the sea the window shows. @param {number} width @param {number} height In the game's units. */
-export function setSeaExtent(width, height) {
-  extent = { h: Math.max(VIEW.height, Math.round(height)) / 2, w: Math.max(VIEW.width, Math.round(width)) / 2 };
-}
-
 /** The sea of the whole window; a canvas of the view's size shows its middle. @param {CanvasRenderingContext2D} ctx @param {number} t Seconds. */
 export function openSea(ctx, t) {
-  deepSea(ctx, { x: VIEW.width / 2, y: VIEW.height / 2, ...extent }, t);
-  shown = t;
+  const box = seaBox();
+  deepSea(ctx, box, t);
+  showSea({ paint: (around) => deepSea(around, box, t), still: false });
 }
 
 /** The sea of a picture of its own with the size of the view, like the tutorial's video. @param {CanvasRenderingContext2D} ctx @param {number} t Seconds. */
-export const smallSea = (ctx, t) => deepSea(ctx, { x: VIEW.width / 2, y: VIEW.height / 2, w: VIEW.width / 2, h: VIEW.height / 2 }, t);
-
-/** The seconds of the sea that openSea drew since this was last asked, or null. */
-export function takeOpenSea() {
-  const last = shown;
-  shown = null;
-  return last;
-}
+export const smallSea = (ctx, t) => deepSea(ctx, VIEW_BOX, t);

@@ -1,7 +1,7 @@
 // Draws the Phase A combat world on the canvas (crabs from their shape art, the rest greybox).
 // Reads world data, never changes it.
 
-import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, MARKS, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
+import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, MARKS, NAMES, PICKUPS, PREVIEW, SHIELD } from '../config.js';
 import { mixHex } from '../core/color.js';
 import { clamp } from '../core/math.js';
 import { dieSpots } from './card-art.js';
@@ -62,17 +62,13 @@ export function createEffects() {
 /** @typedef {ReturnType<typeof createEffects>} Effects */
 
 /**
+ * The arena and everything in it; what is around it stays as it was on the canvas.
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('../systems/world.js').World} world
  * @param {Effects} effects
  * @param {number} humanId Crab marked as the local player.
- * @param {boolean} [background] False: nothing around the arena (the canvas stays as it is there).
  */
-export function drawWorld(ctx, world, effects, humanId, background = true) {
-  if (background) {
-    ctx.fillStyle = VIEW.background;
-    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  }
+export function drawWorld(ctx, world, effects, humanId) {
   drawArena(ctx, world.time, world.tide);
   for (const p of world.pickups.items) {
     // About to be lost to the water: it fades.

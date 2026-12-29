@@ -5,11 +5,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { SCENERY, TRIALS, VIEW } from '../source/src/config.js';
 import { createRng } from '../source/src/core/rng.js';
-import { openSea, setSeaExtent, takeOpenSea } from '../source/src/scenes/deep-sea.js';
+import { openSea } from '../source/src/scenes/deep-sea.js';
 import { drawTrial } from '../source/src/scenes/trial-render.js';
 import { clam, hopAt } from '../source/src/scenes/trials/pieces.js';
 import { reflexPhase } from '../source/src/scenes/trials/reflex-render.js';
 import { litSince } from '../source/src/scenes/trials/simon-render.js';
+import { setSeaExtent, takeSea } from '../source/src/scenes/window-sea.js';
 import { TRIAL_KINDS, createTrial, stepTrial } from '../source/src/systems/trial.js';
 import { driftAt, streamAt } from '../source/src/systems/trials/current.js';
 import { nextKrill, snap } from '../source/src/systems/trials/reflex.js';
@@ -112,10 +113,10 @@ test('simon: a jellyfish hops from the moment it lights up, by the sequence or b
 });
 
 test('deep sea: what a trial showed is told once, for the canvas around the game; it always covers the view', () => {
-  takeOpenSea();
+  takeSea();
   openSea(fakeCtx().ctx, 3);
-  assert.equal(takeOpenSea(), 3);
-  assert.equal(takeOpenSea(), null);
+  assert.equal(takeSea()?.still, false);
+  assert.equal(takeSea(), null);
   for (const [w, h] of [[900, VIEW.height], [100, 100]]) {
     setSeaExtent(w, h);
     const { ctx } = fakeCtx();
@@ -127,5 +128,5 @@ test('deep sea: what a trial showed is told once, for the canvas around the game
     assert.ok(x <= 0 && y <= 0 && x + width >= Math.max(VIEW.width, w) / 2 + VIEW.width / 2 && y + height >= VIEW.height);
   }
   setSeaExtent(VIEW.width, VIEW.height);
-  takeOpenSea();
+  takeSea();
 });

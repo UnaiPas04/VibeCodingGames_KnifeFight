@@ -27,7 +27,6 @@ import {
   isDealDone,
   isPickOrder,
   isRevealed,
-  layoutOrder,
   pickCard,
   pickOrder,
   revealTime,
@@ -98,6 +97,17 @@ test('cards: players pick in order; the last one gets the card left; invalid pic
   assert.deepEqual(freeCards(deal), []);
   assert.deepEqual(cardsOf(deal, 7), [deal.cards[0]]);
   assert.deepEqual(pickCard(deal, 7, 0), []);
+});
+
+test('cards: bots take a punishment only when nothing else is left', () => {
+  /** @type {import('../source/src/systems/cards.js').CardKind[]} */
+  const kinds = ['chains', 'target', 'green-krill', 'rotten-krill', 'red-knife'];
+  for (let seed = 0; seed < 40; seed++) {
+    const deal = createDeal(kinds.map((kind) => ({ kind, count: 1 })), [0, 1, 2, 3, 4]);
+    const rng = createRng(seed);
+    while (!isDealDone(deal)) stepDeal(deal, DT, rng, () => true);
+    assert.deepEqual(deal.taken.slice(0, 2).sort(), [2, 4], `seed ${seed}`);
+  }
 });
 
 test('cards: bots pick after a short wait; people get a random card after CARDS.pickTime', () => {
@@ -423,7 +433,7 @@ test('cards: several per player: rounds in ranking order; taken cards go to the 
   const deal = createDeal(dealCards(4, createRng(1)), pickOrder([5, 2], 2));
   pickCard(deal, 5, 2);
   pickCard(deal, 2, 0);
-  assert.deepEqual(layoutOrder(deal), [1, 3, 2, 0]);
+  assert.deepEqual(freeCards(deal), [1, 3]);
   assert.ok(hasPicksLeft(deal, 5));
   assert.equal(pickCard(deal, 5, 1).length, 2, 'the pick and the card left');
   assert.ok(isDealDone(deal) && !hasPicksLeft(deal, 2));

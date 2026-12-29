@@ -12,6 +12,7 @@ import { createRng } from '/src/core/rng.js';
 import { createStorage } from '/src/core/storage.js';
 import { emitMatchEvents } from '/src/scenes/bus-events.js';
 import { createEffects, drawWorld } from '/src/scenes/play-render.js';
+import { drawStillSea } from '/src/scenes/still-sea.js';
 import { isInRing } from '/src/systems/arena.js';
 import { botIntent, createBrain } from '/src/systems/bot.js';
 import { createHumanControls, readHumanIntent } from '/src/systems/controls.js';
@@ -100,7 +101,10 @@ createLoop({
     update(dt);
     input.endStep();
   },
-  render: () => drawWorld(view.ctx, combat.world, combat.effects, HUMAN_ID)
+  render() {
+    drawStillSea(view.ctx);
+    drawWorld(view.ctx, combat.world, combat.effects, HUMAN_ID);
+  }
 }).start();
 
 /** For automated checks. */

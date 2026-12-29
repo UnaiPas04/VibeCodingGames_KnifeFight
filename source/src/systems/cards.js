@@ -152,8 +152,12 @@ export const isDealDone = (deal) => cardTurn(deal) === null;
 /** Indexes of the cards nobody took yet. @param {Deal} deal */
 export const freeCards = (deal) => deal.takenBy.flatMap((by, i) => (by === null ? [i] : []));
 
-/** Indexes of the cards as they are laid out: the free ones, then the taken ones at the end. @param {Deal} deal */
-export const layoutOrder = (deal) => [...freeCards(deal), ...deal.taken];
+/** The free cards a bot picks from: no punishments while there is anything else. @param {Deal} deal */
+export function botChoices(deal) {
+  const free = freeCards(deal);
+  const good = free.filter((i) => cardGroup(deal.cards[i].kind) !== 'punishment');
+  return good.length > 0 ? good : free;
+}
 
 /** The players, first to last in the ranking. @param {Deal} deal */
 export const dealPlayers = (deal) => [...new Set(deal.order)];
@@ -193,8 +197,8 @@ function take(deal, crab, card) {
 }
 
 /**
- * Time moves on. On the machine that runs the match (rng given), a bot picks a random card after
- * a short wait, and a person who takes longer than CARDS.pickTime gets a random one.
+ * Time moves on. On the machine that runs the match (rng given), a bot picks one of its botChoices
+ * at random after a short wait, and a person who takes longer than CARDS.pickTime gets a random one.
  * @param {Deal} deal
  * @param {number} dt
  * @param {import('../core/rng.js').Rng | null} rng Null on guests: they only follow the host.
@@ -205,8 +209,9 @@ export function stepDeal(deal, dt, rng, isBot) {
   deal.clock += dt;
   const crab = cardTurn(deal);
   if (!rng || crab === null) return [];
-  const limit = isBot(crab) ? (deal.wait ??= rng.range(CARDS.botWaitMin, CARDS.botWaitMax)) : CARDS.pickTime;
-  return deal.clock >= limit ? pickCard(deal, crab, rng.pick(freeCards(deal))) : [];
+  const bot = isBot(crab);
+  const limit = bot ? (deal.wait ??= rng.range(CARDS.botWaitMin, CARDS.botWaitMax)) : CARDS.pickTime;
+  return deal.clock >= limit ? pickCard(deal, crab, rng.pick(bot ? botChoices(deal) : freeCards(deal))) : [];
 }
 
 /** Seconds the crab picking now has left (0 once every card is taken). @param {Deal} deal */
