@@ -2,12 +2,13 @@
 // face down and turn over one after another, and on the
 // local player's turn the free ones as buttons. Mouse click, keyboard (left/right moves, Enter or
 // Space picks) and gamepad (d-pad, A). Taken cards slide to the end, and all shrink if they do not fit. Over the cards, the local player's time to pick: a bar that
-// blinks in red with a big 3, 2, 1 in the last seconds. Shared by the local and the online match scenes; what a pick
+// blinks in orange with a big 3, 2, 1 in the last seconds. Shared by the local and the online match scenes; what a pick
 // does is decided by systems/match.js (pickMatchCard).
 
 import { CARDS } from '../config.js';
 import { fitGrid } from '../core/math.js';
 import { cardTurn, flipStart, isRevealed, layoutOrder, revealTime, turnCountdown, turnShare } from '../systems/cards.js';
+import { createArenaMap } from './arena-map.js';
 import { createCardView, flipCardView } from './card-view.js';
 
 /** The time to pick, above the cards. It always takes its room, so the cards never move. */
@@ -67,6 +68,7 @@ export function createCardPicker(game, onPick) {
   table.className = 'table';
   const timer = createPickTimer();
   timer.reset();
+  const map = createArenaMap(game);
 
   // The mouse moves the focus too: one highlighted card, whatever picks it (mouse, keys, gamepad).
   root.addEventListener('pointerover', (e) => {
@@ -128,6 +130,10 @@ export function createCardPicker(game, onPick) {
   }
 
   return {
+    /** The canvas the arena goes on during the pick, or null (not in the card pick). */
+    get map() {
+      return map.canvas;
+    },
     /**
      * @param {import('../systems/match.js').Match} match
      * @param {number} selfId
@@ -138,11 +144,12 @@ export function createCardPicker(game, onPick) {
         this.hide();
         return;
       }
+      map.update();
       const revealed = isRevealed(deal);
       const myTurn = revealed && cardTurn(deal) === selfId && sentTurn !== deal.turn;
       root.hidden = false; // measured below
       const size = `${root.clientWidth}x${root.clientHeight}`;
-      const key = `${game.i18n.language}|${size}|${deal.cards.map((c) => `${c.kind}${c.count}`).join(',')}|${deal.takenBy.join(',')}|${myTurn}`;
+      const key = `${game.i18n.language}|${size}|${deal.cards.map((c) => `${c.kind}${c.count}`).join(',')}|${deal.takenBy.join(',')}|${myTurn}|${map.open}`;
       if (key !== shown) {
         const resized = size !== shownSize;
         shown = key;
@@ -150,6 +157,7 @@ export function createCardPicker(game, onPick) {
         const before = places();
         buttons = layoutOrder(deal).map((i) => dealtCard(match, deal, i, myTurn));
         table.replaceChildren(...buttons);
+        table.inert = map.open; // under the map: nothing is picked unseen
         if (!table.isConnected) root.replaceChildren(timer.root, table);
         fitTable();
         if (!resized) slide(before);
@@ -160,7 +168,7 @@ export function createCardPicker(game, onPick) {
         if (myTurn) buttons.find((b) => !b.disabled)?.focus();
       }
       timer.update(myTurn ? deal : null);
-      if (!myTurn) return;
+      if (!myTurn || map.open) return;
       // Keyboard and gamepad: move between the free cards; Enter or Space click the focused one.
       const free = buttons.filter((b) => !b.disabled);
       const at = free.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
@@ -169,6 +177,7 @@ export function createCardPicker(game, onPick) {
       if (game.input.padPressed('confirm') && at >= 0) free[at].click();
     },
     hide() {
+      map.hide();
       if (root.hidden) return;
       root.hidden = true;
       if (root.contains(document.activeElement)) /** @type {HTMLElement} */ (document.activeElement).blur(); // Space must not pick in combat

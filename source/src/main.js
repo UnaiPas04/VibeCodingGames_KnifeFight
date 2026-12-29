@@ -1,7 +1,7 @@
 // Boot: build the shared game context, register scenes and start the loop.
 // URL flags: ?debug  ?seed=123  ?scene=play (skip menus, useful for automated checks)  ?lang=es
 
-import { AUDIO_FILES, GAME_ID, KEYS, PAD, SOUND_EVENTS, TITLE, VIEW } from './config.js';
+import { AUDIO_FILES, GAME_ID, KEYS, PAD, SCENERY, SOUND_EVENTS, TITLE, VIEW } from './config.js';
 import { createAudio } from './core/audio.js';
 import { createView } from './core/canvas.js';
 import { createDebug } from './core/debug.js';
@@ -16,6 +16,7 @@ import { installMultiplayer } from './net/install.js'; // [module:net] online ro
 import { createMenuSea } from './scenes/menu-sea.js';
 import { createPauseScene, createResultScene, createTitleScene } from './scenes/menus.js';
 import { createPlayScene } from './scenes/play.js';
+import { createSurround } from './scenes/surround.js';
 import { createTutorialScene } from './tutorial/tutorial-scene.js';
 import { createUi } from './ui/ui.js';
 
@@ -25,6 +26,7 @@ document.title = TITLE;
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
 const view = createView({ canvas, width: VIEW.width, height: VIEW.height, pixelArt: VIEW.pixelArt });
 const menuSea = createMenuSea(/** @type {HTMLCanvasElement} */ (document.getElementById('menu-sea')));
+const surround = createSurround(/** @type {HTMLCanvasElement} */ (document.getElementById('surround')));
 const seed = params.has('seed') ? Number(params.get('seed')) : Date.now();
 const storage = createStorage(GAME_ID);
 // Load the UI language before anything is shown (only that language's dictionary is fetched).
@@ -86,6 +88,9 @@ game.actions = {
 
 installMultiplayer(game); // [module:net]
 
+// The canvas does not load fonts by itself; until this one arrives it writes with the system's.
+document.fonts.load(`20px ${SCENERY.font}`).catch((error) => console.warn(`Font not loaded: ${error}`));
+
 // Sound: gameplay emits events; SOUND_EVENTS (config.js) decides what each one sounds like.
 game.audio.bindEvents(game.events, SOUND_EVENTS);
 game.audio.load(AUDIO_FILES);
@@ -122,6 +127,7 @@ const loop = createLoop({
     game.debug.tick((now - lastRender) / 1000);
     lastRender = now;
     game.scenes.render(view.ctx, alpha);
+    surround.render(game.scenes.stack.length > 1);
     menuSea.render(game.scenes.current?.sea === true, now / 1000);
     game.debug.drawOverlay(view.ctx);
   }

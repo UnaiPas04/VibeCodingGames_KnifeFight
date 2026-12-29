@@ -11,7 +11,7 @@ import { createHumanControls, readHumanIntent } from '../systems/controls.js';
 import { createMatch, startTrial } from '../systems/match.js';
 import { TRIAL_KINDS, stepTrial, trialAct, trialPlayer } from '../systems/trial.js';
 import { createAimPlayer, knifeAt, throwKnife } from '../systems/trials/aim.js';
-import { GOLD_PAIR, cardRect as pairsCardRect } from '../systems/trials/pairs.js';
+import { cardRect as pairsCardRect } from '../systems/trials/pairs.js';
 import { nextKrill, snap } from '../systems/trials/reflex.js';
 import { clickShell, sequence, shellCenter, showTime } from '../systems/trials/simon.js';
 import { createUrchin, urchinAtWall } from '../systems/urchins.js';
@@ -272,7 +272,8 @@ export const CARD_DEMO = {
     { card: { kind: 'green-krill', count: 3 }, x: CX + 40, y: CY - 5, w: 62, h: 100 },
     { card: { kind: 'rotten-krill', count: 2 }, x: CX + 110, y: CY - 5, w: 62, h: 100 }
   ],
-  ranking: { x: CX - 120, y: CY - 30, gap: 30 }, // the trial ranking, one row per place: who picks first
+  map: { x: CX - 116, y: CY + 54, radius: 33 }, // the arena, under the ranking as in the game
+  ranking: { x: CX - 120, y: CY - 55, gap: 27, health: [0.8, 0.35, 0.6] }, // the trial ranking, one row per place: who picks first, and the health each one has left
   /** @type {Key[]} */
   path: [
     { t: 0, x: CX + 40, y: CY + 80 },
@@ -355,12 +356,11 @@ export const TRIAL_DEMO = {
 };
 
 /**
- * The pairs video's flips, from its first board (krill colors 0-3: red, blue, green, purple, see
+ * The pairs video's flips, from its board (krill colors 0-3: red, blue, green, yellow, see
  * TRIALS.pairs.colors). A bot's lucky first pair looks like magic, so the video plays a script that
  * teaches the trial: a wrong pair (red, blue), another one (the other blue, a green), the two blues
  * it now knows, then like a player with a good memory: it flips cards it has not seen, and when one
- * matches a card it saw, it flips that one too, until the board is clear. One card at a time. The
- * golden pair is the next to last found (the last one would hide it behind the board change).
+ * matches a card it saw, it flips that one too, until the board is clear. One card at a time.
  * @param {number[]} board
  * @param {import('../core/rng.js').Rng} rng Order of the unseen cards it tries.
  * @returns {{at: number, i: number}[]} Flips: time and card.
@@ -380,10 +380,11 @@ export function pairsTimeline(board, rng) {
   const gone = new Set([blue, blue2]);
   const seen = new Set([red, blue, blue2, green]);
   const unseen = rng.shuffle(board.map((_, i) => i).filter((i) => !seen.has(i)));
-  // Unseen now: the other red, the other green and the two golden cards. One plain card first (it
-  // pairs with the one seen before), then the golden pair, then the last plain card.
-  const plain = unseen.filter((i) => board[i] !== GOLD_PAIR);
-  unseen.splice(0, unseen.length, plain[0], ...unseen.filter((i) => board[i] === GOLD_PAIR), ...plain.slice(1));
+  // Unseen now: the other red, the other green and the two yellow ones. A card with a known mate first (it
+  // pairs with the one seen before), then the yellow pair, then the last card.
+  const known = (/** @type {number} */ i) => [0, 2].includes(board[i]);
+  const mates = unseen.filter(known);
+  unseen.splice(0, unseen.length, mates[0], ...unseen.filter((i) => !known(i)), ...mates.slice(1));
   const take = (/** @type {number} */ a, /** @type {number} */ b) => {
     turns.push([a, b]);
     if (board[a] === board[b]) gone.add(a).add(b);

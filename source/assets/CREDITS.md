@@ -5,3 +5,4 @@ Prefer CC0 sources (for example https://kenney.nl/assets) so prototypes can be s
 
 | File | Author | Source | License |
 | ---- | ------ | ------ | ------- |
+| `fonts/fredoka.woff2` | The Fredoka Project Authors | https://github.com/hafontia/Fredoka-One (latin subset from Google Fonts) | SIL OFL 1.1 (`fonts/fredoka-license.txt`) |

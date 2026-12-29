@@ -4,12 +4,12 @@
 import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, MARKS, NAMES, PICKUPS, PREVIEW, SHIELD, VIEW } from '../config.js';
 import { mixHex } from '../core/color.js';
 import { clamp } from '../core/math.js';
-import { createRng } from '../core/rng.js';
 import { dieSpots } from './card-art.js';
 import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from './crab-art.js';
 import { PROP_ART, drawBubbleArt, drawChainRingArt, drawIconArt, drawMarkArt } from './prop-art.js';
-import { shoreRadius, widestShore } from '../systems/arena.js';
+import { shoreRadius } from '../systems/arena.js';
 import { aimedFor, attackReach, canAttack, isShielded, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
+import { RIM_WIDTH, drawBasin, drawIsland } from './island-art.js';
 import { createUrchinFacings, drawUrchin } from './urchin-art.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
 
@@ -66,10 +66,13 @@ export function createEffects() {
  * @param {import('../systems/world.js').World} world
  * @param {Effects} effects
  * @param {number} humanId Crab marked as the local player.
+ * @param {boolean} [background] False: nothing around the arena (the canvas stays as it is there).
  */
-export function drawWorld(ctx, world, effects, humanId) {
-  ctx.fillStyle = VIEW.background;
-  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+export function drawWorld(ctx, world, effects, humanId, background = true) {
+  if (background) {
+    ctx.fillStyle = VIEW.background;
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  }
   drawArena(ctx, world.time, world.tide);
   for (const p of world.pickups.items) {
     // About to be lost to the water: it fades.
@@ -97,82 +100,18 @@ export function drawWorld(ctx, world, effects, humanId) {
   ctx.globalAlpha = 1;
 }
 
-/** Specks on the sand: fixed positions, so they never flicker (all over the island at its largest; the water covers them). */
-const GRAINS = (() => {
-  const rng = createRng(ARENA.grains.seed);
-  return Array.from({ length: ARENA.grains.count }, () => {
-    const a = rng.range(0, TAU);
-    const r = Math.sqrt(rng.next()) * widestShore;
-    return { x: ARENA.x + Math.cos(a) * r, y: ARENA.y + Math.sin(a) * r, size: rng.range(0.8, 1.8) };
-  });
-})();
-
-/** Thickness of the wall around the water. */
-const WALL_WIDTH = 3;
-
-/** Points around the shoreline path. */
-const SHORE_STEPS = 120;
-
-/**
- * A closed wavy circle around the arena center: radius r plus waves that travel around and
- * wash in and out.
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} r
- * @param {number} time
- * @param {number} phase Shifts the waves (the outer foam line lags the shore).
- */
-function wavyCircle(ctx, r, time, phase) {
-  const { amp, count, speed } = ARENA.waves;
-  const wash = Math.sin(time * speed * 1.5 + phase) * amp * 0.5; // the whole line comes and goes
-  ctx.beginPath();
-  for (let i = 0; i <= SHORE_STEPS; i++) {
-    const a = (i / SHORE_STEPS) * TAU;
-    // Two sets of waves going opposite ways, so the shore never looks like a regular cog.
-    const d = r + wash + (Math.sin(a * count + time * speed + phase) * 0.4 + Math.sin(a * (count * 2 + 3) - time * speed * 1.3 + phase * 2) * 0.3) * amp;
-    const px = ARENA.x + Math.cos(a) * d;
-    const py = ARENA.y + Math.sin(a) * d;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-}
-
 /**
  * The sand island in its ring of water; the shore moves with the tide (systems/arena.js) and
- * waves wash on it.
+ * waves wash on it (island-art.js).
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} time World seconds.
  * @param {import('../systems/tide.js').Tide} tide
  */
 function drawArena(ctx, time, tide) {
-  const { x, y, radius } = ARENA;
+  const { radius, x, y } = ARENA;
   const shore = shoreRadius(time, tide);
-  ctx.fillStyle = ARENA.ringColor;
-  circle(ctx, x, y, radius);
-  ctx.fill();
-  // An outer line of foam, a bit behind the waves, then the sand with foam on its edge.
-  ctx.strokeStyle = ARENA.foam;
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 1.5;
-  wavyCircle(ctx, shore + ARENA.waves.foamGap, time, 1.2);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = ARENA.floor;
-  wavyCircle(ctx, shore, time, 0);
-  ctx.fill();
-  // The specks end at the shore.
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = ARENA.grains.color;
-  for (const g of GRAINS) ctx.fillRect(g.x, g.y, g.size, g.size);
-  ctx.restore();
-  ctx.lineWidth = 2;
-  wavyCircle(ctx, shore, time, 0);
-  ctx.stroke();
-  ctx.strokeStyle = ARENA.edge;
-  ctx.lineWidth = WALL_WIDTH;
-  circle(ctx, x, y, radius);
-  ctx.stroke();
+  drawBasin(ctx, { x, y, w: radius, h: radius });
+  drawIsland(ctx, { x, y, w: shore, h: shore }, time);
 }
 
 /**
@@ -239,7 +178,7 @@ function drawLiftShadow(ctx, { x, y, r }, height) {
 /** The sea urchins: those on the ground come out from behind the wall. @param {CanvasRenderingContext2D} ctx @param {import('../systems/urchins.js').Urchin[]} urchins @param {(u: import('../systems/urchins.js').Urchin) => number} facing */
 function drawUrchins(ctx, urchins, facing) {
   ctx.save();
-  circle(ctx, ARENA.x, ARENA.y, ARENA.radius - WALL_WIDTH / 2);
+  circle(ctx, ARENA.x, ARENA.y, ARENA.radius - RIM_WIDTH / 2);
   ctx.clip();
   for (const u of urchins) if (u.stun <= 0) drawUrchin(ctx, u.x, u.y, u.r, facing(u));
   ctx.restore();

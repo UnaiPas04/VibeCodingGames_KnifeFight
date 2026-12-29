@@ -233,6 +233,7 @@ export const KEYS = {
   confirm: ['Enter', 'Space'],
   down: ['ArrowDown', 'KeyS'],
   left: ['ArrowLeft', 'KeyA'],
+  map: ['KeyM'], // card pick: open or close the map of the arena
   pause: ['Escape', 'KeyP'],
   right: ['ArrowRight', 'KeyD'],
   up: ['ArrowUp', 'KeyW']
@@ -309,6 +310,7 @@ export const PAD = {
   confirm: [0],
   down: [13],
   left: [14],
+  map: [3],
   pause: [9],
   right: [15],
   up: [12]
@@ -356,6 +358,12 @@ export const ROUNDS = {
   combatTime: 20, // seconds of combat before each trial, unless the room admin picks another of combatTimes
   combatTimes: [10, 15, 20, 30, 45, 60], // combat lengths the room admin can pick
   rankingTime: 3.5 // seconds the trial ranking stays on screen before combat resumes
+};
+
+/** The scenery of the trials and the card pick (scenes/trials/scenery.js, scenes/deep-sea.js). */
+export const SCENERY = {
+  colors: { cream: '#fff0d2', deep: '#04202f', gold: '#e9b95c', ink: '#3b2416', kelp: '#3f8052', waterDeep: '#136070' }, // sand and shallow water: ARENA
+  font: '"Fredoka", system-ui' // of the words and numbers drawn on the canvas (its file: style.css)
 };
 
 /** The bubble around a crab while its shield is on (the bubble card's or a slash hit's: the same). Its look is the card's picture, assets/art/bubble.json. */
@@ -429,12 +437,10 @@ export const TRIALS = {
       y: 190
     }
   },
-  backdropHz: 10, // behind a trial the arena is a kept picture: taken again at most this often, and only if something in it changed
   countFont: '800 40px system-ui, sans-serif', // the 3-2-1 before a trial starts
   current: {
     // Cross a strip of sea floor (WASD) and touch the golden krill on the other side while a stream
     // pushes you sideways; touching a sea urchin sends you back to the start of that crossing.
-    arrows: 'rgba(210,240,255,0.45)', // the stream's arrows
     botAhead: 0.12, // bots counter the stream only when, this many seconds ahead, it would take them into an urchin
     botClearance: 4, // bots walk a path that keeps this far from touching any urchin
     botFail: { easy: 0.25, hard: 0.06, normal: 0.14, static: 0.3, unarmed: 0.3 }, // bots: chance that a crossing ends on an urchin
@@ -446,7 +452,6 @@ export const TRIALS = {
     botTimeMax: 4.2, // bots: planned seconds per crossing (a failing one half), between min and max; they move at the crab speed, so a long route can take longer
     botTimeMin: 3.3,
     crabRadius: 7,
-    floor: '#2b6a96', // the strip of sea floor
     goal: 4, // crossings to finish (each one goes the other way)
     krillRadius: 8, // the krill of each crossing: drawn this big, and touching it (crab and krill overlap) grabs it
     speed: 95, // the crab's speed on the sea floor
@@ -456,7 +461,6 @@ export const TRIALS = {
     urchinRadius: 7,
     urchins: 7 // sea urchins of the trial (the same for every crossing and everyone)
   },
-  dim: 'rgba(8,8,16,0.72)', // over the paused arena
   fishing: {
     // Golden krill swim fast around a circle; the first to click one catches it (shared by everyone).
     // Each player sees the others' knives where their pointers are.
@@ -467,7 +471,7 @@ export const TRIALS = {
     cooldown: 0.45, // seconds between two clicks of one player
     goal: 4, // krill to finish
     krill: 5, // krill swimming at once
-    pond: { lane: 88, radius: 118, water: '#1a4766', x: 225, y: 190 }, // the water, and the circle the krill swim along
+    pond: { lane: 88, radius: 118, x: 225, y: 190 }, // the water, and the circle the krill swim along
     respawn: 0.9, // a caught krill is replaced by a new one after this
     ripple: 0.5, // seconds a click's ripple lasts (drawing only)
     speedMax: 1.5, // radians per second along the circle, each krill its own, either way
@@ -477,22 +481,20 @@ export const TRIALS = {
   gold: '#ffd166', // golden krill, the trial prize
   intro: 1.5, // seconds the trial is shown before it starts (clicks do nothing yet)
   kinds: ['fishing', 'aim', 'pairs', 'current', 'simon', 'reflex'], // every trial, in menu order (the room admin picks which ones play)
-  layout: { countY: 34, prizeGap: 16, prizeSize: 5, prizeY: 342, x: 225 }, // countdown and won-krill row (slot gap, krill radius), above and below every trial
+  layout: { countY: 34, prizeGap: 21, prizeSize: 7, prizeY: 342, x: 225 }, // countdown and won-krill row (slot gap, krill radius), above and below every trial
+  mapHz: 10, // card pick: the map is a kept picture of the arena, painted again at most this often, and only if something in it changed
   maxTime: 30, // a trial ends after this many seconds of play even if players are missing
   pairs: {
-    // A board of 8 face-down cards, 4 krill colors twice each (one pair golden): flip two, equal
-    // ones go away (the golden pair leaves its two krill blinking on the table). Clearing a board
-    // gives boardPrize golden krill (those two fly to the krill row) and deals a new one.
-    boardPrize: 2,
+    // A board of 8 face-down cards, 4 krill colors twice each: flip two, equal ones go away and give
+    // a golden krill (it flies from between them to the krill row).
     botMatch: { easy: 0.35, hard: 0.7, normal: 0.5, static: 0.3, unarmed: 0.3 }, // bots: chance that their two flips are a pair
     botWaitMax: 1.1, // bots: seconds between two turns, between min and max
     botWaitMin: 0.5,
     card: { gap: 8, h: 66, w: 46, x: 225, y: 190 }, // 4 columns, 2 rows, around (x, y)
-    colors: ['#ff6b6b', '#4dabf7', '#69db7c'], // krill colors 0-2; color 3 is the golden pair (TRIALS.gold)
+    colors: ['#ff6b6b', '#4dabf7', '#69db7c', '#ffd166'], // krill colors, two cards of each
     foundColor: '#7ddc7a', // ring around a pair just found, while it shows
-    foundShow: 0.5, // a pair just found stays face up this long before it goes (a cleared board's next one comes after it)
-    goal: 4, // golden krill to finish (two boards)
-    goldBlink: 3, // the golden krill left on the table blink this many times per second
+    foundShow: 0.5, // a pair just found stays face up this long before it goes
+    goal: 4, // pairs to finish: the whole board
     show: 0.7, // a wrong pair stays face up this long (the next flip closes it at once)
     wrongColor: '#ff5d73' // ring around a wrong pair, while it shows
   },
@@ -523,7 +525,7 @@ export const TRIALS = {
     font: '800 30px system-ui, sans-serif', // "Wait...", "Click!" and the reaction time
     goal: 4, // krill to finish
     next: 0.5, // after a catch, the next wait starts after this
-    spot: { radius: 70, x: 225, y: 190 }, // the patch of sand where "Wait..." and "Click!" show
+    spot: { radius: 70, x: 225, y: 190 }, // the clam (the radius: where the tutorial's hand clicks)
     waitColor: '#9aa0ab' // "Wait..." (grey); "Click!" is golden
   },
   simon: {
@@ -536,6 +538,7 @@ export const TRIALS = {
     firstLength: 2, // shells in the first sequence
     gap: 0.12, // dark time between two lit shells
     goal: 4, // sequences to finish
+    hop: { height: 13, squash: 0.2, time: 0.38 }, // a jellyfish hops when it lights up (drawing only): how high, how much it stretches and flattens, in how many seconds
     lit: 0.35, // seconds each shell stays lit while the sequence shows
     pause: 0.5, // after a right or wrong sequence, the next showing starts after this
     shell: { radius: 34, spread: 42, x: 225, y: 190 } // 4 shells this far from (x, y) (closer than radius * 1.42: a click picks the nearest)
@@ -545,7 +548,7 @@ export const TRIALS = {
 /** "How to play" videos (src/tutorial/): short scripted scenes played with the real rules. */
 export const TUTORIAL = {
   aim: { hitShare: 0.5, missAt: 0.6, step: 0.002, wait: 0.5 }, // the aim video: a hit goes when the knife is within hitShare of the krill, the miss when it is missAt of the radius off center; each waits `wait` s once the knife swings (searched in `step` s)
-  card: { crabRadius: 10, effectFont: '600 6.5px system-ui, sans-serif', groupFont: '800 8px system-ui, sans-serif', lastsFont: '800 6.5px system-ui, sans-serif', lineHeight: 8, placeFont: '800 10px system-ui, sans-serif' }, // the card pick video: ranking crabs, cards (border: their group color), texts
+  card: { bar: { h: 3, underName: 5, w: 36, x: 13 }, crabRadius: 10, effectFont: '600 6.5px system-ui, sans-serif', groupFont: '800 8px system-ui, sans-serif', lastsFont: '800 6.5px system-ui, sans-serif', lineHeight: 8, mapCrab: 22, placeFont: '800 10px system-ui, sans-serif' }, // the card pick video: health bars (from the crab's middle), ranking crabs, crabs on the map (in the arena's units), cards (border: their group color), texts
   clickTime: 0.15, // seconds a scripted click holds the mouse button down
   cue: { color: '#f4d35e', font: '800 22px system-ui, sans-serif', outline: '#14141f' }, // the word over the drawn controls ("Hold", "Release!"...)
   cueTime: 0.7, // seconds "Release!" and "Click!" stay after it happens

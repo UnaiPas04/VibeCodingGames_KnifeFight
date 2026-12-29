@@ -1,6 +1,6 @@
 // Local play scene: the match (combat, trials) with the player against MATCH.bots bots, without a
 // room. Development shortcut only (?scene=play, used by automated checks); players use rooms.
-// ?trials=pairs,simon plays only those trials (default: all).
+// ?trials=pairs,simon plays only those trials (default: all). ?phase=cards starts at a card pick.
 // Rules live in systems/match.js; this scene turns input into intents, clicks and card picks, runs
 // the combat bots, re-emits match events on the event bus (sounds) and draws.
 
@@ -9,7 +9,8 @@ import { spinBlockReason } from '../entities/crab.js';
 import { botIntent, createBrain } from '../systems/bot.js';
 import { practiceLineup } from '../systems/lineup.js';
 import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
-import { createMatch, matchSummary, pickMatchCard, stepMatch } from '../systems/match.js';
+import { dealCards, pickOrder } from '../systems/cards.js';
+import { createMatch, matchSummary, pickMatchCard, startCards, stepMatch } from '../systems/match.js';
 import { TRIAL_KINDS, trialControl } from '../systems/trial.js';
 import { aliveCrabs, isOver } from '../systems/world.js';
 import { createCardPicker } from '../ui/card-picker.js';
@@ -50,6 +51,11 @@ export function createPlayScene(game) {
     enter() {
       lineup = newLineup();
       match = createMatch(lineup, kinds, combatTime, cardsPerPlayer, urchins !== '0', urchins);
+      if (game.params.get('phase') === 'cards') {
+        const order = pickOrder(lineup.map((_, id) => id), match.cardsPerPlayer); // the player picks first
+        for (const c of match.world.crabs) c.hp *= 1 - 0.2 * (c.id % 4); // as after a combat
+        startCards(match, dealCards(order.length, game.rng, match.piles), order);
+      }
       effects = createEffects();
       brains = new Map(lineup.flatMap((e, i) => (e.bot && e.level ? [/** @type {[number, import('../systems/bot.js').Brain]} */ ([i, createBrain(e.level)])] : [])));
       overTime = 0;
@@ -95,7 +101,7 @@ export function createPlayScene(game) {
       }
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      painter.draw(ctx, match, effects, HUMAN_ID, (key) => game.t(key), game.input.pointer);
+      painter.draw(ctx, match, effects, HUMAN_ID, (key) => game.t(key), game.input.pointer, picker.map);
       game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState() {

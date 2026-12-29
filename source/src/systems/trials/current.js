@@ -64,6 +64,17 @@ export const krillSpot = (crossings) => ({ x: STRIP.x, y: krillY(crossings) });
 export const streamAt = (y, t) => CUR.stream * Math.sin(Math.PI * 2 * CUR.streamHz * Math.max(0, t) - ((y - TOP) / STRIP.h) * Math.PI);
 
 /**
+ * How far the stream has carried something loose at height y by time t, to one side or the other
+ * (units; its speed is streamAt): what floats in the drawing moves just like the stream pushes.
+ * @param {number} y
+ * @param {number} t
+ */
+export function driftAt(y, t) {
+  const turn = Math.PI * 2 * CUR.streamHz;
+  return (-CUR.stream / turn) * Math.cos(turn * Math.max(0, t) - ((y - TOP) / STRIP.h) * Math.PI);
+}
+
+/**
  * The sea urchins of the trial: one field for every crossing and every player, so the race is
  * fair and the other crabs dodge the same urchins you see. They stay still, each looking its own
  * way (facing, in radians).

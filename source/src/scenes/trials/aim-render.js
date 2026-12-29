@@ -5,12 +5,11 @@
 import { TRIALS } from '../../config.js';
 import { clamp } from '../../core/math.js';
 import { knifeAt, swingAngle, targetPoint } from '../../systems/trials/aim.js';
-import { circle, drawKnife, drawKrill } from './kit.js';
+import { drawTarget } from './scenery.js';
+import { drawKnife, drawKrill } from './kit.js';
 
 const AIM = TRIALS.aim;
 const TARGET = AIM.target;
-/** Rings of the target. */
-const RINGS = 5;
 
 /**
  * Per trial: where each other player's knife last landed, and when it was first seen there.
@@ -26,17 +25,9 @@ const landings = new WeakMap();
  */
 export function drawAim(ctx, trial, me, colorOf) {
   const { x, y, radius } = TARGET;
-  for (let i = 0; i < RINGS; i++) {
-    ctx.fillStyle = TARGET.rings[i % TARGET.rings.length];
-    circle(ctx, x, y, radius * (1 - i / RINGS));
-    ctx.fill();
-  }
-  ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-  ctx.lineWidth = 2;
-  circle(ctx, x, y, radius);
-  ctx.stroke();
-  const zone = AIM.hitZone * radius;
   const t = trial.time;
+  drawTarget(ctx);
+  const zone = AIM.hitZone * radius;
   /** @type {import('../../systems/trials/aim.js').AimPlayer | null} */
   const s = me?.state ?? null;
   const thrown = s?.stuck && (t < s.stuck.until || me?.doneAt !== null) ? s.stuck : null;

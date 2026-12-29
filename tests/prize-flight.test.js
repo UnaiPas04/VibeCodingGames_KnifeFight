@@ -1,4 +1,4 @@
-// Won krill flying to the krill row under a trial, and the golden pair of the pairs trial.
+// Won krill flying to the krill row under a trial, and where the pairs trial's fly from.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -6,7 +6,7 @@ import { TRIALS } from '../source/src/config.js';
 import { createPrizeTracker, flightAt, landed, trackPrize } from '../source/src/scenes/trials/prize-flight.js';
 import { pairsPrizeFrom, drawPairs } from '../source/src/scenes/trials/pairs-render.js';
 import { createTrial, trialPlayer } from '../source/src/systems/trial.js';
-import { GOLD_PAIR, cardRect, dealBoard, flipCard } from '../source/src/systems/trials/pairs.js';
+import { cardRect, flipCard } from '../source/src/systems/trials/pairs.js';
 
 const FLY = TRIALS.prizeFly;
 
@@ -43,22 +43,17 @@ test('prize flight: joining a trial already scored shows the krill without fligh
   assert.deepEqual([landed(tr, 2), landed(tr, 3), tr.flights.length], [true, false, 0]);
 });
 
-test('pairs: one pair of each board is golden; found, it stays as two krill; clearing the board sends them from there', () => {
-  assert.equal(dealBoard(1, 0, 0).filter((c) => c === GOLD_PAIR).length, 2);
+test('pairs: the krill of a pair flies from between its two cards', () => {
   const trial = createTrial('pairs', [{ id: 0, bot: null }], 4);
   trial.time = 1;
   const me = /** @type {any} */ (trialPlayer(trial, 0));
-  drawPairs(noCanvas, trial, me);
-  const board = me.state.board;
-  const center = (/** @type {number} */ i) => ({ x: cardRect(i).x + cardRect(i).w / 2, y: cardRect(i).y + cardRect(i).h / 2 });
-  const goldSpots = board.flatMap((/** @type {number} */ c, /** @type {number} */ i) => (c === GOLD_PAIR ? [center(i)] : []));
-  // Clear the board pair by pair, the golden one first.
-  for (const color of [GOLD_PAIR, 0, 1, 2]) {
+  const { board } = me.state;
+  for (const color of [2, 0, 3, 1]) {
     const [a, b] = board.flatMap((/** @type {number} */ c, /** @type {number} */ i) => (c === color ? [i] : []));
     flipCard(trial, me, a, trial.time);
     flipCard(trial, me, b, trial.time);
+    drawPairs(noCanvas, trial, me);
+    const [p, q] = [cardRect(a), cardRect(b)];
+    assert.deepEqual(pairsPrizeFrom(trial, me), [{ x: (p.x + q.x + p.w) / 2, y: (p.y + q.y + p.h) / 2 }]);
   }
-  assert.equal(me.state.boards, 1, 'board cleared and a new one dealt');
-  drawPairs(noCanvas, trial, me);
-  assert.deepEqual(pairsPrizeFrom(trial, me), goldSpots, 'the krill fly from the golden pair of the cleared board');
 });

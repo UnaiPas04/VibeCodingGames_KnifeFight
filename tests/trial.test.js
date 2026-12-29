@@ -321,10 +321,10 @@ test('fishing: pointers travel between players; each keeps its own', () => {
 // ---- Pairs ----
 
 test('pairs: boards hold every color twice, differ per player and are the same on every machine', () => {
-  const a = dealBoard(7, 0, 0);
+  const a = dealBoard(7, 0);
   assert.deepEqual([...a].sort(), [0, 0, 1, 1, 2, 2, 3, 3]);
-  assert.deepEqual(dealBoard(7, 0, 0), a);
-  assert.ok([1, 2, 3].some((id) => dealBoard(7, id, 0).join() !== a.join()), 'other players get other boards');
+  assert.deepEqual(dealBoard(7, 0), a);
+  assert.ok([1, 2, 3].some((id) => dealBoard(7, id).join() !== a.join()), 'other players get other boards');
   for (let i = 0; i < CARDS; i++) {
     const r = cardRect(i);
     assert.equal(cardAt(r.x + r.w / 2, r.y + r.h / 2), i);
@@ -332,7 +332,7 @@ test('pairs: boards hold every color twice, differ per player and are the same o
   assert.equal(cardAt(-100, -100), -1);
 });
 
-test('pairs: equal cards go away, a wrong pair flips back on the next flip, a cleared board scores', () => {
+test('pairs: equal cards go away, a wrong pair flips back on the next flip, every pair scores and one board ends it', () => {
   const trial = createTrial('pairs', people(0), 5);
   playTo(trial, 0.5);
   const me = /** @type {any} */ (trialPlayer(trial, 0));
@@ -352,16 +352,11 @@ test('pairs: equal cards go away, a wrong pair flips back on the next flip, a cl
   for (let color = 0; color < 4; color++) {
     for (const i of board.flatMap((c, i) => (c === color ? [i] : []))) results.push(...flip(i));
   }
-  assert.deepEqual(results, ['trial-good', 'trial-good', 'trial-good', 'trial-hit']);
-  assert.equal(me.score, TRIALS.pairs.boardPrize);
-  assert.equal(me.state.boards, 1);
-  // The last pair shows a moment, then the next board comes (no flips meanwhile).
-  const last = me.state.found.cards;
-  assert.ok(me.state.gone.every(Boolean), 'the cleared board stays while its last pair shows');
-  assert.deepEqual(flip(last[0] === 0 ? 1 : 0), [], 'no flips while it shows');
-  playTo(trial, trial.time + TRIALS.pairs.foundShow + 0.05);
-  assert.ok(me.state.gone.every((g) => !g), 'a new board is dealt');
-  assert.equal(me.state.found, null);
+  assert.deepEqual(results, ['trial-hit', 'trial-hit', 'trial-hit', 'trial-hit', 'trial-done']);
+  assert.equal(me.score, 4, 'a krill per pair');
+  assert.equal(me.score, trial.goal, 'one board is the whole trial');
+  assert.ok(me.state.gone.every(Boolean));
+  assert.deepEqual(flip(0), [], 'nothing left to flip');
 });
 
 test('pairs: a pair just found shows face up a moment before it goes', () => {
@@ -371,7 +366,7 @@ test('pairs: a pair just found shows face up a moment before it goes', () => {
   const board = me.state.board;
   const [a, b] = board.flatMap((c, i) => (c === 0 ? [i] : []));
   trialAct(trial, 0, { t: trial.time, i: a }, 0.25);
-  assert.deepEqual(trialAct(trial, 0, { t: trial.time, i: b }, 0.25), [{ type: 'trial-good', crab: 0 }]);
+  assert.deepEqual(trialAct(trial, 0, { t: trial.time, i: b }, 0.25), [{ type: 'trial-hit', crab: 0 }]);
   assert.deepEqual(me.state.found, { cards: [a, b], until: trial.time + TRIALS.pairs.foundShow });
   assert.ok(me.state.gone[a] && me.state.gone[b], 'already out of play');
 });

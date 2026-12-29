@@ -2,6 +2,7 @@
 // them, ripples where players clicked and everyone's knife where their pointer is.
 
 import { TRIALS } from '../../config.js';
+import { drawPond } from './scenery.js';
 import { krillAt, swimmingKrill } from '../../systems/trials/fishing.js';
 import { circle, drawKnife, drawKrill } from './kit.js';
 
@@ -16,17 +17,7 @@ const POND = FISH.pond;
  */
 export function drawFishing(ctx, trial, me, colorOf) {
   const t = trial.time;
-  ctx.fillStyle = POND.water;
-  circle(ctx, POND.x, POND.y, POND.radius);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(160,220,255,0.35)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.setLineDash([4, 8]);
-  ctx.strokeStyle = 'rgba(160,220,255,0.18)';
-  circle(ctx, POND.x, POND.y, POND.lane);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  drawPond(ctx, t);
 
   // Ripples of every click this machine knows about.
   for (const p of trial.players) {

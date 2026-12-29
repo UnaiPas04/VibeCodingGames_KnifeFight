@@ -6,7 +6,8 @@
 import { MENU_SEA } from '../config.js';
 import { drawArt } from '../core/shape-art-draw.js';
 import { PROP_ART } from './prop-art.js';
-import { bubbleAt, createSeaLife, floorHeight, rayLight, shoalAt, weedLine } from './sea-life.js';
+import { drawWeed } from './sea-weed.js';
+import { bubbleAt, createSeaLife, floorHeight, rayLight, shoalAt } from './sea-life.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 
@@ -92,11 +93,7 @@ export function createMenuSea(canvas) {
     for (const weed of weeds) {
       const x = weed.x * width;
       const root = height - floorHeight(i, phase, x) + 2; // a bit into the floor
-      const line = weedLine(weed, time);
-      // Up one side and down the other, thinner towards the tip.
-      const side = (/** @type {number} */ s) => line.map((p, j) => ({ x: x + p.x + s * (weed.wide / 2) * (1 - (j / (line.length - 1)) ** 2), y: root + p.y }));
-      smoothPath(ctx, [...side(-1), ...side(1).reverse()]);
-      ctx.fill();
+      drawWeed(ctx, weed, x, root, time);
     }
   }
 
@@ -138,17 +135,4 @@ export function createMenuSea(canvas) {
       drawBubbles(time);
     }
   };
-}
-
-/** A closed path through the points, rounded except at both ends. @param {Ctx} ctx @param {{x: number, y: number}[]} points */
-function smoothPath(ctx, points) {
-  ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < points.length - 1; i++) {
-    const [p, q] = [points[i], points[i + 1]];
-    ctx.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
-  }
-  const end = points[points.length - 1];
-  ctx.lineTo(end.x, end.y);
-  ctx.closePath();
 }

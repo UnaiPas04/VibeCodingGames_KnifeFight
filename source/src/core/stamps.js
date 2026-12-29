@@ -4,7 +4,7 @@
 
 /** Stamps are drawn this many times larger than shown at least, so turning them does not blur them. */
 const OVERSAMPLE = 1.5;
-/** Largest stamp side, in pixels: larger ones (the shape editor zoomed in) are drawn directly. */
+/** Largest stamp side, in pixels, unless asked otherwise: larger ones (the shape editor zoomed in) are drawn directly. */
 const MAX_SIDE = 1024;
 
 /** Pixels per unit a stamp is made at: steps of half a power of two, never below what is needed. @param {number} scale Pixels per unit on screen. */
@@ -18,8 +18,8 @@ function pageCanvas(side) {
   return canvas;
 }
 
-/** @param {{max?: number, makeCanvas?: (side: number) => HTMLCanvasElement | null}} [options] Max: stamps kept. */
-export function createStamps({ max = 96, makeCanvas = pageCanvas } = {}) {
+/** @param {{max?: number, maxSide?: number, makeCanvas?: (side: number) => HTMLCanvasElement | null}} [options] Max: stamps kept; maxSide: their largest side, in pixels. */
+export function createStamps({ max = 96, maxSide = MAX_SIDE, makeCanvas = pageCanvas } = {}) {
   /** @type {Map<string, HTMLCanvasElement>} Least recently used first. */
   const kept = new Map();
   return {
@@ -36,7 +36,7 @@ export function createStamps({ max = 96, makeCanvas = pageCanvas } = {}) {
       if (!(shown > 0) || !(reach > 0)) return paint(ctx);
       const scale = stampScale(shown);
       const side = Math.ceil(2 * reach * scale) + 2;
-      if (side > MAX_SIDE) return paint(ctx);
+      if (side > maxSide) return paint(ctx);
       const id = `${scale}|${key}`;
       let stamp = kept.get(id);
       if (stamp) kept.delete(id); // back in as the most recent

@@ -342,13 +342,13 @@ test('trial videos: the bot clicks in the click trials; in the key trials its ke
   }
 });
 
-test('pairs video: two wrong pairs (red-blue, blue-green), the blues, then from memory until the board is clear; the golden pair next to last', async () => {
+test('pairs video: two wrong pairs (red-blue, blue-green), the blues, then from memory until the board is clear', async () => {
   const { pairsTimeline } = await import('../source/src/tutorial/demos.js');
-  const { GOLD_PAIR, dealBoard } = await import('../source/src/systems/trials/pairs.js');
+  const { dealBoard } = await import('../source/src/systems/trials/pairs.js');
   const { createRng } = await import('../source/src/core/rng.js');
   const { TUTORIAL } = await import('../source/src/config.js');
   for (let seed = 1; seed <= 200; seed++) {
-    const board = dealBoard(seed, 0, 0);
+    const board = dealBoard(seed, 0);
     const flips = pairsTimeline(board, createRng(seed));
     assert.deepEqual(flips.slice(0, 6).map((f) => board[f.i]), [0, 1, 1, 2, 1, 1], 'red-blue, blue-green, blue-blue');
     for (let k = 1; k < flips.length; k++) assert.ok(flips[k].at - flips[k - 1].at >= TUTORIAL.pairs.flipGap - 1e-9, 'one card at a time');
@@ -366,7 +366,7 @@ test('pairs video: two wrong pairs (red-blue, blue-green), the blues, then from 
       if (k < 4) assert.equal(gone.size, 0, 'the first two turns miss');
     }
     assert.equal(gone.size, board.length);
-    assert.equal(found[found.length - 2], GOLD_PAIR, 'the golden pair is the next to last found');
+    assert.equal(new Set(found).size, 4, 'one pair of each color');
   }
 });
 
@@ -377,15 +377,15 @@ test('pairs video: played with the real rules, the player clears the board one f
   const flips = demo.flips.length; // the video starts over with a new board at the end
   let clicks = 0;
   let wasClick = false;
-  let boards = 0;
+  let score = 0;
   while (!stepDemo(demo, DT).restarted) {
     const click = demoCue(demo) === 'click' && demo.input?.left === true;
     if (click && !wasClick) clicks++;
     wasClick = click;
-    boards = player().state.boards;
+    score = player().score;
   }
   assert.equal(clicks, flips);
-  assert.equal(boards, 1, 'the board was cleared');
+  assert.equal(score, 4, 'the board was cleared');
 });
 
 test('aim video: the first knife misses, then four hit (searched on many targets)', async () => {

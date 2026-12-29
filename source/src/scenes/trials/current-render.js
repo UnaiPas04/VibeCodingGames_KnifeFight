@@ -4,15 +4,15 @@
 // The crabs are the match's crab design, legs walking while they move, facing up or down.
 
 import { TRIALS } from '../../config.js';
-import { krillSpot, startY, streamAt, urchins } from '../../systems/trials/current.js';
+import { krillSpot, startY, urchins } from '../../systems/trials/current.js';
 import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from '../crab-art.js';
+import { drawStrip } from './scenery.js';
 import { drawUrchin } from '../urchin-art.js';
 import { drawKrill } from './kit.js';
 
 const CUR = TRIALS.current;
 const STRIP = CUR.strip;
-/** Rows of stream arrows, and seconds a touched urchin flashes the crab red. */
-const ROWS = 9;
+/** Seconds a touched urchin flashes the crab red. */
 const OUCH = 0.35;
 const OUCH_COLOR = '#ff5d73';
 /** A crab turns to face up or down once it moves that way faster than this (units per second). */
@@ -59,32 +59,7 @@ function endFrame(trial) {
  */
 export function drawCurrent(ctx, trial, me, colorOf) {
   const t = trial.time;
-  const left = STRIP.x - STRIP.w / 2;
-  const top = STRIP.y - STRIP.h / 2;
-  ctx.fillStyle = CUR.floor;
-  ctx.fillRect(left, top, STRIP.w, STRIP.h);
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(left, top, STRIP.w, STRIP.h);
-
-  // The stream: one arrow per row, pointing and sized like its push.
-  ctx.strokeStyle = CUR.arrows;
-  ctx.lineWidth = 2;
-  for (let r = 0; r < ROWS; r++) {
-    const y = top + ((r + 0.5) / ROWS) * STRIP.h;
-    const push = streamAt(y, t) / CUR.stream; // -1 to 1
-    for (const col of [0.25, 0.75]) {
-      const x = left + col * STRIP.w;
-      const len = push * 18;
-      ctx.beginPath();
-      ctx.moveTo(x - len, y);
-      ctx.lineTo(x + len, y);
-      ctx.lineTo(x + len - Math.sign(len) * 5, y - 4);
-      ctx.moveTo(x + len, y);
-      ctx.lineTo(x + len - Math.sign(len) * 5, y + 4);
-      ctx.stroke();
-    }
-  }
+  drawStrip(ctx, t);
   if (!me) {
     for (const u of urchins(trial.seed)) drawUrchin(ctx, u.x, u.y, CUR.urchinRadius, u.facing);
     drawOthers(ctx, trial, me, colorOf);

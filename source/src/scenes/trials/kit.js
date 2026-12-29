@@ -1,7 +1,7 @@
 // Drawing pieces shared by the trials: knives and krill (their shape art, scenes/prop-art.js),
 // circles, numbers.
 
-import { TRIALS } from '../../config.js';
+import { SCENERY, TRIALS } from '../../config.js';
 import { drawKnifeArt, drawKrillArt } from '../prop-art.js';
 
 const TAU = Math.PI * 2;
@@ -46,7 +46,7 @@ export const drawKrill = (ctx, x, y, r, won, color) => drawKrillArt(ctx, x, y, r
  * @param {string} [color]
  */
 export function drawNumber(ctx, text, x, y, font = TRIALS.countFont, color = TRIALS.gold) {
-  ctx.font = font;
+  ctx.font = font.replace('system-ui', SCENERY.font);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';

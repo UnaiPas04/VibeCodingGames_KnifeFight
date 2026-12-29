@@ -324,7 +324,7 @@ export function createOnlinePlayScene(game) {
       }
     },
     render(/** @type {CanvasRenderingContext2D} */ ctx) {
-      painter.draw(ctx, match, effects, selfId, (key) => game.t(key), game.input.pointer);
+      painter.draw(ctx, match, effects, selfId, (key) => game.t(key), game.input.pointer, picker.map);
       game.debug.setEntityCount(match.world.crabs.length + match.world.pickups.items.length);
     },
     debugState: () => ({

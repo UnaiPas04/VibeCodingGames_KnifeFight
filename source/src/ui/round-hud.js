@@ -3,7 +3,7 @@
 // ranking, then the pick order and who took what during the card pick (the cards: ui/card-picker.js).
 // Shared by the local and the online match scenes. Its elements are in index.html.
 
-import { CARDS, ROUNDS, TRIAL_PANEL } from '../config.js';
+import { BARS, CARDS, ROUNDS, TRIAL_PANEL } from '../config.js';
 import { CRAB_SHAPES, drawCrabArt } from '../scenes/crab-art.js';
 import { cardTurn, cardsOf, dealPlayers, hasPicksLeft, turnTimeLeft } from '../systems/cards.js';
 import { combatTimeLeft } from '../systems/match.js';
@@ -21,6 +21,17 @@ function crabPicture(tint) {
   ctx.scale(scale, scale);
   drawCrabArt(ctx, CRAB_SHAPES, { x: crabSize / 2, y: crabSize / 2, r: crabRadius, facing: 0, tint, armed: false });
   return canvas;
+}
+
+/** The health of a crab, to choose cards with it in mind. @param {import('../entities/crab.js').Crab} crab */
+function healthBar(crab) {
+  const bar = document.createElement('span');
+  bar.className = 'health';
+  const left = document.createElement('span');
+  left.style.width = `${Math.max(0, Math.min(1, crab.hp / crab.maxHp)) * 100}%`;
+  left.style.background = BARS.hp;
+  bar.append(left);
+  return bar;
 }
 
 /** @param {import('../main.js').Game} game */
@@ -65,11 +76,12 @@ export function createRoundHud(game) {
   function cards(match, deal, selfId) {
     const turn = cardTurn(deal);
     const left = Math.ceil(turn === null ? CARDS.doneTime - deal.clock : turnTimeLeft(deal));
-    const key = `${game.i18n.language}|cards|${left}|${deal.order.join(',')}|${deal.takenBy.join(',')}`;
+    const key = `${game.i18n.language}|cards|${left}|${deal.order.join(',')}|${deal.takenBy.join(',')}|${match.world.crabs.map((c) => `${c.hp}/${c.maxHp}`).join(',')}`;
     if (key === shown) return;
     shown = key;
     timer.hidden = true;
     panel.hidden = false;
+    panel.classList.remove('ranking');
     panel.classList.add('card-pick');
     game.ui.set('trial-title', game.t('card.title'));
     const name = turn === null ? '' : (match.world.crabs[turn]?.name ?? '');
@@ -82,6 +94,7 @@ export function createRoundHud(game) {
         const names = cardsOf(deal, id).map((card) => cardName(game.t, card));
         const status = id === turn ? game.t('card.picking') : names.length ? names.join(', ') : game.t('card.waiting');
         const li = row(match, id, selfId, i + 1, status);
+        li.append(healthBar(match.world.crabs[id]));
         li.classList.toggle('picking', id === turn);
         li.classList.toggle('picked', !hasPicksLeft(deal, id));
         li.classList.toggle('several', names.length > 1);
@@ -108,6 +121,7 @@ export function createRoundHud(game) {
       if (key === shown) return;
       shown = key;
       panel.classList.remove('card-pick');
+      panel.classList.toggle('ranking', match.phase === 'ranking');
 
       timer.hidden = match.phase !== 'combat' || !match.kinds.length;
       game.ui.set('round-timer', game.t('round.next-trial', { s: Math.ceil(left) }));

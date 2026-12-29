@@ -1,3 +1,9 @@
+@font-face {
+  font-family: 'Fredoka';
+  src: url('./assets/fonts/fredoka.woff2') format('woff2');
+  font-weight: 400 700;
+}
+
 :root {
   --bg: #0b0b12;
   --panel: rgba(16, 16, 28, 0.88);
@@ -8,6 +14,9 @@
   --accent-text: #14141f;
   --danger: #ff5d73;
   --radius: 6px;
+  --pick-column: min(260px, 27vw); /* card pick: width of the ranking over the map... */
+  --pick-width: min(840px, 96vw); /* ...and of that column with the cards */
+  --display: 'Fredoka', var(--font); /* titles and buttons */
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
 }
@@ -44,6 +53,16 @@ body {
   touch-action: none; /* no scroll or zoom gestures on the game */
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Under the game, on the whole window. */
+#surround {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 /* Over the game, under the menus, on the whole window. */
@@ -109,13 +128,23 @@ body {
   display: none;
 }
 
-.screen {
-  /* Menus are under water: the same dark tones, in blue. */
-  --bg: #04101d;
-  --muted: #8fabc4;
-  --panel: rgba(5, 22, 40, 0.84);
-  --panel-solid: rgb(5, 22, 40);
+/* Menus and panels: deep teal, round, without borders, and nothing in red. */
+.screen,
+.trial-panel {
+  --bg: #031722;
+  --text: #eafcf6;
+  --muted: #9cc6cb;
+  --accent: #ffd166;
+  --accent-text: #04202f;
+  --danger: #ffd166;
+  --panel-solid: #0a3344;
 
+  color: var(--text);
+  background: linear-gradient(#0f4657, #04202f 75%);
+  border-radius: 18px;
+}
+
+.screen {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -126,8 +155,6 @@ body {
   gap: 10px;
   min-width: min(320px, 90vw);
   padding: 24px;
-  background: var(--panel);
-  border-radius: var(--radius);
   text-align: center;
   pointer-events: auto;
 }
@@ -136,9 +163,26 @@ body {
   display: none !important;
 }
 
-.screen h1,
-.screen h2 {
+.screen :is(h1, h2, h3),
+.trial-panel h2 {
+  font-family: var(--display);
+}
+
+.screen h1 {
   margin: 0 0 8px;
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.screen h2 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.05;
+}
+
+.screen .hint,
+.trial-panel .hint {
+  font-size: 15px;
 }
 
 .hint {
@@ -167,6 +211,19 @@ button:focus-visible {
 
 button[aria-pressed='true'] {
   opacity: 0.6;
+}
+
+.screen button:not(.swatch) {
+  color: var(--text);
+  background: #14596a;
+  border-color: #2b8794;
+  border-radius: 14px;
+  font-family: var(--display);
+}
+
+.screen button:not(.swatch):is(:hover, :focus-visible) {
+  background: #1f7a88;
+  border-color: var(--accent);
 }
 
 .stack {
@@ -299,6 +356,11 @@ input:focus-visible {
 .version-warning p {
   flex: 1;
   margin: 0;
+}
+
+/* The live crab already tells its color: no colored edge like the other lists. */
+.lineup li {
+  border-left: 0;
 }
 
 /* The live crab of each row: its picture is taller than the row and goes over the ones around it. */
@@ -462,9 +524,14 @@ button[aria-disabled='true'] {
 
 /* Time before the next trial, small at the top. */
 .hud-round {
-  top: 8px;
-  font-size: 14px;
-  color: var(--muted);
+  top: 6px;
+  padding: 4px 14px;
+  background: #0a3344;
+  border-radius: 14px;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 600;
+  text-shadow: none;
 }
 
 /* Trial panel: on the right, so the trial on the canvas stays visible. Clicks pass through. */
@@ -478,14 +545,13 @@ button[aria-disabled='true'] {
   flex-direction: column;
   gap: 8px;
   padding: 14px;
-  background: var(--panel);
-  border-radius: var(--radius);
   pointer-events: none;
 }
 
 .trial-panel h2 {
   margin: 0;
-  color: var(--accent);
+  font-size: 28px;
+  line-height: 1.05;
 }
 
 .trial-panel .players li {
@@ -505,10 +571,29 @@ button[aria-disabled='true'] {
   flex: none;
 }
 
-/* Card pick: like the tutorial's video, the ranking on the left with an arrow at who picks now. */
-.trial-panel.card-pick {
+/* The ranking in the middle: nothing else is on screen then. */
+.trial-panel.ranking {
   right: auto;
-  left: 12px;
+  left: 50%;
+  width: min(380px, 80vw);
+  padding: 22px 26px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.trial-panel.ranking .players li {
+  padding-block: 3px;
+  font-size: 18px;
+}
+
+/* Card pick: the ranking, with an arrow at who picks now, over the map of the arena, in a column
+   beside the cards; the whole group in the middle of the window. */
+.trial-panel.card-pick {
+  top: 55vh;
+  right: auto;
+  left: calc(50vw - var(--pick-width) / 2);
+  width: var(--pick-column);
+  transform: translateY(-100%);
 }
 
 .trial-panel.card-pick .players {
@@ -524,20 +609,8 @@ button[aria-disabled='true'] {
 
 .trial-panel.card-pick .place,
 .trial-panel.card-pick .players canvas {
-  grid-row: 1 / 3;
-}
-
-.trial-panel.card-pick .score {
-  grid-column: 3;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.trial-panel.card-pick .several .score { /* several cards: one line, the table shows them all */
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  grid-row: 1 / 4;
+  align-self: center;
 }
 
 .trial-panel .picked {
@@ -562,13 +635,177 @@ button[aria-disabled='true'] {
 }
 
 .trial-panel .score {
-  font-family: var(--mono);
-  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.trial-panel.ranking .score {
+  display: none; /* the place is already on the left */
+}
+
+.trial-panel.card-pick .score {
+  grid-column: 3;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.trial-panel.card-pick .several .score { /* several cards: one line, the table shows them all */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The health of each crab, only in the card pick. */
+.trial-panel .health {
+  display: none;
+  grid-column: 3;
+  height: 7px;
+  margin-block: 3px 2px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 4px;
+}
+
+.trial-panel.card-pick .health {
+  display: block;
+}
+
+.trial-panel .health > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
 }
 
 .trial-panel .me {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(43, 154, 166, 0.35);
+  border-radius: 10px;
   font-weight: 700;
+}
+
+/* The map under it: a click or the M key opens it over the cards. */
+.arena-map {
+  --side: min(30vh, 26vw, 250px);
+
+  position: absolute;
+  top: 57vh;
+  left: calc(50vw - var(--pick-width) / 2 + (var(--pick-column) - var(--side)) / 2);
+  z-index: 2;
+  width: var(--side);
+  height: var(--side);
+  padding: 0;
+  background: none;
+  border: 0;
+  pointer-events: auto;
+  transition: left 0.25s, top 0.25s, width 0.25s, height 0.25s;
+}
+
+.arena-map:is(:hover, :focus-visible) {
+  background: none;
+}
+
+.arena-map canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.arena-map:hover canvas {
+  box-shadow: 0 0 0 3px #eafcf6;
+}
+
+.arena-map span {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  padding: 3px 10px;
+  color: #eafcf6;
+  background: #0a3344;
+  border-radius: 10px;
+  font-family: var(--display);
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.arena-map.open span {
+  bottom: 14px;
+  font-size: 18px;
+}
+
+/* A full room: name and card on one line, so that ten rows leave room for the map. */
+.trial-panel.card-pick:has(li:nth-child(8)) {
+  top: 66vh;
+}
+
+#ui:has(.trial-panel li:nth-child(8)) .arena-map {
+  top: 68vh;
+}
+
+.trial-panel.card-pick .players:has(li:nth-child(8)) li {
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 0.8fr);
+  padding-block: 0;
+  line-height: 1.1;
+}
+
+.trial-panel.card-pick .players:has(li:nth-child(8)) :is(.place, canvas) {
+  grid-row: 1 / 3;
+}
+
+.trial-panel.card-pick .players:has(li:nth-child(8)) canvas {
+  width: 20px !important; /* the portrait sets its own size inline */
+  height: 20px !important;
+}
+
+.trial-panel.card-pick .players:has(li:nth-child(8)) .score {
+  grid-column: 4;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trial-panel.card-pick .players:has(li:nth-child(8)) .health {
+  grid-column: 3 / 5;
+  height: 4px;
+  margin-block: 1px 0;
+}
+
+/* Low windows: a tighter list. */
+@media (max-height: 560px) {
+  .trial-panel.card-pick h2 {
+    font-size: 19px;
+  }
+
+  .trial-panel.card-pick .hint {
+    font-size: 13px;
+  }
+
+  .trial-panel.card-pick .players li {
+    padding-block: 0;
+    line-height: 1.05;
+  }
+
+  .trial-panel.card-pick .health {
+    height: 5px;
+    margin-block: 1px;
+  }
+
+  .trial-panel.card-pick:has(li:nth-child(8)) {
+    top: 71vh;
+  }
+
+  #ui:has(.trial-panel li:nth-child(8)) .arena-map {
+    --side: 25vh;
+
+    top: 73vh;
+  }
+}
+
+#ui .arena-map.open {
+  --side: min(96vh, 96vw);
+
+  top: calc(50vh - var(--side) / 2);
+  left: calc(50vw - var(--side) / 2);
 }
 
 /* Room: the trials the admin picks for the match (on: accent; off: outlined). */
@@ -586,7 +823,7 @@ button[aria-disabled='true'] {
   flex: 0 1 auto;
 }
 
-.trial-pick {
+.screen .trial-pick:not([aria-pressed='true']) {
   background: transparent;
   color: var(--muted);
   border-color: var(--muted);
@@ -669,7 +906,7 @@ button[aria-disabled='true'] {
   }
 }
 
-/* Phase C cards: right of the ranking, over the dimmed arena. Border color: the card's group. */
+/* Phase C cards: right of the ranking and the map. Border color: the card's group. */
 .card-picker,
 .card-picker .table {
   display: flex;
@@ -686,7 +923,8 @@ button[aria-disabled='true'] {
 
 .card-picker {
   position: absolute;
-  inset: 0 12px 0 calc(min(260px, 34vw) + 24px);
+  inset: 0 calc(50vw - var(--pick-width) / 2) 0 calc(50vw - var(--pick-width) / 2 + var(--pick-column) + 24px);
+  --danger: #ff9f43; /* the last seconds: orange */
   --card: 116px; /* card width; the height follows, the same for every card */
 }
 
@@ -703,7 +941,10 @@ button[aria-disabled='true'] {
   justify-content: flex-end;
   gap: 6px;
   padding-bottom: 10px; /* the card under the pointer grows */
-  height: calc(var(--count) + 26px); /* room for the countdown from the start: the cards never move */
+  position: relative;
+  z-index: 3; /* it goes on in view over the open map */
+  pointer-events: none;
+  min-height: calc(var(--count) + 26px); /* room for the countdown from the start: the cards never move */
   visibility: hidden;
 }
 
@@ -727,7 +968,7 @@ button[aria-disabled='true'] {
   transform-origin: left;
 }
 
-/* The last seconds (CARDS.urgentTime): red, blinking twice a second. */
+/* The last seconds (CARDS.urgentTime): blinking twice a second. */
 .pick-timer.urgent .bar {
   animation: pick-blink 0.5s ease-in-out infinite;
 }
@@ -837,6 +1078,13 @@ button[aria-disabled='true'] {
   .trial-panel.card-pick {
     gap: 4px;
     padding: 8px;
+  }
+
+  @media (max-height: 560px) {
+    .trial-panel.card-pick {
+      gap: 2px;
+      padding-block: 6px;
+    }
   }
 
   .card-picker .card {

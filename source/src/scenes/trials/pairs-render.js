@@ -1,23 +1,18 @@
-// Pairs trial drawing: the local player's board of cards (krill colors when face up). A found
-// golden pair leaves its two krill blinking on the table; when the board is cleared they fly to the
-// krill row (pairsPrizeFrom says from where).
+// Pairs trial drawing: the local player's board of cards (krill colors when face up). A pair
+// found shows a moment and goes; its krill flies to the krill row (pairsPrizeFrom says from where).
 
 import { CARDS as PRIZE_CARDS, TRIALS } from '../../config.js';
-import { CARDS, GOLD_PAIR, cardAt, cardRect, isFaceUp } from '../../systems/trials/pairs.js';
-import { drawPairsBack } from '../card-back.js';
+import { CARDS, cardAt, cardRect, isFaceUp } from '../../systems/trials/pairs.js';
+import { drawCardBack, drawCardFace, drawCardGone, drawCardRing, drawTable } from './scenery.js';
 import { drawKrill } from './kit.js';
 
 const PAIRS = TRIALS.pairs;
-/** Krill drawn on a face-up card, and left on the table by the golden pair. */
+/** Krill drawn on a face-up card. */
 const KRILL_SIZE = 11;
-/** Corner radius of a card. */
-const RADIUS = 5;
 
 /**
- * Per trial: the boards the local player had cleared when last drawn, and where the golden pair of
- * the board before the last deal was (the krill that fly when a board is cleared); how much each card
- * has grown under the pointer (0 to 1), and the trial time of that.
- * @type {WeakMap<import('../../systems/trial.js').Trial, {boards: number, gold: {x: number, y: number}[], cleared: {x: number, y: number}[], grown: number[], time: number}>}
+ * Per trial: how much each card has grown under the pointer (0 to 1), and the trial time of that.
+ * @type {WeakMap<import('../../systems/trial.js').Trial, {grown: number[], time: number}>}
  */
 const memory = new WeakMap();
 
@@ -28,7 +23,7 @@ function cardCenter(i) {
 }
 
 /** Krill color of a card. @param {number} color */
-const krillColor = (color) => (color === GOLD_PAIR ? TRIALS.gold : PAIRS.colors[color]);
+const krillColor = (color) => PAIRS.colors[color];
 
 /**
  * @param {CanvasRenderingContext2D} ctx
@@ -41,9 +36,9 @@ const krillColor = (color) => (color === GOLD_PAIR ? TRIALS.gold : PAIRS.colors[
 export function drawPairs(ctx, trial, me, _colorOf = null, _t = null, pointer = null) {
   /** @type {import('../../systems/trials/pairs.js').PairsPlayer | null} */
   const s = me?.state ?? null;
-  if (s) remember(trial, s);
   const over = pointer && me?.doneAt === null ? cardAt(pointer.x, pointer.y) : -1;
   const grown = grow(trial, s?.gone[over] ? -1 : over); // an empty place does not grow
+  drawTable(ctx, trial.time);
   for (let i = 0; i < CARDS; i++) {
     const { x: cx, y: cy } = cardCenter(i);
     ctx.save();
@@ -72,25 +67,15 @@ function drawCard(ctx, trial, s, i) {
     return;
   }
   if (s?.gone[i]) {
-    // A found pair leaves an empty outline; the golden one, its krill blinking.
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    ctx.lineWidth = 1;
-    roundRect(ctx, r.x, r.y, r.w, r.h);
-    ctx.stroke();
-    if (s.board[i] === GOLD_PAIR) {
-      ctx.save();
-      ctx.globalAlpha *= 0.55 + 0.45 * Math.cos(trial.time * PAIRS.goldBlink * Math.PI * 2);
-      drawKrill(ctx, cx, cy, KRILL_SIZE, true);
-      ctx.restore();
-    }
+    drawCardGone(ctx, r);
     return;
   }
   if (s && isFaceUp(s, i, trial.time)) drawFace(ctx, i, krillColor(s.board[i]), wrong ? PAIRS.wrongColor : null);
-  else drawPairsBack(ctx, r, RADIUS);
+  else drawCardBack(ctx, r);
 }
 
 /**
- * A face-up card, like the prize cards: dark, with a frame in its krill's color. A ring around it
+ * A face-up card, in its krill's color. A ring around it
  * tells a pair just found from a wrong one (outside the frame: krill are red and green too).
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} i
@@ -100,37 +85,9 @@ function drawCard(ctx, trial, s, i) {
 function drawFace(ctx, i, color, ring) {
   const r = cardRect(i);
   const { x: cx, y: cy } = cardCenter(i);
-  ctx.fillStyle = PRIZE_CARDS.face;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, RADIUS - 1); // the frame stays inside the card
-  ctx.fill();
-  ctx.stroke();
+  drawCardFace(ctx, r, color);
   drawKrill(ctx, cx, cy, KRILL_SIZE, true, color);
-  if (!ring) return;
-  ctx.strokeStyle = ring;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(r.x - 2.5, r.y - 2.5, r.w + 5, r.h + 5, RADIUS + 2.5);
-  ctx.stroke();
-}
-
-/**
- * Keep where the golden pair is; when a new board was dealt, keep the old one's spots as the
- * cleared board's (its two krill fly from there).
- * @param {import('../../systems/trial.js').Trial} trial
- * @param {import('../../systems/trials/pairs.js').PairsPlayer} s
- */
-function remember(trial, s) {
-  const gold = s.board.flatMap((c, i) => (c === GOLD_PAIR ? [cardCenter(i)] : []));
-  const m = memory.get(trial);
-  if (!m) return void memory.set(trial, { boards: s.boards, gold, cleared: gold, grown: Array(CARDS).fill(0), time: trial.time });
-  if (s.boards !== m.boards) {
-    m.cleared = m.gold;
-    m.boards = s.boards;
-  }
-  m.gold = gold;
+  if (ring) drawCardRing(ctx, r, ring);
 }
 
 /**
@@ -140,8 +97,8 @@ function remember(trial, s) {
  * @returns {number[]} How much each card has grown, 0 to 1.
  */
 function grow(trial, over) {
-  const m = memory.get(trial);
-  if (!m) return Array(CARDS).fill(0);
+  let m = memory.get(trial);
+  if (!m) memory.set(trial, (m = { grown: Array(CARDS).fill(0), time: trial.time }));
   const step = Math.max(0, trial.time - m.time) / PRIZE_CARDS.hover.time;
   m.time = trial.time;
   m.grown = m.grown.map((g, i) => (i === over ? Math.min(1, g + step) : Math.max(0, g - step)));
@@ -149,18 +106,12 @@ function grow(trial, over) {
 }
 
 /**
- * Where the krill of a cleared board fly from: the spots of its golden pair.
+ * Where a krill won in this trial flies from to the krill row: between the two cards of the pair just found.
  * @param {import('../../systems/trial.js').Trial} trial
  * @param {import('../../systems/trial.js').TrialPlayer} me
+ * @returns {{x: number, y: number}[]}
  */
 export function pairsPrizeFrom(trial, me) {
-  const m = memory.get(trial);
-  if (m) return m.cleared;
-  return me.state.board.flatMap((/** @type {number} */ c, /** @type {number} */ i) => (c === GOLD_PAIR ? [cardCenter(i)] : []));
-}
-
-/** @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} w @param {number} h */
-function roundRect(ctx, x, y, w, h) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, RADIUS);
+  const [a, b] = (me.state.found?.cards ?? [0, CARDS - 1]).map(cardCenter); // not known: the middle of the board
+  return [{ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }];
 }

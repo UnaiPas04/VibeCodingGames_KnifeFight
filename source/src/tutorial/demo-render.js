@@ -2,11 +2,13 @@
 // trials and the cards, seen through the video's camera, plus the controls the script is using
 // (WASD keys, the mouse and the pointer) on top. Reads the demo, never changes it.
 
-import { CARDS, CRAB, CRAB_COLORS, TUTORIAL, VIEW } from '../config.js';
+import { ARENA, BARS, CARDS, CRAB, CRAB_COLORS, MATCH, TUTORIAL, VIEW } from '../config.js';
 import { createEffects, drawWorld } from '../scenes/play-render.js';
 import { drawCardArt } from '../scenes/card-art.js';
 import { drawPrizeBack } from '../scenes/card-back.js';
 import { CRAB_SHAPES, drawCrabArt } from '../scenes/crab-art.js';
+import { smallSea } from '../scenes/deep-sea.js';
+import { drawBasin, drawIsland } from '../scenes/island-art.js';
 import { drawTrial } from '../scenes/trial-render.js';
 import { drawKrill } from '../scenes/trials/kit.js';
 import { cardFlip, cardGroup } from '../systems/cards.js';
@@ -22,6 +24,8 @@ const ART_SCALE = 3;
  */
 export function createDemoPainter(t) {
   let effects = createEffects();
+  /** Seconds of video shown, for the sea: it goes on when a video starts again. */
+  let clock = 0;
   /** @type {Map<string, HTMLCanvasElement>} Card pictures, drawn once. */
   const arts = new Map();
 
@@ -52,6 +56,7 @@ export function createDemoPainter(t) {
      * @param {number} dt
      */
     feed(demo, events, dt) {
+      clock += dt;
       if (!demo.world) return;
       effects.add(events);
       effects.update(dt, demo.world.crabs, demo.world.urchins.items);
@@ -64,18 +69,21 @@ export function createDemoPainter(t) {
     draw(ctx, demo) {
       const frame = demoFrame(demo);
       const cam = frame.camera;
-      ctx.fillStyle = VIEW.background;
-      ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+      if (demo.kind === 'combat') {
+        ctx.fillStyle = VIEW.background;
+        ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+      } else smallSea(ctx, clock); // as in a match, and still while the camera is somewhere else
       ctx.save();
       ctx.translate(VIEW.width / 2, VIEW.height / 2);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
       if (demo.kind === 'cards') {
         drawRanking(ctx, demo, t);
+        drawMap(ctx, clock);
         drawCards(ctx, demo, cardArt, t);
       }
       else if (demo.kind === 'race') drawRace(ctx, demo, t);
-      else if (demo.match) drawTrial(ctx, demo.match, HERO_ID, t, demo.input?.cursor); // without the arena behind, which would distract
+      else if (demo.match) drawTrial(ctx, demo.match, HERO_ID, t, demo.input?.cursor);
       else if (demo.world) drawWorld(ctx, demo.world, effects, HERO_ID);
       ctx.restore();
       drawNotes(ctx, demo, cam, t);
@@ -157,14 +165,15 @@ function drawRace(ctx, demo, t) {
 }
 
 /**
- * The last trial's ranking: one row per place (number, crab, the player's name); an arrow points
- * at whoever picks now.
+ * The last trial's ranking: one row per place (number, crab, the player's name, health); an arrow
+ * points at whoever picks now.
  * @param {CanvasRenderingContext2D} ctx
  * @param {import('./demos.js').Demo} demo
  * @param {(key: string) => string} t
  */
 function drawRanking(ctx, demo, t) {
-  const { x, y, gap } = CARD_DEMO.ranking;
+  const { gap, health, x, y } = CARD_DEMO.ranking;
+  const { bar } = TUTORIAL.card;
   const turn = pickTurn(demo);
   ctx.textBaseline = 'middle';
   // Its title, the same words as the ranking after every trial.
@@ -184,8 +193,13 @@ function drawRanking(ctx, demo, t) {
     if (place === 0 && demo.heroName) {
       ctx.textAlign = 'left';
       ctx.font = TUTORIAL.card.groupFont;
-      ctx.fillText(demo.heroName, x + 13, ry);
+      ctx.fillText(demo.heroName, x + bar.x, ry - 4);
     }
+    const barY = ry + (place === 0 && demo.heroName ? bar.underName : 0) - bar.h / 2;
+    ctx.fillStyle = BARS.back;
+    ctx.fillRect(x + bar.x, barY, bar.w, bar.h);
+    ctx.fillStyle = BARS.hp;
+    ctx.fillRect(x + bar.x, barY, bar.w * health[place], bar.h);
     if (place === turn) {
       ctx.fillStyle = TUTORIAL.key.pressed;
       ctx.beginPath();
@@ -197,6 +211,24 @@ function drawRanking(ctx, demo, t) {
     }
   }
   ctx.globalAlpha = 1;
+}
+
+/** The map of the arena under the ranking, with everyone on it. @param {CanvasRenderingContext2D} ctx @param {number} time */
+function drawMap(ctx, time) {
+  const { radius, x, y } = CARD_DEMO.map;
+  const middle = { x: 0, y: 0 };
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(radius / ARENA.radius, radius / ARENA.radius);
+  drawBasin(ctx, { ...middle, w: ARENA.radius, h: ARENA.radius });
+  const shore = ARENA.radius * TUTORIAL.shore;
+  drawIsland(ctx, { ...middle, w: shore, h: shore }, time);
+  for (let place = 0; place < CARD_PLACES; place++) {
+    const a = TAU / 4 + (place / CARD_PLACES) * TAU; // where they start a fight, looking at the middle
+    const d = ARENA.radius * MATCH.spawnRadius;
+    drawCrabArt(ctx, CRAB_SHAPES, { x: Math.cos(a) * d, y: Math.sin(a) * d, r: TUTORIAL.card.mapCrab, facing: a + Math.PI, tint: placeColor(place), armed: false });
+  }
+  ctx.restore();
 }
 
 /**
