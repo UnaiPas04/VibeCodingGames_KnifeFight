@@ -1,4 +1,4 @@
-// Draws the ground of the game: a basin of water in its rim of rock, and sand with foam where the
+// Draws the ground of the game: a basin of water in its wavy wall, and sand with foam where the
 // waves wash on it. The arena in combat (play-render.js) and the trials (trials/scenery.js) share it, so the
 // sand and the water look the same everywhere. Colors and waves: ARENA in config.js.
 
@@ -10,8 +10,6 @@ import { widestShore } from '../systems/arena.js';
 /** @typedef {{x: number, y: number, w: number, h: number, square?: number}} Shape Its middle, half its width and height, and how square it is (2 or nothing: round). */
 
 const TAU = Math.PI * 2;
-/** Thickness of the rim around the water. */
-export const RIM_WIDTH = 3;
 /** Points around an edge: with corners it takes more. */
 const STEPS = { round: 120, square: 240 };
 
@@ -28,11 +26,11 @@ const GRAINS = (() => {
 /**
  * Path of the edge of a shape. With waves, they travel around it and wash in and out.
  * @param {Ctx} ctx @param {Shape} shape
- * @param {{time: number, phase: number} | null} [waves] phase: shifts them (the outer foam line lags the shore). Null: a plain edge.
+ * @param {{time: number, phase: number, look?: {amp: number, count: number, speed: number}} | null} [waves] phase: shifts them (the outer foam line lags the shore); look: the shore's (ARENA.waves) unless it has its own. Null: a plain edge.
  */
 export function edgePath(ctx, { h, square = 2, w, x, y }, waves = null) {
-  const { amp, count, speed } = ARENA.waves;
-  const { phase, time } = waves ?? { phase: 0, time: 0 };
+  const { look = ARENA.waves, phase, time } = waves ?? { phase: 0, time: 0 };
+  const { amp, count, speed } = look;
   const wash = Math.sin(time * speed * 1.5 + phase) * amp * 0.5; // the whole line comes and goes
   const steps = square > 2 ? STEPS.square : STEPS.round;
   ctx.beginPath();
@@ -52,11 +50,19 @@ export function edgePath(ctx, { h, square = 2, w, x, y }, waves = null) {
 /** The same shape, larger (or smaller) on every side. @param {Shape} shape @param {number} by @returns {Shape} */
 export const widened = (shape, by) => ({ ...shape, w: shape.w + by, h: shape.h + by });
 
-/** Outline the path in foam. @param {Ctx} ctx @param {number} width @param {number} [alpha] */
-function foam(ctx, width, alpha = 1) {
+/** Outline the path with the line of the shore and the wall. @param {Ctx} ctx */
+function outline(ctx) {
+  ctx.strokeStyle = ARENA.lineColor;
+  ctx.lineWidth = ARENA.lineWidth;
+  ctx.stroke();
+}
+
+/** Outline the path with the faint line of foam that goes next to the main one. @param {Ctx} ctx */
+function faintFoam(ctx) {
+  const alpha = 0.45;
   ctx.globalAlpha *= alpha;
   ctx.strokeStyle = ARENA.foam;
-  ctx.lineWidth = width;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.globalAlpha /= alpha;
 }
@@ -70,26 +76,30 @@ function grains(ctx, { x, y }) {
   ctx.restore();
 }
 
-/** Still water in its rim of rock. @param {Ctx} ctx @param {Shape} shape */
-export function drawBasin(ctx, shape) {
-  edgePath(ctx, shape);
+/** Path of the water inside the wall, up to its line (what comes out from behind it is cut there). @param {Ctx} ctx @param {Shape} shape @param {number} time */
+export const insideWallPath = (ctx, shape, time) => edgePath(ctx, widened(shape, -ARENA.lineWidth / 2), { time, phase: 0, look: ARENA.edge.waves });
+
+/** Water in its wall: a line with low waves, the color of the shore's, and a fainter one behind it. @param {Ctx} ctx @param {Shape} shape @param {number} time */
+export function drawBasin(ctx, shape, time) {
+  const { foamGap, waves: look } = ARENA.edge;
+  edgePath(ctx, widened(shape, foamGap), { time, phase: 1.2, look });
+  faintFoam(ctx);
+  edgePath(ctx, shape, { time, phase: 0, look });
   ctx.fillStyle = ARENA.ringColor;
   ctx.fill();
-  ctx.strokeStyle = ARENA.edge;
-  ctx.lineWidth = RIM_WIDTH;
-  ctx.stroke();
+  outline(ctx);
 }
 
 /** Sand with waves washing on it: an outer line of foam a bit behind them, then the sand with foam on its edge. @param {Ctx} ctx @param {Shape} shape @param {number} time */
 export function drawIsland(ctx, shape, time) {
   edgePath(ctx, widened(shape, ARENA.waves.foamGap), { time, phase: 1.2 });
-  foam(ctx, 1.5, 0.45);
+  faintFoam(ctx);
   edgePath(ctx, shape, { time, phase: 0 });
   ctx.fillStyle = ARENA.floor;
   ctx.fill();
   grains(ctx, shape);
   edgePath(ctx, shape, { time, phase: 0 });
-  foam(ctx, 2);
+  outline(ctx);
 }
 
 /** Water in the middle of the sand, its foam towards the inside. @param {Ctx} ctx @param {Shape} shape @param {number} time */
@@ -97,7 +107,7 @@ export function drawLagoon(ctx, shape, time) {
   edgePath(ctx, shape, { time, phase: 2.6 });
   ctx.fillStyle = ARENA.ringColor;
   ctx.fill();
-  foam(ctx, 2);
+  outline(ctx);
   edgePath(ctx, widened(shape, -ARENA.waves.foamGap), { time, phase: 3.8 });
-  foam(ctx, 1.5, 0.45);
+  faintFoam(ctx);
 }

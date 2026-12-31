@@ -9,12 +9,13 @@ const STAB = 4;
 const SLASH = 8;
 const AIM_STAB = 16; // stab button held
 const AIM_SLASH = 32; // slash button held
+const EMOTE = 64;
 const LENGTH = 5;
 
 /** @param {import('../entities/crab.js').Intent} intent */
 export function encodeInput(intent) {
   const out = createByteWriter();
-  out.u8((intent.spin ? SPIN : 0) | (intent.spinDir < 0 ? COUNTERCLOCKWISE : 0) | (intent.stab ? STAB : 0) | (intent.slash ? SLASH : 0) | (intent.preview === 'stab' ? AIM_STAB : 0) | (intent.preview === 'slash' ? AIM_SLASH : 0));
+  out.u8((intent.spin ? SPIN : 0) | (intent.spinDir < 0 ? COUNTERCLOCKWISE : 0) | (intent.stab ? STAB : 0) | (intent.slash ? SLASH : 0) | (intent.preview === 'stab' ? AIM_STAB : 0) | (intent.preview === 'slash' ? AIM_SLASH : 0) | (intent.emote ? EMOTE : 0));
   out.axis(intent.moveX);
   out.axis(intent.moveY);
   out.angle(intent.aim);
@@ -37,8 +38,9 @@ export function readGuestIntent(bytes, into) {
   into.spin = (buttons & SPIN) !== 0;
   into.spinDir = buttons & COUNTERCLOCKWISE ? -1 : 1;
   into.preview = buttons & AIM_STAB ? 'stab' : buttons & AIM_SLASH ? 'slash' : null; // the host times the aiming (charge) from it
-  // Attacks are latched until the host's next step uses them.
+  // Attacks and emotes are latched until the host's next step uses them.
   into.stab = into.stab || (buttons & STAB) !== 0;
   into.slash = into.slash || (buttons & SLASH) !== 0;
+  into.emote = into.emote || (buttons & EMOTE) !== 0;
   return into;
 }

@@ -7,9 +7,11 @@ import { clamp } from '../core/math.js';
 import { dieSpots } from './card-art.js';
 import { CRAB_SHAPES, createWalkClock, drawCrabArt, drawOwnRing } from './crab-art.js';
 import { PROP_ART, drawBubbleArt, drawChainRingArt, drawIconArt, drawMarkArt } from './prop-art.js';
+import { CANVAS_TOP } from '../systems/arena-view.js';
 import { shoreRadius } from '../systems/arena.js';
 import { aimedFor, attackReach, canAttack, isShielded, knifePose, knifeSegment, liftHeight, slashArc } from '../entities/crab.js';
-import { RIM_WIDTH, drawBasin, drawIsland } from './island-art.js';
+import { drawBasin, drawIsland, insideWallPath } from './island-art.js';
+import { createEmotes, drawEmote } from './emote-art.js';
 import { createUrchinFacings, drawUrchin } from './urchin-art.js';
 import { createHpTrail, updateHpTrail } from './hp-trail.js';
 
@@ -18,7 +20,7 @@ const TAU = Math.PI * 2;
 const SPARK_TIME = 0.25;
 
 /**
- * Visual-only effects (hit sparks, heal animation on the health bars, walk animation), fed from
+ * Visual-only effects (hit sparks, emotes, heal animation on the health bars, walk animation), fed from
  * world events and crab positions.
  */
 export function createEffects() {
@@ -28,11 +30,13 @@ export function createEffects() {
   const heals = new Map();
   const walks = createWalkClock();
   const facings = createUrchinFacings();
+  const emotes = createEmotes();
   return {
     /** @param {import('../entities/crab.js').GameEvent[]} events */
     add(events) {
       for (const e of events) {
         if (e.type === 'hit') sparks.push({ x: e.x, y: e.y, t: 0, color: e.mode === 'stab' ? '#ffffff' : '#ffd6a5' });
+        if (e.type === 'emote') emotes.start(e.crab);
         if (e.type === 'urchin') sparks.push({ x: e.x, y: e.y, t: 0, color: URCHINS.color });
         if (e.type === 'pickup') sparks.push({ x: e.x, y: e.y, t: 0, color: PICKUPS[/** @type {'heal'} */ (e.kind)].color });
       }
@@ -40,6 +44,7 @@ export function createEffects() {
     /** @param {number} dt @param {import('../entities/crab.js').Crab[]} crabs @param {import('../systems/urchins.js').Urchin[]} [urchins] */
     update(dt, crabs, urchins = []) {
       facings.update(urchins, dt);
+      emotes.update(dt);
       for (const s of sparks) s.t += dt;
       while (sparks.length && sparks[0].t > SPARK_TIME) sparks.shift();
       for (const c of crabs) {
@@ -51,6 +56,8 @@ export function createEffects() {
     },
     /** @param {number} id */
     heal: (id) => heals.get(id),
+    /** The emote over a crab, or null. @param {number} id */
+    emote: emotes.of,
     /** Where a crab's walk animation is. @param {number} id */
     walk: walks.phase,
     /** Where an urchin looks (radians). @type {(u: import('../systems/urchins.js').Urchin) => number} */
@@ -81,9 +88,13 @@ export function drawWorld(ctx, world, effects, humanId) {
   const human = world.crabs.find((c) => c.id === humanId);
   if (human?.alive && human.preview) drawPreview(ctx, human, human.preview);
   for (const c of world.crabs) if (!c.alive) drawCrab(ctx, c, false, effects.walk(c.id), world.time);
-  drawUrchins(ctx, world.urchins.items, effects.urchinFacing);
+  drawUrchins(ctx, world.urchins.items, effects.urchinFacing, world.time);
   for (const c of world.crabs) if (c.alive) drawCrab(ctx, c, c.id === humanId, effects.walk(c.id), world.time);
   for (const c of world.crabs) if (c.alive) drawBars(ctx, c, world.time, effects.heal(c.id));
+  for (const c of world.crabs) {
+    const emote = c.alive && effects.emote(c.id);
+    if (emote) drawEmote(ctx, c.x, barsTop(c) - NAMES.gap - (c.name ? NAMES.height : 0), c.y + c.r, emote);
+  }
   for (const s of effects.sparks) {
     const k = s.t / SPARK_TIME;
     ctx.strokeStyle = s.color;
@@ -106,7 +117,7 @@ export function drawWorld(ctx, world, effects, humanId) {
 function drawArena(ctx, time, tide) {
   const { radius, x, y } = ARENA;
   const shore = shoreRadius(time, tide);
-  drawBasin(ctx, { x, y, w: radius, h: radius });
+  drawBasin(ctx, { x, y, w: radius, h: radius }, time);
   drawIsland(ctx, { x, y, w: shore, h: shore }, time);
 }
 
@@ -171,10 +182,10 @@ function drawLiftShadow(ctx, { x, y, r }, height) {
   ctx.fill();
 }
 
-/** The sea urchins: those on the ground come out from behind the wall. @param {CanvasRenderingContext2D} ctx @param {import('../systems/urchins.js').Urchin[]} urchins @param {(u: import('../systems/urchins.js').Urchin) => number} facing */
-function drawUrchins(ctx, urchins, facing) {
+/** The sea urchins: those on the ground come out from behind the wall. @param {CanvasRenderingContext2D} ctx @param {import('../systems/urchins.js').Urchin[]} urchins @param {(u: import('../systems/urchins.js').Urchin) => number} facing @param {number} time World seconds (the wall's waves). */
+function drawUrchins(ctx, urchins, facing, time) {
   ctx.save();
-  circle(ctx, ARENA.x, ARENA.y, ARENA.radius - RIM_WIDTH / 2);
+  insideWallPath(ctx, { x: ARENA.x, y: ARENA.y, w: ARENA.radius, h: ARENA.radius }, time);
   ctx.clip();
   for (const u of urchins) if (u.stun <= 0) drawUrchin(ctx, u.x, u.y, u.r, facing(u));
   ctx.restore();
@@ -262,6 +273,17 @@ export function drawCrab(ctx, c, isHuman, phase, time) {
 }
 
 /**
+ * Top of the bars over a crab: they rise with a lifted one. At the top of the arena those of a
+ * lifted crab stop where the name over them still fits in the canvas.
+ * @param {Pick<import('../entities/crab.js').Crab, 'name' | 'r' | 'stun' | 'stunTotal' | 'y'>} c
+ */
+export function barsTop(c) {
+  const lift = liftHeight(c, LIFT.height);
+  const top = c.y - lift - c.r * (1 + (lift / LIFT.height) * LIFT.scale) - BARS.offset - BARS.height * 2 - BARS.gap;
+  return Math.max(top, CANVAS_TOP + (c.name ? NAMES.height + NAMES.gap : 0));
+}
+
+/**
  * Health (green) and ammo (red) bars above the crab. The ammo bar blinks while the spin is wanted
  * but there is not enough ammo to spin.
  * @param {CanvasRenderingContext2D} ctx
@@ -271,8 +293,7 @@ export function drawCrab(ctx, c, isHuman, phase, time) {
  */
 export function drawBars(ctx, c, time, heal) {
   const x = c.x - BARS.width / 2;
-  const lift = liftHeight(c, LIFT.height); // the bars rise with a lifted crab
-  const top = c.y - lift - c.r * (1 + (lift / LIFT.height) * LIFT.scale) - BARS.offset - BARS.height * 2 - BARS.gap;
+  const top = barsTop(c);
   bar(ctx, x, top, (heal?.settled ?? c.hp) / c.maxHp, BARS.hp);
   if (heal && heal.grown > heal.settled) drawHealed(ctx, x, top, heal, c.maxHp, time);
   if (heal && heal.lost > heal.grown) {

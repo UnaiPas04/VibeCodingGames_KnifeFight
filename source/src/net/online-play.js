@@ -16,6 +16,7 @@ import { emitMatchEvents } from '../scenes/bus-events.js';
 import { createMatchPainter } from '../scenes/match-render.js';
 import { createEffects } from '../scenes/play-render.js';
 import { botIntent, createBrain } from '../systems/bot.js';
+import { toCanvas } from '../systems/arena-view.js';
 import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
 import { createMatch, followMatch, matchSummary, pickMatchCard, stepMatch } from '../systems/match.js';
 import { cleanStats } from '../systems/stats.js';
@@ -113,7 +114,7 @@ export function createOnlinePlayScene(game) {
         if (!crab.alive) continue;
         const brain = brains.get(crab.id);
         if (brain) intents.set(crab.id, botIntent(brain, crab, world.crabs, world.pickups.items, dt, rng, world.urchins.items));
-        else if (crab.id === selfId) intents.set(crab.id, readHumanIntent(controls, game.input, crab, dt));
+        else if (crab.id === selfId) intents.set(crab.id, readHumanIntent(controls, game.input, toCanvas(crab), dt));
         else intents.set(crab.id, guestIntents.get(crab.id) ?? { ...idleIntent(), aim: crab.aim });
       }
     } else if (match.phase === 'trial' && match.trial) {
@@ -121,7 +122,7 @@ export function createOnlinePlayScene(game) {
     }
     const wasCombat = match.phase === 'combat';
     const events = stepMatch(match, intents, dt, rng);
-    if (wasCombat) for (const intent of guestIntents.values()) intent.stab = intent.slash = false; // used once
+    if (wasCombat) for (const intent of guestIntents.values()) intent.stab = intent.slash = intent.emote = false; // used once
     hostPicks(events.filter((e) => e.type === 'card-pick'));
     play(events.filter((e) => e.type !== 'card-pick'));
     const newPhase = events.some((e) => e.type === 'phase');
@@ -163,13 +164,13 @@ export function createOnlinePlayScene(game) {
   function guestCombat(dt) {
     const { world } = match;
     const me = world.crabs[selfId];
-    const intent = readHumanIntent(controls, game.input, me, dt);
+    const intent = readHumanIntent(controls, game.input, toCanvas(me), dt);
     me.preview = intent.preview; // drawn locally, with the charge counted locally too
     aimAttack(me, intent.preview, dt);
     const input = encodeInput(intent);
     inputTimer -= dt;
-    // Attack messages always go out (two stabs in a row look the same); the rest only on change.
-    if (intent.stab || intent.slash || (!sameBytes(input, sentInput) && inputTimer <= 0)) {
+    // Attack and emote messages always go out (two stabs in a row look the same); the rest only on change.
+    if (intent.stab || intent.slash || intent.emote || (!sameBytes(input, sentInput) && inputTimer <= 0)) {
       sentInput = input;
       inputTimer = 1 / NET.inputHz;
       room.sendBinary(input, room.hostId);

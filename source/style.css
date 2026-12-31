@@ -1296,6 +1296,7 @@ button[aria-disabled='true'] {
   z-index: 2;
   padding-block: 8px 4px;
   background: var(--panel-solid);
+  box-shadow: 0 -4px 0 var(--panel-solid); /* no row shows in the gap over it while scrolling */
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
@@ -1339,7 +1340,8 @@ button[aria-disabled='true'] {
   font-weight: 700;
 }
 
-.match-stats .me > * {
+.match-stats .me > *,
+.match-stats.by-rounds .me::after {
   background: #14495a;
 }
 
@@ -1355,7 +1357,8 @@ button[aria-disabled='true'] {
 }
 
 /* The enemies, apart from the players. */
-.match-stats tr:not(.enemy) + .enemy > * {
+.match-stats tr:not(.enemy) + .enemy > *,
+.match-stats.by-rounds tr:not(.enemy) + .enemy::after {
   border-top: 2px solid var(--muted);
 }
 
@@ -1363,15 +1366,31 @@ button[aria-disabled='true'] {
   flex: 0 1 auto;
 }
 
+/* The rounds start next to the names: an empty last column takes the room left. */
+.match-stats.by-rounds tr::after {
+  content: '';
+  display: table-cell;
+  width: 100%;
+}
+
+.match-stats.by-rounds thead tr::after {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel-solid);
+  box-shadow: 0 -4px 0 var(--panel-solid);
+}
+
 /* One bar per round, on the same scale for everyone, with its number on top. */
 .match-stats.by-rounds td {
-  min-width: 34px;
+  min-width: 38px;
   padding: 4px 3px 0;
   border-bottom: 1px solid rgba(156, 198, 203, 0.35);
   vertical-align: bottom;
 }
 
-.match-stats.by-rounds tbody .player {
+.match-stats.by-rounds tbody .player,
+.match-stats.by-rounds tbody tr::after {
   border-bottom: 1px solid rgba(156, 198, 203, 0.35);
 }
 

@@ -219,7 +219,7 @@ function drawMap(ctx, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(radius / ARENA.radius, radius / ARENA.radius);
-  drawBasin(ctx, { ...middle, w: ARENA.radius, h: ARENA.radius });
+  drawBasin(ctx, { ...middle, w: ARENA.radius, h: ARENA.radius }, time);
   const shore = ARENA.radius * TUTORIAL.shore;
   drawIsland(ctx, { ...middle, w: shore, h: shore }, time);
   for (let place = 0; place < CARD_PLACES; place++) {

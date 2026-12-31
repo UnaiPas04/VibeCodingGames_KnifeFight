@@ -13,6 +13,7 @@ function fakeInput(held = /** @type {string[]} */ ([]), pointer = {}) {
   return {
     axis: (/** @type {string} */ neg, /** @type {string} */ pos) => (held.includes(pos) ? 1 : 0) - (held.includes(neg) ? 1 : 0),
     down: (/** @type {string} */ a) => held.includes(a),
+    pressed: (/** @type {string} */ a) => held.includes(a),
     pointer: { x: 10, y: 0, down: false, released: false, altDown: false, altReleased: false, wheel: 0, ...pointer }
   };
 }
@@ -34,6 +35,12 @@ test('no key spins: only the mouse wheel does', () => {
   const held = ['spin', 'Space', 'ShiftLeft'];
   const fake = { ...fakeInput(held), down: () => true }; // every key action held
   assert.equal(readHumanIntent(c, fake, crab, DT).spin, false);
+});
+
+test('the emote key shows the happy face', () => {
+  const c = createHumanControls();
+  assert.equal(readHumanIntent(c, fakeInput(['emote']), crab, DT).emote, true);
+  assert.equal(readHumanIntent(c, fakeInput(), crab, DT).emote, false, 'once per press');
 });
 
 test('movement, aim and mouse buttons map to the intent', () => {

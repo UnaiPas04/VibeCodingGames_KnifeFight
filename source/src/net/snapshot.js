@@ -47,7 +47,7 @@ const TIMER_MAX = 2;
 const HP = 32;
 
 /**
- * Events guests need (sounds, sparks): the detail each one carries and its possible values, the
+ * Events guests need (sounds, sparks, emotes): the detail each one carries and its possible values, the
  * field with its crab, and whether it goes with its place (a hit is drawn on its victim).
  * @type {{type: string, detail: string, values: readonly string[], crab: string, place: boolean}[]}
  */
@@ -56,7 +56,8 @@ const EVENTS = [
   { type: 'hit', detail: 'mode', values: ['rest', 'stab', 'slash', 'spin'], crab: 'victim', place: false },
   { type: 'pickup', detail: 'kind', values: PICKUP_KINDS, crab: 'crab', place: true },
   { type: 'urchin', detail: '', values: [], crab: 'crab', place: true },
-  { type: 'death', detail: '', values: [], crab: 'crab', place: false }
+  { type: 'death', detail: '', values: [], crab: 'crab', place: false },
+  { type: 'emote', detail: '', values: [], crab: 'crab', place: false }
 ];
 /** Values an event's detail may have: its type is multiplied by this in its first byte. */
 const DETAILS = 8;

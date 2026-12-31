@@ -25,6 +25,7 @@ Move, aim, stab, slash, spin. In a trial: click (current: move).
 | Stab           | Hold left button to aim, release to stab   | -       | -     |
 | Slash          | Hold right button to aim, release to slash | -       | -     |
 | Spin           | Keep turning the mouse wheel (its direction sets the turn) | -       | -     |
+| Emote (combat) | Space: a happy face over the crab, everyone sees it | -       | -     |
 | Trial (click; current: move) | Left click; WASD / arrows | -       | -     |
 | Card pick      | Click; or left/right (A/D) and Enter/Space | D-pad, A | -     |
 | Pause          | Esc / P                  | Start   | -     |
@@ -292,3 +293,7 @@ Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the ca
 | 2026-12-31 | Results: a table with everyone's damage dealt, damage taken and kills in the whole match, and a button that changes it for a chart by rounds (a row of bars per player, all on the same scale; one of the three at a time) | to playtest: whether players look at the chart |
 | 2026-12-31 | Room codes are 5 letters (were 4 digits); lowercase works too | - |
 | 2026-12-31 | Results: a line for the sea urchins too (and for any enemy added later), under the players | - |
+| 2026-12-31 | Emote: Space shows a happy face in a bubble over your crab for 1.8 s in combat; it changes nothing else. Every press makes it hop (0.4 of its size), so pressing again and again keeps it hopping | - |
+| 2026-12-31 | Shape editor: the fill and the outline of a shape have an opacity each (older designs still open: their single opacity goes to both) | - |
+| 2026-12-31 | Arena wall: a line with low waves and a fainter one outside, instead of a plain grey one, in the same color and thickness as the shoreline (`ARENA.lineColor`, `ARENA.lineWidth`) (only the drawing moves, not the wall) | - |
+| 2026-12-31 | The arena is drawn at 95% of its size in combat (`ARENA.view`; the rules do not change), so the name of a crab at the top fits in the canvas (it was cut off) | - |

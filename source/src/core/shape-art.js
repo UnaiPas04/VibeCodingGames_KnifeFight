@@ -100,7 +100,8 @@ const DEG = Math.PI / 180;
  * @property {string | null} fill '#rrggbb', TINT or null (none). Lines have no fill.
  * @property {string | null} stroke '#rrggbb', TINT or null (no outline).
  * @property {number} lineWidth Outline width, in art units.
- * @property {number} opacity 0 to 1.
+ * @property {number} fillOpacity 0 to 1: the fill and the texture on it.
+ * @property {number} strokeOpacity 0 to 1.
  * @property {Texture} texture
  * @property {(Pose | null)[]} poses One per frame after the first: null keeps the base drawing.
  */
@@ -122,7 +123,7 @@ export const isArtName = (name) => typeof name === 'string' && name.length <= MA
 
 const TEXTURE_DEFAULTS = { kind: 'none', color: '#000000', scale: 8, angle: 45, width: 1.5, opacity: 0.35 };
 /** @type {Record<string, any>} */
-const SHAPE_DEFAULTS = { name: '', part: '', x: 0, y: 0, offsetX: 0, offsetY: 0, w: 30, h: 30, rotation: 0, corner: 0, smooth: false, fill: '#d9d9e0', stroke: '#000000', lineWidth: 2, opacity: 1 };
+const SHAPE_DEFAULTS = { name: '', part: '', x: 0, y: 0, offsetX: 0, offsetY: 0, w: 30, h: 30, rotation: 0, corner: 0, smooth: false, fill: '#d9d9e0', stroke: '#000000', lineWidth: 2, fillOpacity: 1, strokeOpacity: 1 };
 /** @type {Record<string, number[][]>} */
 const DEFAULT_POINTS = { polygon: [[-15, 12], [15, 12], [0, -14]], line: [[-15, 0], [15, 0]] };
 
@@ -224,6 +225,8 @@ export function normalizeShape(raw, path = 'shape', frames = 1) {
   const type = oneOf(raw.type, SHAPE_TYPES, `${path}.type`);
   /** @param {string} key */
   const get = (key) => (raw[key] === undefined ? SHAPE_DEFAULTS[key] : raw[key]);
+  // Older designs have a single opacity, for both.
+  const opacity = (/** @type {'fillOpacity' | 'strokeOpacity'} */ key) => number(raw[key] ?? raw.opacity ?? SHAPE_DEFAULTS[key], `${path}.${key}`, 0, 1);
   const isPoints = POINT_TYPES.includes(type);
   const w = number(get('w'), `${path}.w`, 0.1);
   if (typeof get('smooth') !== 'boolean') fail(`${path}.smooth`, 'true or false');
@@ -245,7 +248,8 @@ export function normalizeShape(raw, path = 'shape', frames = 1) {
     fill: type === 'line' ? null : color(get('fill'), `${path}.fill`, true),
     stroke: color(get('stroke'), `${path}.stroke`, true),
     lineWidth: number(get('lineWidth'), `${path}.lineWidth`, 0, 100),
-    opacity: number(get('opacity'), `${path}.opacity`, 0, 1),
+    fillOpacity: opacity('fillOpacity'),
+    strokeOpacity: opacity('strokeOpacity'),
     texture: texture(raw.texture ?? {}, `${path}.texture`),
     poses: []
   };
@@ -320,7 +324,7 @@ export function formatArt(art) {
 
 /**
  * The design in one flat color and grown all around: drawn under the design, it is an edge around
- * the whole picture instead of around each shape. See-through shapes (a glass, a shadow) have none.
+ * the whole picture instead of around each shape. See-through fills and outlines (a glass, a shadow) have none.
  * @param {Art} art
  * @param {number} grow Art units.
  * @param {string} color
@@ -330,8 +334,9 @@ export const silhouette = (art, grow, color) => ({
   ...art,
   name: `${art.name} ${color} +${grow}`, // each one is kept as a picture by its name (drawStillArt)
   shapes: art.shapes
-    .filter((s) => s.opacity === 1)
-    .map((s) => ({ ...s, fill: s.fill && color, stroke: color, lineWidth: (s.stroke ? s.lineWidth : 0) + 2 * grow, texture: { ...s.texture, kind: 'none' } }))
+    .map((s) => ({ ...s, fill: s.fillOpacity === 1 ? s.fill : null, stroke: s.strokeOpacity === 1 ? s.stroke : null }))
+    .filter((s) => s.fill || s.stroke)
+    .map((s) => ({ ...s, fill: s.fill && color, stroke: color, strokeOpacity: 1, lineWidth: (s.stroke ? s.lineWidth : 0) + 2 * grow, texture: { ...s.texture, kind: 'none' } }))
 });
 
 /** Every part name used in the design, in drawing order. @param {Art} art */

@@ -9,6 +9,7 @@ import { idleIntent } from '../entities/crab.js';
  * @typedef {object} ControlInput
  * @property {(negative: string, positive: string, stick?: 'x' | 'y') => number} axis
  * @property {(action: string) => boolean} down
+ * @property {(action: string) => boolean} pressed Only in the step it goes down.
  * @property {{x: number, y: number, down: boolean, pressed?: boolean, released: boolean, altDown: boolean, altReleased: boolean, wheel: number}} pointer
  */
 
@@ -25,7 +26,7 @@ export function createHumanControls() {
 /**
  * @param {HumanControls} controls
  * @param {ControlInput} input
- * @param {{x: number, y: number}} crab The player's crab (aim origin).
+ * @param {{x: number, y: number}} crab Where the player's crab is seen, in the pointer's coordinates (aim origin).
  * @param {number} dt
  * @returns {import('../entities/crab.js').Intent}
  */
@@ -39,6 +40,8 @@ export function readHumanIntent(controls, input, crab, dt) {
   intent.stab = p.released;
   intent.slash = p.altReleased;
   intent.preview = p.down ? 'stab' : p.altDown ? 'slash' : null;
+
+  intent.emote = input.pressed('emote');
 
   // Spin: only the mouse wheel, kept alive while it turns (its direction sets the turn). No key:
   // keyboards drop Space or Shift together with the movement keys (ghosting).

@@ -858,6 +858,7 @@ export function scriptedControls(input, prev) {
   return {
     axis: (negative, positive) => held(positive) - held(negative),
     down: () => false,
+    pressed: () => false,
     pointer: {
       x: input.cursor.x,
       y: input.cursor.y,

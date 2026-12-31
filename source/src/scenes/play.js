@@ -8,6 +8,7 @@ import { MATCH } from '../config.js';
 import { spinBlockReason } from '../entities/crab.js';
 import { botIntent, createBrain } from '../systems/bot.js';
 import { practiceLineup } from '../systems/lineup.js';
+import { toCanvas } from '../systems/arena-view.js';
 import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
 import { dealCards, pickOrder } from '../systems/cards.js';
 import { createMatch, matchSummary, pickMatchCard, startCards, stepMatch } from '../systems/match.js';
@@ -77,7 +78,7 @@ export function createPlayScene(game) {
         for (const crab of world.crabs) {
           if (!crab.alive) continue;
           const brain = brains.get(crab.id);
-          intents.set(crab.id, brain ? botIntent(brain, crab, world.crabs, world.pickups.items, dt, game.rng, world.urchins.items) : readHumanIntent(controls, game.input, crab, dt));
+          intents.set(crab.id, brain ? botIntent(brain, crab, world.crabs, world.pickups.items, dt, game.rng, world.urchins.items) : readHumanIntent(controls, game.input, toCanvas(crab), dt));
         }
       } else if (match.phase === 'trial' && match.trial) {
         emitMatchEvents(game.events, trialControl(match.trial, HUMAN_ID, readTrialInput(game.input, dt), true).events, HUMAN_ID);

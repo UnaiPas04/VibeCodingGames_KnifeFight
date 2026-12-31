@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "emote-happy",
+  "radius": 40,
+  "frames": 1,
+  "frameTime": 0.15,
+  "easing": "smooth",
+  "anchors": {},
+  "shapes": [
+    {"type":"polygon","name":"tail","part":"bubble","x":0,"y":34,"offsetX":0,"offsetY":0,"w":30,"h":30,"rotation":0,"corner":0,"points":[[-11,0],[11,0],[0,20]],"smooth":false,"fill":"#ffffff","stroke":"#7ad9ff","lineWidth":3.5,"fillOpacity":1,"strokeOpacity":0.5,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"circle","name":"bubble","part":"bubble","x":0,"y":0,"offsetX":0,"offsetY":0,"w":78,"h":78,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"#ffffff","stroke":"#7ad9ff","lineWidth":3,"fillOpacity":1,"strokeOpacity":0.5,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"circle","name":"face","part":"face","x":0,"y":0,"offsetX":0,"offsetY":0,"w":60,"h":60,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"#ffd23f","stroke":"#e0a021","lineWidth":3,"fillOpacity":1,"strokeOpacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"circle","name":"left cheek","part":"face","x":-21,"y":5,"offsetX":0,"offsetY":0,"w":10,"h":10,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"#ff9d5c","stroke":null,"lineWidth":2,"fillOpacity":0.75,"strokeOpacity":0.75,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"circle","name":"right cheek","part":"face","x":21,"y":5,"offsetX":0,"offsetY":0,"w":10,"h":10,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"#ff9d5c","stroke":null,"lineWidth":2,"fillOpacity":0.75,"strokeOpacity":0.75,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"line","name":"left eye","part":"face","x":-12,"y":-9,"offsetX":0,"offsetY":0,"w":30,"h":30,"rotation":0,"corner":0,"points":[[-7,4],[0,-5],[7,4]],"smooth":true,"fill":null,"stroke":"#3b2416","lineWidth":5,"fillOpacity":1,"strokeOpacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"line","name":"right eye","part":"face","x":12,"y":-9,"offsetX":0,"offsetY":0,"w":30,"h":30,"rotation":0,"corner":0,"points":[[-7,4],[0,-5],[7,4]],"smooth":true,"fill":null,"stroke":"#3b2416","lineWidth":5,"fillOpacity":1,"strokeOpacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"polygon","name":"smile","part":"face","x":0,"y":10,"offsetX":0,"offsetY":0,"w":30,"h":30,"rotation":0,"corner":0,"points":[[16,-6],[15.45,-2.12],[13.86,1.5],[11.31,4.61],[8,6.99],[4.14,8.49],[0,9],[-4.14,8.49],[-8,6.99],[-11.31,4.61],[-13.86,1.5],[-15.45,-2.12],[-16,-6]],"smooth":false,"fill":"#5a2a1e","stroke":"#3b2416","lineWidth":3,"fillOpacity":1,"strokeOpacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]},
+    {"type":"ellipse","name":"tongue","part":"face","x":0,"y":14.5,"offsetX":0,"offsetY":0,"w":14,"h":6,"rotation":0,"corner":0,"points":[],"smooth":false,"fill":"#ff8fa3","stroke":null,"lineWidth":2,"fillOpacity":1,"strokeOpacity":1,"texture":{"kind":"none","color":"#000000","scale":8,"angle":45,"width":1.5,"opacity":0.35},"poses":[]}
+  ]
+}

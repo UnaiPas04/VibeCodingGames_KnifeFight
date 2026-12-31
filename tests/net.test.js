@@ -93,6 +93,12 @@ test('the host cleans guest input and keeps attacks until they are used', () => 
   for (const junk of [new Uint8Array(0), new Uint8Array(3).fill(255), new Uint8Array(40)]) assert.deepEqual(readGuestIntent(junk, intent), before, 'messages of another size are ignored');
 });
 
+test('the host keeps a guest\'s emote until it is used', () => {
+  const intent = readGuestIntent(encodeInput({ ...idleIntent(), emote: true }), idleIntent());
+  readGuestIntent(encodeInput(idleIntent()), intent);
+  assert.equal(intent.emote, true);
+});
+
 test('the host reads the aimed attack from guest input, so it can time the stab charge', () => {
   const intent = idleIntent();
   readGuestIntent(encodeInput({ ...idleIntent(), preview: 'stab' }), intent);
@@ -152,12 +158,14 @@ test('snapshots carry the events with what guests need; a hit happens where its 
     { type: 'hit', attacker: 1, victim: 2, mode: 'spin', damage: 3, x: 0, y: 0 },
     { type: 'pickup', crab: 0, kind: 'fury', x: 100, y: 50 },
     { type: 'urchin', crab: 2, x: 30, y: 20.5 },
-    { type: 'death', crab: 2, by: 1 }
+    { type: 'death', crab: 2, by: 1 },
+    { type: 'emote', crab: 1 }
   ];
   const writer = createSnapshotWriter();
   writer.add([...events, { type: 'phase' }]);
   const out = decodeSnapshot(writer.write(world)).events;
-  assert.deepEqual(out.map((e) => e.type), ['attack', 'hit', 'pickup', 'urchin', 'death']);
+  assert.deepEqual(out.map((e) => e.type), ['attack', 'hit', 'pickup', 'urchin', 'death', 'emote']);
+  assert.equal(out[5].crab, 1);
   assert.equal(out[0].kind, 'slash');
   assert.deepEqual([out[1].victim, out[1].mode], [2, 'spin']);
   assert.ok(Math.hypot(out[1].x - world.crabs[2].x, out[1].y - world.crabs[2].y) < 0.05);

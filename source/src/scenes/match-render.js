@@ -5,6 +5,7 @@
 
 import { ARENA, TRIALS, VIEW } from '../config.js';
 import { onRestored } from '../core/picture.js';
+import { applyArenaView } from '../systems/arena-view.js';
 import { openSea } from './deep-sea.js';
 import { drawWorld } from './play-render.js';
 import { drawStillSea } from './still-sea.js';
@@ -15,7 +16,7 @@ const lookOf = (world, effects) =>
   JSON.stringify([world.time, world.crabs, world.crabs.map((c) => effects.heal(c.id)), world.pickups.items, world.urchins.items.map((u) => [u, effects.urchinFacing(u).toFixed(2)]), effects.sparks]);
 
 /** What the map shows, from the middle of the arena to each side, in the game's units. */
-const REACH = ARENA.radius + 4;
+const REACH = ARENA.radius + ARENA.edge.foamGap + 3;
 
 /** @param {{paint?: typeof drawWorld}} [options] For the tests. */
 export function createMatchPainter({ paint = drawWorld } = {}) {
@@ -57,7 +58,10 @@ export function createMatchPainter({ paint = drawWorld } = {}) {
     draw(ctx, match, effects, selfId, t, pointer = null, map = null) {
       if (match.phase === 'combat') {
         drawStillSea(ctx);
+        ctx.save();
+        applyArenaView(ctx);
         paint(ctx, match.world, effects, selfId);
+        ctx.restore();
         return;
       }
       const trialTime = match.trial?.time ?? 0;

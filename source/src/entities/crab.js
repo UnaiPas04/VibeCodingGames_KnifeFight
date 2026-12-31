@@ -17,6 +17,7 @@ const TAU = Math.PI * 2;
  * @property {boolean} spin Spin while wanted (the mouse wheel keeps turning).
  * @property {number} spinDir 1 clockwise, -1 counterclockwise.
  * @property {'stab' | 'slash' | null} preview Attack being aimed (button held): drawn, and aiming charges the attack.
+ * @property {boolean} emote Show the happy face (it does nothing else).
  */
 
 /**
@@ -39,7 +40,7 @@ const TAU = Math.PI * 2;
 /** @typedef {{type: string, [key: string]: any}} GameEvent  World output, re-emitted on the event bus by the scene. */
 
 /** @returns {Intent} */
-export const idleIntent = () => ({ moveX: 0, moveY: 0, aim: 0, stab: false, slash: false, spin: false, spinDir: 1, preview: /** @type {'stab' | 'slash' | null} */ (null) });
+export const idleIntent = () => ({ moveX: 0, moveY: 0, aim: 0, stab: false, slash: false, spin: false, spinDir: 1, preview: /** @type {'stab' | 'slash' | null} */ (null), emote: false });
 
 /** @returns {CrabStats} */
 export const baseStats = () => ({ damageMul: 1, reloadMul: 1, speedMul: 1, knifeScale: 1, lifesteal: 0, bubble: false, weakness: 0, steady: false });
@@ -263,13 +264,14 @@ export function knifeSegment(c, pose) {
  * @param {Crab} c
  * @param {Intent} intent
  * @param {number} dt
- * @param {GameEvent[]} events Output: 'attack' events.
+ * @param {GameEvent[]} events Output: 'attack' and 'emote' events.
  */
 export function updateCrab(c, intent, dt, events) {
   if (!c.alive) {
     c.deadTime += dt;
     return;
   }
+  if (intent.emote) events.push({ type: 'emote', crab: c.id });
   c.prevKnife = knifePose(c);
   c.cooldown = Math.max(0, c.cooldown - dt);
   c.stun = Math.max(0, c.stun - dt);

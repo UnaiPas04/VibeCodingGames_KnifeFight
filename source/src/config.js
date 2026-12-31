@@ -21,14 +21,17 @@ export const AMMO = {
  * fractions of the radius.
  */
 export const ARENA = {
-  edge: '#4a5a70', // rocks around the water
+  edge: { foamGap: 4, waves: { amp: 1.1, count: 6, speed: 1 } }, // the wall around the water: a line (lineColor, lineWidth) with waves like the shore's (drawing only: low ones, the wall itself does not move), and a fainter one outside
   floor: '#b8996a', // sand
-  foam: 'rgba(235,248,255,0.6)', // shoreline where the sand meets the water
+  foam: 'rgba(235,248,255,0.6)', // foam on the water: the faint lines next to the shore and the wall, and the streaks of the current
   grains: { color: 'rgba(90,64,34,0.28)', count: 265, seed: 7 }, // specks on the sand (drawing only; the same every match)
+  lineColor: '#b8c6c8', // the line where the sand meets the water and the one of the wall: one color, so they always match...
+  lineWidth: 2, // ...and one thickness: a thicker line looks lighter
   radius: 168,
   ringColor: '#1f5d84', // water
   ringSpeedBonus: 0.7, // +70% of base speed while inside the outer ring (crabs and sea urchins alike)
   tide: { max: 0.95, maxLength: 600, min: 0.1 }, // limits of the tide editor (npm run tide; the tide itself is assets/data/tide.json): largest and smallest island, as a fraction of the radius, and longest loop, in seconds of combat
+  view: { scale: 0.95, y: 184 }, // in combat it is drawn this much smaller, with its middle at this height of the canvas: room for the names at the top (drawing only)
   waves: { amp: 3, count: 7, foamGap: 5, speed: 1.4 }, // shoreline waves (drawing only): height, big waves around the island (small ones: twice as many plus 3), gap of the outer foam line, speed
   x: 320, // center x
   y: 180 // center y
@@ -217,6 +220,17 @@ export const DAMAGE_FX = {
   hold: 0.5 // seconds the red part stays after the last hit
 };
 
+/** The happy face a player shows over their crab with a key (scenes/emote-art.js). Sizes in game units, times in seconds. */
+export const EMOTE = {
+  fade: 0.3, // it disappears over its last seconds
+  hop: { by: 0.4, time: 0.26 }, // each press makes it go up and back down to its place, one hop after another: how far, as a share of the bubble's size, and how long a hop takes
+  minTop: 20, // closer than this to the top of the screen it goes under the crab instead
+  pop: { over: 0.35, time: 0.2 }, // it comes out growing, up to this share past its size
+  radius: 11, // of the bubble
+  tail: 5, // from the bubble to the tip that points at the crab
+  time: 1.8 // on screen since the last press
+};
+
 /** Unique id of this game: storage prefix and P2P appId. Set by the new-2d-game skill. It keeps the game's first name: a new id would lose the players' saved settings. */
 export const GAME_ID = 'knife-fight-q7m2';
 
@@ -232,6 +246,7 @@ export const HEAL_FX = {
 export const KEYS = {
   confirm: ['Enter', 'Space'],
   down: ['ArrowDown', 'KeyS'],
+  emote: ['Space'], // combat: a happy face over the crab
   left: ['ArrowLeft', 'KeyA'],
   map: ['KeyM'], // card pick: open or close the map of the arena
   pause: ['Escape', 'KeyP'],
@@ -301,6 +316,7 @@ export const NAMES = {
   color: '#f1f1f6',
   font: '700 9px system-ui, sans-serif',
   gap: 2, // between the name and the bars
+  height: 10, // of the line, for what goes over it
   outline: 'rgba(0,0,0,0.75)', // dark edge so names read on any floor
   outlineWidth: 2.5
 };

@@ -80,11 +80,12 @@ export function enterShape(ctx, s) {
 export function drawShape(ctx, s, tint, { changing = false } = {}) {
   ctx.save();
   enterShape(ctx, s);
-  ctx.globalAlpha *= s.opacity;
+  const alpha = ctx.globalAlpha;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   const fill = resolveColor(s.fill, tint);
   if (s.type !== 'line') {
+    ctx.globalAlpha = alpha * s.fillOpacity;
     tracePath(ctx, s);
     if (fill) {
       ctx.fillStyle = fill;
@@ -104,6 +105,7 @@ export function drawShape(ctx, s, tint, { changing = false } = {}) {
   }
   const stroke = resolveColor(s.stroke, tint);
   if (stroke && s.lineWidth > 0) {
+    ctx.globalAlpha = alpha * s.strokeOpacity;
     tracePath(ctx, s);
     ctx.strokeStyle = stroke;
     ctx.lineWidth = s.lineWidth;

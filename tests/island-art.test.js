@@ -23,6 +23,13 @@ test('island: without waves the edge is the exact shape; with them it moves, but
   assert.notDeepEqual(edge(circle, { time: 0, phase: 0 }), edge(circle, { time: 1, phase: 0 }));
 });
 
+test('arena wall: its waves stay close to the real wall', () => {
+  const look = ARENA.edge.waves;
+  const circle = { x: 0, y: 0, w: ARENA.radius, h: ARENA.radius };
+  const off = [0, 1, 4, 9].flatMap((time) => edge(circle, { time, phase: 0, look }).map((p) => Math.abs(Math.hypot(p.x, p.y) - ARENA.radius)));
+  assert.ok(Math.max(...off) > 0.2 && Math.max(...off) < 1.5);
+});
+
 test('island: a square shape reaches its sides, and grows on every side', () => {
   const xs = edge(widened({ x: 0, y: 0, w: 40, h: 20, square: 12 }, 5)).map((p) => p.x);
   assert.ok(Math.abs(Math.max(...xs) - 45) < 0.5 && Math.abs(Math.min(...xs) + 45) < 0.5);

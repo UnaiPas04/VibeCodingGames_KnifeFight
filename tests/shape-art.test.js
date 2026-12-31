@@ -681,6 +681,25 @@ test('prop art: a crab with the target card has a target over it in combat', asy
   assert.equal(paints(), plain, 'gone with the round');
 });
 
+test('shape art: the fill and the outline have their own opacity; an older design has one for both', () => {
+  const [both, own] = normalizeArt({ name: 'glass', shapes: [{ type: 'circle', opacity: 0.4 }, { type: 'circle', fillOpacity: 0.25 }] }).shapes;
+  assert.deepEqual([both.fillOpacity, both.strokeOpacity, 'opacity' in both], [0.4, 0.4, false]);
+  assert.deepEqual([own.fillOpacity, own.strokeOpacity], [0.25, 1]);
+  assert.throws(() => normalizeShape({ type: 'circle', strokeOpacity: 2 }), /shape\.strokeOpacity: expected a number from 0 to 1/);
+  const f = fakeContext();
+  /** @type {[string, number][]} */
+  const alphas = [];
+  for (const op of ['fill', 'stroke']) f.ctx[op] = () => alphas.push([op, f.ctx.globalAlpha]);
+  f.ctx.globalAlpha = 0.5; // the whole drawing already see-through
+  drawArt(f.ctx, normalizeArt({ name: 'glass', shapes: [{ type: 'circle', fillOpacity: 0.2, strokeOpacity: 0.8 }] }));
+  assert.deepEqual(alphas, [['fill', 0.1], ['stroke', 0.4]]);
+});
+
+test('shape art: the edge around a picture leaves out only what is see-through', () => {
+  const art = normalizeArt({ name: 'mix', shapes: [{ type: 'circle', fillOpacity: 0.5, lineWidth: 2 }, { type: 'circle', strokeOpacity: 0.5, lineWidth: 2 }, { type: 'circle', opacity: 0.5 }] });
+  assert.deepEqual(silhouette(art, 1, '#123456').shapes.map((s) => [s.fill, s.stroke, s.strokeOpacity, s.lineWidth]), [[null, '#123456', 1, 4], ['#123456', '#123456', 1, 2]]);
+});
+
 test('prop art: the edge of a mark goes around the whole picture: all of it is under every piece', async () => {
   const { drawMarkArt } = await import('../source/src/scenes/prop-art.js');
   const { MARKS } = await import('../source/src/config.js');
