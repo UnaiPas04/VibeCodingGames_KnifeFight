@@ -61,8 +61,8 @@ Offline and deterministic, two tabs of one browser:
 npx playwright cli open --browser=chromium "http://127.0.0.1:5180/?net=local"
 npx playwright cli eval "document.querySelector('[data-action=online]').click()"
 npx playwright cli eval "document.querySelector('[data-action=room-create]').click()"
-npx playwright cli eval "window.__game.state.room"              # room code, e.g. QX47R
-npx playwright cli tab-new "http://127.0.0.1:5180/?net=local#room=QX47R"
+npx playwright cli eval "window.__game.state.room"              # room code, e.g. QXTRB
+npx playwright cli tab-new "http://127.0.0.1:5180/?net=local#room=QXTRB"
 npx playwright cli eval "document.querySelector('[data-action=room-ready]').click()"   # guest
 npx playwright cli tab-select 0                                 # back to the host
 npx playwright cli eval "document.querySelector('[data-action=room-start]').click()"

@@ -16,7 +16,9 @@ function setup() {
   const ctx = /** @type {any} */ (new Proxy({ canvas }, { get: (target, key) => (key in target ? /** @type {any} */ (target)[key] : () => ({ addColorStop() {} })) }));
   /** @type {number[]} */
   let placed = [];
-  const map = /** @type {any} */ ({ width: 0, height: 0, getContext: () => ({ setTransform: (/** @type {number[]} */ ...to) => void (placed = to) }) });
+  /** @type {(() => void)[]} What the map calls when it is given back. */
+  const listeners = [];
+  const map = /** @type {any} */ ({ width: 0, height: 0, addEventListener: (/** @type {string} */ _, /** @type {() => void} */ fn) => void listeners.push(fn), getContext: () => ({ setTransform: (/** @type {number[]} */ ...to) => void (placed = to) }) });
   const match = createMatch(lineup, ['aim']);
   match.phase = 'cards';
   const effects = createEffects();
@@ -30,7 +32,7 @@ function setup() {
       painter.draw(ctx, match, effects, 0, (key) => key, null, match.phase === 'cards' ? map : null);
     }
   };
-  return { canvas, map, match, placed: () => placed, run, seen };
+  return { canvas, listeners, map, match, placed: () => placed, run, seen };
 }
 
 test('map: painted once while nothing changes, again in another size; not in the ranking', () => {
@@ -45,6 +47,15 @@ test('map: painted once while nothing changes, again in another size; not in the
   canvas.width = 1280;
   run(10);
   assert.equal(seen.painted, 2);
+});
+
+test('map: painted again when the browser lost it, listening only once', () => {
+  const { listeners, run, seen } = setup();
+  run(10);
+  assert.deepEqual([seen.painted, listeners.length], [1, 1]);
+  listeners[0]();
+  run(10);
+  assert.deepEqual([seen.painted, listeners.length], [2, 1]);
 });
 
 test('map: a health bar still moving is followed a few times a second, to its end', () => {

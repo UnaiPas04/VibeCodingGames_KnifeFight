@@ -1259,3 +1259,152 @@ button[aria-disabled='true'] {
 .tutorial-dots .dot.group-start {
   margin-left: 10px;
 }
+
+/* Results: what everyone did in the match (ui/match-stats.js), in total or by rounds. Only the table scrolls. */
+.match-stats-slot,
+.match-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.stats-scroll {
+  min-height: 120px;
+  overflow: auto;
+  background: var(--panel-solid);
+  border-radius: 12px;
+  scrollbar-color: var(--muted) transparent;
+  scrollbar-width: thin;
+}
+
+.match-stats table {
+  width: 100%;
+  border-collapse: separate; /* the fixed titles keep their background while the rows scroll */
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.match-stats :is(th, td) {
+  padding: 2px 8px;
+  text-align: center;
+}
+
+.match-stats thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: 8px 4px;
+  background: var(--panel-solid);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The names stay in view when there are more rounds than fit. */
+.match-stats .player {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel-solid);
+  font-weight: inherit;
+  text-align: left;
+}
+
+.match-stats thead .player {
+  z-index: 3;
+}
+
+.match-stats .player > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.match-stats .place {
+  min-width: 1.2em;
+  text-align: right;
+  font-weight: 800;
+}
+
+.match-stats .player canvas {
+  flex: none;
+}
+
+.match-stats .who {
+  white-space: nowrap;
+}
+
+.match-stats .me {
+  font-weight: 700;
+}
+
+.match-stats .me > * {
+  background: #14495a;
+}
+
+/* The chart gets a wider screen: matches can have many rounds. */
+.screen:has(.by-rounds) {
+  width: min(860px, 94vw);
+}
+
+.by-rounds .who {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The enemies, apart from the players. */
+.match-stats tr:not(.enemy) + .enemy > * {
+  border-top: 2px solid var(--muted);
+}
+
+.stats-metrics > button {
+  flex: 0 1 auto;
+}
+
+/* One bar per round, on the same scale for everyone, with its number on top. */
+.match-stats.by-rounds td {
+  min-width: 34px;
+  padding: 4px 3px 0;
+  border-bottom: 1px solid rgba(156, 198, 203, 0.35);
+  vertical-align: bottom;
+}
+
+.match-stats.by-rounds tbody .player {
+  border-bottom: 1px solid rgba(156, 198, 203, 0.35);
+}
+
+.match-stats .bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 26px; /* of the highest bar */
+  margin-top: 14px; /* room for its number */
+}
+
+/* Few players: there is room for taller bars. */
+.match-stats tbody:not(:has(tr:nth-child(7))) .bar {
+  height: 44px;
+}
+
+.match-stats .bar b {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.match-stats .bar .none {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.match-stats .bar span {
+  flex: none;
+  width: 100%;
+  max-width: 24px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  box-shadow: inset 0 0 0 1px rgba(234, 252, 246, 0.35); /* dark crab colors stand out from the panel */
+}

@@ -3,6 +3,8 @@
 // with the same sea (window-sea.js) to the edges of the window. A still one is painted only once.
 
 import { MENU_SEA, VIEW } from '../config.js';
+import { pixelDensity } from '../core/canvas.js';
+import { onRestored } from '../core/picture.js';
 import { setSeaExtent, takeSea } from './window-sea.js';
 
 /** Bars thinner than this are not worth a second sea, in pixels. */
@@ -23,7 +25,7 @@ export function createSurround(canvas) {
     bars = w - VIEW.width * unit > MIN_BAR || h - VIEW.height * unit > MIN_BAR;
     area = { h: h / unit, w: w / unit };
     setSeaExtent(area.w, area.h);
-    const scale = Math.min(window.devicePixelRatio || 1, MENU_SEA.maxPixels / Math.max(w, h));
+    const scale = pixelDensity(w, h, MENU_SEA.maxPixels);
     canvas.width = Math.max(1, Math.round(w * scale));
     canvas.height = Math.max(1, Math.round(h * scale));
     const s = unit * scale;
@@ -31,6 +33,7 @@ export function createSurround(canvas) {
   }
 
   window.addEventListener('resize', resize);
+  onRestored(canvas, resize);
   resize();
 
   return {

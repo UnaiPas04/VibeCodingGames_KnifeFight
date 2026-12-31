@@ -1,7 +1,7 @@
 // Rooms on top of a transport: short codes, creator = host, host-authoritative roster.
 //
 //   const room = await createRoom({ appId, name: 'Ana' });     // host
-//   const room = await joinRoom('K7M2Q', { appId, name: 'Bo' }); // guest (rejects if missing or full)
+//   const room = await joinRoom('KFMTQ', { appId, name: 'Bo' }); // guest (rejects if missing or full)
 //   room.on('move', (data, from) => ...);  room.send('move', {x, y});  room.send('hit', {}, targetId);
 //   room.onRoster((players) => ...);  room.onClosed((reason) => ...);
 //
@@ -9,8 +9,9 @@
 
 import { createTransport } from './transports.js';
 
-/** Room codes: 4 digits (10,000 codes; rooms of other games never mix, see appId). */
-export const CODE_LENGTH = 4;
+/** Room codes: 5 capital letters (almost 12 million codes; rooms of other games never mix, see appId). */
+export const CODE_LENGTH = 5;
+const CODE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** A new room tries this many random codes before giving up (each try skips a code in use). */
 export const CODE_ATTEMPTS = 8;
 
@@ -40,11 +41,11 @@ export const CODE_ATTEMPTS = 8;
 
 export function randomCode(length = CODE_LENGTH) {
   const values = crypto.getRandomValues(new Uint32Array(length));
-  return Array.from(values, (v) => String(v % 10)).join('');
+  return Array.from(values, (v) => CODE_LETTERS[v % CODE_LETTERS.length]).join('');
 }
 
-/** Normalize what a player typed: digits only (spaces, dashes and other characters are dropped). */
-export const normalizeCode = (/** @type {string} */ code) => code.replace(/\D/g, '').slice(0, CODE_LENGTH);
+/** Normalize what a player typed: capital letters only (digits, spaces, dashes and other characters are dropped). */
+export const normalizeCode = (/** @type {string} */ code) => code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
 
 /**
  * Create a room on a free code: if another host already answers on the drawn code, try another.

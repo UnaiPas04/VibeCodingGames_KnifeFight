@@ -4,6 +4,8 @@
 // Where everything is: sea-life.js. Look and numbers: MENU_SEA in config.js.
 
 import { MENU_SEA } from '../config.js';
+import { pixelDensity } from '../core/canvas.js';
+import { createPicture, isLost, onRestored } from '../core/picture.js';
 import { drawArt } from '../core/shape-art-draw.js';
 import { PROP_ART } from './prop-art.js';
 import { drawWeed } from './sea-weed.js';
@@ -12,11 +14,8 @@ import { bubbleAt, createSeaLife, floorHeight, rayLight, shoalAt } from './sea-l
 /** @typedef {CanvasRenderingContext2D} Ctx */
 
 /** Picture of one ray of light: soft on its sides, fading as it goes down. Stretched to each ray's size. */
-function rayPicture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 128;
-  const ctx = /** @type {Ctx} */ (canvas.getContext('2d'));
+const rayPicture = () => createPicture(64, 128, (ctx) => {
+  const { canvas } = ctx;
   const across = ctx.createLinearGradient(0, 0, canvas.width, 0);
   const down = ctx.createLinearGradient(0, 0, 0, canvas.height);
   for (let k = 0; k <= 1; k += 0.125) {
@@ -28,8 +27,7 @@ function rayPicture() {
   ctx.globalCompositeOperation = 'destination-in';
   ctx.fillStyle = down;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  return canvas;
-}
+});
 
 const life = createSeaLife();
 const { height } = MENU_SEA;
@@ -38,7 +36,8 @@ let ray;
 
 /** @param {Ctx} ctx @param {number} width @param {number} time */
 function drawRays(ctx, width, time) {
-  const picture = (ray ??= rayPicture());
+  if (!ray || isLost(ray)) ray = rayPicture();
+  const picture = ray;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   const alpha = MENU_SEA.rays.alpha * Math.min(1, width / MENU_SEA.rays.across); // closer together in a narrow window: dimmer
@@ -136,7 +135,7 @@ export function createMenuSea(canvas) {
   function resize() {
     const cssW = window.innerWidth;
     const cssH = window.innerHeight;
-    const scale = Math.min(window.devicePixelRatio || 1, MENU_SEA.maxPixels / Math.max(cssW, cssH));
+    const scale = pixelDensity(cssW, cssH, MENU_SEA.maxPixels);
     canvas.width = Math.max(1, Math.round(cssW * scale));
     canvas.height = Math.max(1, Math.round(cssH * scale));
     const unit = canvas.height / height;
@@ -145,6 +144,7 @@ export function createMenuSea(canvas) {
   }
 
   window.addEventListener('resize', resize);
+  onRestored(canvas, resize);
   resize();
 
   return {

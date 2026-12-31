@@ -28,7 +28,9 @@ export function createTitleScene(game) {
 export function createResultScene(game) {
   return {
     name: 'result',
-    enter() {
+    /** @param {import('../ui/match-stats.js').MatchResult} [data] */
+    enter(data) {
+      if (data) game.matchStats.show('result', data);
       game.ui.show('result');
     },
     exit() {

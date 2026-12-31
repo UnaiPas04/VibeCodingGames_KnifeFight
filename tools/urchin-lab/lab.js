@@ -27,7 +27,7 @@ const $ = (id) => document.getElementById(id);
 
 const storage = createStorage('urchin-lab');
 const canvas = $('game');
-const view = createView({ canvas, width: VIEW.width, height: VIEW.height, pixelArt: VIEW.pixelArt });
+const view = createView({ canvas, width: VIEW.width, height: VIEW.height, maxPixels: VIEW.maxPixels, pixelArt: VIEW.pixelArt });
 const input = createInput({ keys: KEYS, pad: PAD, target: canvas, toGame: view.toGame });
 const audio = createAudio({ storage });
 const bus = createEvents();

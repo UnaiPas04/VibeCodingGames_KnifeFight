@@ -18,13 +18,14 @@ import { createPauseScene, createResultScene, createTitleScene } from './scenes/
 import { createPlayScene } from './scenes/play.js';
 import { createSurround } from './scenes/surround.js';
 import { createTutorialScene } from './tutorial/tutorial-scene.js';
+import { createMatchStats } from './ui/match-stats.js';
 import { createUi } from './ui/ui.js';
 
 const params = new URLSearchParams(location.search);
 document.title = TITLE;
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
-const view = createView({ canvas, width: VIEW.width, height: VIEW.height, pixelArt: VIEW.pixelArt });
+const view = createView({ canvas, width: VIEW.width, height: VIEW.height, maxPixels: VIEW.maxPixels, pixelArt: VIEW.pixelArt });
 const menuSea = createMenuSea(/** @type {HTMLCanvasElement} */ (document.getElementById('menu-sea')));
 const surround = createSurround(/** @type {HTMLCanvasElement} */ (document.getElementById('surround')));
 const seed = params.has('seed') ? Number(params.get('seed')) : Date.now();
@@ -46,6 +47,7 @@ const game = {
   scenes: createScenes(),
   ui: createUi({ root: /** @type {HTMLElement} */ (document.getElementById('ui')), onAction: handleUiAction }),
   debug: /** @type {import('./core/debug.js').DebugHandle} */ (/** @type {unknown} */ (null)),
+  matchStats: /** @type {import('./ui/match-stats.js').MatchStats} */ (/** @type {unknown} */ (null)),
   /** @type {Record<string, import('./core/scenes.js').Scene>} */
   sceneList: {},
   /** UI actions by name: buttons in index.html declare data-action="name". Optional modules add their own. */
@@ -67,6 +69,7 @@ game.debug = createDebug({
   })
 });
 
+game.matchStats = createMatchStats(game);
 const tutorial = createTutorialScene(game);
 game.sceneList = {
   title: createTitleScene(game),
@@ -83,6 +86,7 @@ game.actions = {
   mute: (button) => button.setAttribute('aria-pressed', String(game.audio.toggleMuted())),
   fullscreen: () => game.ui.toggleFullscreen(),
   language: () => i18n.setLanguage(i18n.nextLanguage()),
+  ...game.matchStats.actions,
   ...tutorial.actions
 };
 

@@ -3,6 +3,7 @@
 // (WASD keys, the mouse and the pointer) on top. Reads the demo, never changes it.
 
 import { ARENA, BARS, CARDS, CRAB, CRAB_COLORS, MATCH, TUTORIAL, VIEW } from '../config.js';
+import { createPicture, isLost } from '../core/picture.js';
 import { createEffects, drawWorld } from '../scenes/play-render.js';
 import { drawCardArt } from '../scenes/card-art.js';
 import { drawPrizeBack } from '../scenes/card-back.js';
@@ -34,13 +35,11 @@ export function createDemoPainter(t) {
   function cardArt(card, w, h) {
     const key = `${card.kind}:${card.count}`;
     let canvas = arts.get(key);
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      canvas.width = w * ART_SCALE;
-      canvas.height = h * ART_SCALE;
-      const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-      ctx.scale(ART_SCALE, ART_SCALE);
-      drawCardArt(ctx, card, w, h);
+    if (!canvas || isLost(canvas)) {
+      canvas = createPicture(w * ART_SCALE, h * ART_SCALE, (ctx) => {
+        ctx.scale(ART_SCALE, ART_SCALE);
+        drawCardArt(ctx, card, w, h);
+      });
       arts.set(key, canvas);
     }
     return canvas;

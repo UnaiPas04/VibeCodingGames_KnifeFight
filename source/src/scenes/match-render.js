@@ -4,6 +4,7 @@
 // player who leaves. Reads match data, never changes it.
 
 import { ARENA, TRIALS, VIEW } from '../config.js';
+import { onRestored } from '../core/picture.js';
 import { openSea } from './deep-sea.js';
 import { drawWorld } from './play-render.js';
 import { drawStillSea } from './still-sea.js';
@@ -35,6 +36,7 @@ export function createMatchPainter({ paint = drawWorld } = {}) {
     const other = taken.map !== map || taken.match !== match || map.width !== side;
     // Small changes can wait a little; the last one is always shown in the end.
     if (!other && (now === taken.look || Math.abs(match.clock - taken.clock) < 1 / TRIALS.mapHz)) return;
+    if (taken.map !== map) onRestored(map, () => Object.assign(taken, { look: '', clock: -Infinity })); // blank again
     map.width = map.height = side; // also clears it
     const ctx = /** @type {CanvasRenderingContext2D} */ (map.getContext('2d'));
     ctx.setTransform(unit, 0, 0, unit, (REACH - ARENA.x) * unit, (REACH - ARENA.y) * unit);

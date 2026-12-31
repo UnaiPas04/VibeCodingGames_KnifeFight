@@ -9,7 +9,7 @@ function screen(scale) {
   const ctx = { copied: 0, getTransform: () => ({ a: scale, b: 0 }), drawImage: () => void ctx.copied++ };
   return /** @type {any} */ (ctx);
 }
-const makeCanvas = (/** @type {number} */ side) => /** @type {any} */ ({ width: side, getContext: () => ({ setTransform() {} }) });
+const makeCanvas = (/** @type {number} */ side) => /** @type {any} */ ({ addEventListener() {}, width: side, getContext: () => ({ setTransform() {} }) });
 
 test('stamps: a drawing is painted once, then copied', () => {
   const stamps = createStamps({ makeCanvas });

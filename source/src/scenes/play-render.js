@@ -1,7 +1,7 @@
 // Draws the Phase A combat world on the canvas (crabs from their shape art, the rest greybox).
 // Reads world data, never changes it.
 
-import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, MARKS, NAMES, PICKUPS, PREVIEW, SHIELD } from '../config.js';
+import { AMMO, ARENA, ATTACKS, BARS, CRAB, DAMAGE_FX, HEAL_FX, KNIFE, LIFT, MARKS, NAMES, PICKUPS, PREVIEW, SHIELD, URCHINS } from '../config.js';
 import { mixHex } from '../core/color.js';
 import { clamp } from '../core/math.js';
 import { dieSpots } from './card-art.js';
@@ -33,7 +33,7 @@ export function createEffects() {
     add(events) {
       for (const e of events) {
         if (e.type === 'hit') sparks.push({ x: e.x, y: e.y, t: 0, color: e.mode === 'stab' ? '#ffffff' : '#ffd6a5' });
-        if (e.type === 'urchin') sparks.push({ x: e.x, y: e.y, t: 0, color: '#c58af0' });
+        if (e.type === 'urchin') sparks.push({ x: e.x, y: e.y, t: 0, color: URCHINS.color });
         if (e.type === 'pickup') sparks.push({ x: e.x, y: e.y, t: 0, color: PICKUPS[/** @type {'heal'} */ (e.kind)].color });
       }
     },

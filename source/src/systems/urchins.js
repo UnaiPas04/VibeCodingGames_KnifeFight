@@ -60,7 +60,7 @@ export const urchinSpeed = (inWater) => URCHINS.speed * (inWater ? 1 + ARENA.rin
  * @param {import('../entities/crab.js').Crab[]} crabs
  * @param {number} dt
  * @param {import('../core/rng.js').Rng} rng
- * @param {import('../entities/crab.js').GameEvent[]} events Output: 'urchin' (a sting) and 'death' events.
+ * @param {import('../entities/crab.js').GameEvent[]} events Output: 'urchin' (a sting), 'death' and 'enemy-spawn' events.
  * @param {number} time World seconds (where the shore is).
  * @param {import('./tide.js').Tide} [tide]
  */
@@ -69,7 +69,10 @@ export function updateUrchins(state, crabs, dt, rng, events, time, tide) {
   if (time >= state.from) state.due -= urchinRate(crabs) * dt;
   if (state.due <= 0) {
     state.due += rng.range(1 - URCHINS.random, 1 + URCHINS.random); // 1 on average
-    if (state.items.length < URCHINS.max) spawn(state, rng);
+    if (state.items.length < URCHINS.max) {
+      spawn(state, rng);
+      events.push({ type: 'enemy-spawn', enemy: 'urchin' });
+    }
   }
 
   followUrchins(state.items, living, dt, time, tide);
@@ -138,10 +141,10 @@ function walk(u, living, inWater, dt) {
 /** @param {Urchin} u @param {import('../entities/crab.js').Crab} crab @param {import('../entities/crab.js').GameEvent[]} events */
 function sting(u, crab, events) {
   u.alive = false;
-  damageCrab(crab, CRAB.maxHp * URCHINS.damage);
-  events.push({ type: 'urchin', crab: crab.id, x: u.x, y: u.y });
+  const damage = damageCrab(crab, CRAB.maxHp * URCHINS.damage);
+  events.push({ type: 'urchin', enemy: 'urchin', crab: crab.id, damage, x: u.x, y: u.y });
   if (!crab.alive) {
-    events.push({ type: 'death', crab: crab.id, by: null });
+    events.push({ type: 'death', crab: crab.id, by: null, enemy: 'urchin' });
     return;
   }
   stunCrab(crab, URCHINS.stun);

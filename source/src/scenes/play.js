@@ -12,7 +12,7 @@ import { createHumanControls, readHumanIntent, readTrialInput } from '../systems
 import { dealCards, pickOrder } from '../systems/cards.js';
 import { createMatch, matchSummary, pickMatchCard, startCards, stepMatch } from '../systems/match.js';
 import { TRIAL_KINDS, trialControl } from '../systems/trial.js';
-import { aliveCrabs, isOver } from '../systems/world.js';
+import { aliveCrabs, isOver, ranking } from '../systems/world.js';
 import { createCardPicker } from '../ui/card-picker.js';
 import { createRoundHud } from '../ui/round-hud.js';
 import { emitMatchEvents } from './bus-events.js';
@@ -96,7 +96,7 @@ export function createPlayScene(game) {
           hud.hide();
           picker.hide();
           game.ui.set('result', game.t(human.alive ? 'result.win' : 'result.lose'));
-          game.scenes.push(game.sceneList.result);
+          game.scenes.push(game.sceneList.result, { ranking: ranking(world), stats: match.stats, selfId: HUMAN_ID });
         }
       }
     },

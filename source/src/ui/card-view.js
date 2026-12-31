@@ -3,6 +3,7 @@
 // (ui/card-picker.js) and the card preview tool (npm run cards). Styles: .card-picker in style.css.
 
 import { CARDS } from '../config.js';
+import { createPicture } from '../core/picture.js';
 import { drawCardArt } from '../scenes/card-art.js';
 import { drawPrizeBack } from '../scenes/card-back.js';
 import { cardGroup, cardValue } from '../systems/cards.js';
@@ -36,13 +37,10 @@ const scale = 2;
 
 /** @param {import('../systems/cards.js').Card} card */
 function picture(card) {
-  const canvas = document.createElement('canvas');
-  canvas.width = CARDS.artWidth * scale;
-  canvas.height = CARDS.artHeight * scale;
-  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-  ctx.scale(scale, scale);
-  drawCardArt(ctx, card, CARDS.artWidth, CARDS.artHeight);
-  return canvas;
+  return createPicture(CARDS.artWidth * scale, CARDS.artHeight * scale, (ctx) => {
+    ctx.scale(scale, scale);
+    drawCardArt(ctx, card, CARDS.artWidth, CARDS.artHeight);
+  });
 }
 
 /**
@@ -81,13 +79,12 @@ export function markTaken(button, { color, place }) {
 export function flipCardView(button, card, delay) {
   const w = button.offsetWidth;
   const h = button.offsetHeight;
-  const back = document.createElement('canvas');
+  const corner = parseFloat(getComputedStyle(button).borderTopLeftRadius);
+  const back = createPicture(w * scale, h * scale, (ctx) => {
+    ctx.scale(scale, scale);
+    drawPrizeBack(ctx, { x: 0, y: 0, w, h }, corner, cardGroup(card.kind));
+  });
   back.className = 'back';
-  back.width = w * scale;
-  back.height = h * scale;
-  const ctx = /** @type {CanvasRenderingContext2D} */ (back.getContext('2d'));
-  ctx.scale(scale, scale);
-  drawPrizeBack(ctx, { x: 0, y: 0, w, h }, parseFloat(getComputedStyle(button).borderTopLeftRadius), cardGroup(card.kind));
   button.append(back);
   button.style.setProperty('--flip-delay', `${delay}s`);
   button.style.setProperty('--flip-time', `${CARDS.flip.time}s`);

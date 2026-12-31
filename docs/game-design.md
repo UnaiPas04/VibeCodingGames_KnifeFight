@@ -53,6 +53,10 @@ Props are shape art too (`source/assets/art/`, drawn by `scenes/prop-art.js`): `
 
 The tutorial (`source/src/tutorial/`) teaches only what the player does on purpose, one step at a time: a short video and one sentence. The videos are scripted scenes played with the real game (`tutorial/demos.js`: held keys, pointer and buttons over time go through the real controls; bots, trials and drawing are the match's own), so they follow every rule change by themselves. Timings and colors: `TUTORIAL` in `config.js`. Before the trials, one step says what they all share: win 4 krill as fast as possible to rank higher and pick a card sooner (a race between three crabs that ends in the ranking).
 
+## Results
+
+The results show everyone in final order with their damage dealt, damage taken and kills in the whole match; a button changes the table for a chart by rounds (`source/src/ui/match-stats.js`). Damage is what really came off the health (after shields). Under the players there is a line for each kind of enemy that came in the match (for now, the sea urchins, all together), with its picture and its own damage and kills; `source/src/systems/enemies.js` says how to add another enemy. The host counts (`source/src/systems/stats.js`) and sends it to the guests with the final ranking.
+
 ## Menu background
 
 Behind the title, tutorial, room and results menus there is an animated sea in dark blues: rays of light, krill in different blues crossing and nodding (the game's own art), swaying weeds and bubbles. It fills the whole window on its own canvas (`scenes/menu-sea.js`; what moves, `scenes/sea-life.js`), and `MENU_SEA` in `config.js` sets its colors, amounts and speeds. A scene shows it with `sea: true`. Pause and result menus keep the frozen arena, dimmed in blue. Around the arena, the combat has the same sea stopped and without krill or bubbles (`scenes/still-sea.js`): a picture painted once, so it takes no time from the combat.
@@ -285,3 +289,6 @@ Upgrades of the same kind add up (two cards of 2 red knives: +24% damage; the ca
 | 2026-12-29 | Taken cards stay in their places, see-through, instead of sliding to the end: a pick during a slide cut it and the cards jumped. The menus' sea, stopped, around the arena in combat instead of black | - |
 | 2026-12-29 | Bots leave the punishment cards for last, and take 50% longer in pairs (hard 6.3 s, normal 8.3 s, easy 12.1 s; were 4.2, 5.6 and 8.0) | to playtest: bot pace in pairs |
 | 2026-12-29 | Pairs: one board instead of two, a krill per pair; no golden pair blinking on the table | to playtest: whether the trial is long enough |
+| 2026-12-31 | Results: a table with everyone's damage dealt, damage taken and kills in the whole match, and a button that changes it for a chart by rounds (a row of bars per player, all on the same scale; one of the three at a time) | to playtest: whether players look at the chart |
+| 2026-12-31 | Room codes are 5 letters (were 4 digits); lowercase works too | - |
+| 2026-12-31 | Results: a line for the sea urchins too (and for any enemy added later), under the players | - |

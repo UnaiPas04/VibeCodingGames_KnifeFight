@@ -2,6 +2,8 @@
 // every frame. Each is made at a few sizes only (a bit larger than shown), so it stays sharp when
 // turned or scaled; the least recently used ones are dropped.
 
+import { isLost, keepPainted } from './picture.js';
+
 /** Stamps are drawn this many times larger than shown at least, so turning them does not blur them. */
 const OVERSAMPLE = 1.5;
 /** Largest stamp side, in pixels, unless asked otherwise: larger ones (the shape editor zoomed in) are drawn directly. */
@@ -39,13 +41,14 @@ export function createStamps({ max = 96, maxSide = MAX_SIDE, makeCanvas = pageCa
       if (side > maxSide) return paint(ctx);
       const id = `${scale}|${key}`;
       let stamp = kept.get(id);
-      if (stamp) kept.delete(id); // back in as the most recent
-      else {
+      kept.delete(id); // back in as the most recent
+      if (!stamp || isLost(stamp)) {
         const canvas = makeCanvas(side);
-        const into = canvas?.getContext('2d');
-        if (!canvas || !into) return paint(ctx);
-        into.setTransform(scale, 0, 0, scale, side / 2, side / 2);
-        paint(into);
+        if (!canvas) return paint(ctx);
+        keepPainted(canvas, (into) => {
+          into.setTransform(scale, 0, 0, scale, side / 2, side / 2);
+          paint(into);
+        });
         stamp = canvas;
       }
       kept.set(id, stamp);

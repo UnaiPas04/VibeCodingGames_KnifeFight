@@ -394,7 +394,7 @@ export const SOUND_EVENTS = {
 
 export const TITLE = 'Crab Stab';
 
-/** Side panel of the trials and the card pick (ui/round-hud.js). */
+/** Side panel of the trials and the card pick (ui/round-hud.js); its pictures are also in the results (ui/portraits.js). */
 export const TRIAL_PANEL = {
   crabRadius: 10, // body radius of the crab next to each name, in pixels
   crabSize: 30 // side of its picture, in pixels (room for the claws)
@@ -577,6 +577,7 @@ export const TUTORIAL = {
  * all together: with C cards, one every `every` / (1 + perCard * C) s.
  */
 export const URCHINS = {
+  color: '#c58af0', // of the sparks of a sting and of their bars in the results
   damage: 0.2, // share of the base max health a sting takes (shields make it less)
   every: 20,
   facing: { hold: 0.15, step: 0.5, turn: 10 }, // their eyes look the way they move (drawing only): a direction counts after moving this far, and they turn to it at this rate (higher: faster); pushed by a slash they keep looking where they did, until `hold` s after it
@@ -596,6 +597,7 @@ export const URCHINS = {
 export const VIEW = {
   background: '#14141f',
   height: 360,
+  maxPixels: 1920, // longest side of its picture: larger screens (4K) stretch it, to save graphics memory
   pixelArt: false, // smooth scaling: crabs and knives rotate freely
   width: 640
 };

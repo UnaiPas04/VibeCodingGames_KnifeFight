@@ -14,7 +14,7 @@ const NET_HTML = `
 <section class="screen screen-wide" data-screen="lobby" hidden>
   <h2 data-i18n="net.title"></h2>
   <div class="stack" data-lobby-join>
-    <label><span data-i18n="net.room-code"></span> <input data-field="code" inputmode="numeric" pattern="[0-9]*" autocomplete="off" /></label>
+    <label><span data-i18n="net.room-code"></span> <input data-field="code" autocapitalize="characters" autocomplete="off" spellcheck="false" /></label>
     <button data-action="room-join" data-i18n="net.join-room"></button>
     <button data-action="menu" data-i18n="net.back"></button>
   </div>
@@ -64,10 +64,10 @@ const NET_HTML = `
   </div>
   <p class="hint" role="status" data-bind="lobby-status"></p>
 </section>
-<section class="screen" data-screen="results" hidden>
+<section class="screen screen-wide" data-screen="results" hidden>
   <h2 data-bind="results-title"></h2>
-  <ol class="players" data-net-results></ol>
-  <button data-action="room-back" data-i18n="net.back-to-lobby"></button>
+  <div class="match-stats-slot" data-match-stats></div>
+  <button data-action="room-back" data-first-focus data-i18n="net.back-to-lobby"></button>
   <button data-action="menu" data-i18n="menu.main-menu"></button>
 </section>`;
 

@@ -1,6 +1,7 @@
 // The sea around the arena in combat: the one behind the menus, without krill or bubbles and stopped.
 // It is painted once and kept: each frame only copies the picture, so the combat has the time for itself.
 
+import { createPicture, isLost } from '../core/picture.js';
 import { paintSea } from './menu-sea.js';
 import { VIEW_BOX, seaBox, showSea } from './window-sea.js';
 import { VIEW } from '../config.js';
@@ -11,13 +12,11 @@ let kept = null;
 /** @param {CanvasRenderingContext2D} ctx One that shows the game's view. @param {Readonly<import('./window-sea.js').Box>} box How far the sea goes. */
 function drawPicture(ctx, box) {
   const { height, width } = ctx.canvas;
-  if (!kept || kept.box !== box || kept.canvas.width !== width || kept.canvas.height !== height) {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const picture = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { alpha: false }));
-    picture.scale(width / VIEW.width, height / VIEW.height);
-    paintSea(picture, box);
+  if (!kept || isLost(kept.canvas) || kept.box !== box || kept.canvas.width !== width || kept.canvas.height !== height) {
+    const canvas = createPicture(width, height, (picture) => {
+      picture.scale(width / VIEW.width, height / VIEW.height);
+      paintSea(picture, box);
+    }, { alpha: false });
     kept = { box, canvas };
   }
   ctx.drawImage(kept.canvas, 0, 0, VIEW.width, VIEW.height);

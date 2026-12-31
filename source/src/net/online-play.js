@@ -18,6 +18,7 @@ import { createEffects } from '../scenes/play-render.js';
 import { botIntent, createBrain } from '../systems/bot.js';
 import { createHumanControls, readHumanIntent, readTrialInput } from '../systems/controls.js';
 import { createMatch, followMatch, matchSummary, pickMatchCard, stepMatch } from '../systems/match.js';
+import { cleanStats } from '../systems/stats.js';
 import { applyTrialCursors, applyTrialProgress, trialAct, trialControl, trialCursors, trialPlayer, trialProgress, trialRules } from '../systems/trial.js';
 import { followUrchins } from '../systems/urchins.js';
 import { aliveCrabs, isOver, ranking } from '../systems/world.js';
@@ -96,11 +97,11 @@ export function createOnlinePlayScene(game) {
     for (const e of events) if (e.type === 'card-pick') room.send('card-pick', { crab: e.crab, card: e.card });
   }
 
-  /** @param {ReturnType<typeof ranking>} results */
-  function finish(results) {
+  /** @param {ReturnType<typeof ranking>} results @param {import('../systems/stats.js').Stats | null} stats */
+  function finish(results, stats) {
     if (finished) return;
     finished = true;
-    game.scenes.switch(game.sceneList.results, { ranking: results, selfId });
+    game.scenes.switch(game.sceneList.results, { ranking: results, stats, selfId });
   }
 
   /** Host: one match step with every crab's intent (combat) or the own click (trial). @param {number} dt */
@@ -152,8 +153,8 @@ export function createOnlinePlayScene(game) {
       overTime += dt;
       if (overTime >= MATCH.endDelay) {
         const results = ranking(world);
-        room.send('end', { ranking: results });
-        finish(results);
+        room.send('end', { ranking: results, stats: match.stats });
+        finish(results, match.stats);
       }
     }
   }
@@ -296,7 +297,7 @@ export function createOnlinePlayScene(game) {
           room.on('card-pick', (d, from) => from === room.hostId && play(pickMatchCard(match, Number(d?.crab), Number(d?.card)))),
           room.on('trial', (d, from) => from === room.hostId && match.trial && play(applyTrialProgress(match.trial, d))),
           room.on('cursors', (d, from) => from === room.hostId && match.trial && applyTrialCursors(match.trial, d, selfId)),
-          room.on('end', (d, from) => from === room.hostId && finish(d?.ranking ?? []))
+          room.on('end', (d, from) => from === room.hostId && finish(Array.isArray(d?.ranking) ? d.ranking : [], cleanStats(d?.stats, match.world.crabs.length)))
         );
       }
       game.ui.show(null);

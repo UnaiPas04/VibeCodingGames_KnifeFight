@@ -3,25 +3,12 @@
 // ranking, then the pick order and who took what during the card pick (the cards: ui/card-picker.js).
 // Shared by the local and the online match scenes. Its elements are in index.html.
 
-import { BARS, CARDS, ROUNDS, TRIAL_PANEL } from '../config.js';
-import { CRAB_SHAPES, drawCrabArt } from '../scenes/crab-art.js';
+import { BARS, CARDS, ROUNDS } from '../config.js';
 import { cardTurn, cardsOf, dealPlayers, hasPicksLeft, turnTimeLeft } from '../systems/cards.js';
 import { combatTimeLeft } from '../systems/match.js';
 import { trialPlayer, trialRanking } from '../systems/trial.js';
 import { cardName } from './card-view.js';
-
-/** A small picture of a crab in its color. @param {string} tint */
-function crabPicture(tint) {
-  const { crabRadius, crabSize } = TRIAL_PANEL;
-  const scale = 2; // drawn at twice the size: sharp on high-density screens
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = crabSize * scale;
-  canvas.style.width = canvas.style.height = `${crabSize}px`;
-  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-  ctx.scale(scale, scale);
-  drawCrabArt(ctx, CRAB_SHAPES, { x: crabSize / 2, y: crabSize / 2, r: crabRadius, facing: 0, tint, armed: false });
-  return canvas;
-}
+import { crabPicture } from './portraits.js';
 
 /** The health of a crab, to choose cards with it in mind. @param {import('../entities/crab.js').Crab} crab */
 function healthBar(crab) {

@@ -6,6 +6,7 @@
 import { CARDS, MATCH, ROUNDS, URCHINS } from '../config.js';
 import { applyCard, cardTurn, cleanCardsPerPlayer, createDeal, createPiles, dealCards, endRoundCards, isDealDone, pickCard, pickOrder, revealTime, stepDeal } from './cards.js';
 import { TRIAL_KINDS, cleanTrialKinds, createTrial, isTrialOver, stepTrial, trialPlayer, trialRanking, trialRules } from './trial.js';
+import { createStats, recordStats, startStatsRound } from './stats.js';
 import { cleanUrchinRound, cleanUrchinsOn } from './urchins.js';
 import { createWorld, isOver, stepWorld } from './world.js';
 
@@ -53,7 +54,9 @@ export function createMatch(lineup, kinds = TRIAL_KINDS, combatTime = ROUNDS.com
     /** @type {import('./cards.js').Deal | null} The card pick in progress (Phase C). */
     deal: null,
     /** The piles the cards come from, on the machine that runs the match (guests get the cards dealt). */
-    piles: createPiles()
+    piles: createPiles(),
+    /** What each crab did in each round, on the machine that runs the match (guests get it with the results). */
+    stats: createStats(lineup.length)
   };
 }
 
@@ -72,7 +75,11 @@ export function stepMatch(match, intents, dt, rng) {
   const events = [];
   match.clock += dt;
   if (match.phase === 'combat') {
-    events.push(...stepWorld(match.world, intents, dt, rng));
+    // Without trials the combat never stops: its rounds go by the clock.
+    if (!match.kinds.length && match.clock >= match.stats.rounds.length * match.combatTime) startStatsRound(match.stats);
+    const happened = stepWorld(match.world, intents, dt, rng);
+    recordStats(match.stats, happened);
+    events.push(...happened);
     if (match.kinds.length && match.clock >= match.combatTime && !isOver(match.world)) {
       startTrial(match, nextTrialKind(match, rng), rng.int(0, 2 ** 31 - 1));
       events.push({ type: 'phase', phase: 'trial' });
@@ -193,6 +200,7 @@ export function resumeCombat(match) {
   match.deal = null;
   match.phase = 'combat';
   match.clock = 0;
+  startStatsRound(match.stats);
 }
 
 /**

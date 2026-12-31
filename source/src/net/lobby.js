@@ -57,7 +57,7 @@ export function createLobbyScene(game) {
   const $ = (/** @type {string} */ sel) => /** @type {HTMLElement} */ (root.querySelector(sel));
   const nameInput = /** @type {HTMLInputElement} */ ($('[data-field="name"]'));
   const codeInput = /** @type {HTMLInputElement} */ ($('[data-field="code"]'));
-  // Keep only the code digits while typing or pasting ("12 34", "12-34" -> "1234").
+  // Keep only the letters of the code while typing or pasting, as capitals ("kfm tq", "KFM-TQ" -> "KFMTQ").
   codeInput.addEventListener('input', () => {
     const clean = normalizeCode(codeInput.value);
     if (clean !== codeInput.value) codeInput.value = clean;

@@ -81,9 +81,11 @@
           <button data-action="menu" data-i18n="tutorial.back"></button>
         </section>
 
-        <section class="screen" data-screen="result" hidden>
+        <section class="screen screen-wide" data-screen="result" hidden>
           <h2 data-bind="result"></h2>
-          <button data-action="restart" data-i18n="menu.play-again"></button>
+          <!-- Everyone's damage and kills (ui/match-stats.js). -->
+          <div class="match-stats-slot" data-match-stats></div>
+          <button data-action="restart" data-first-focus data-i18n="menu.play-again"></button>
           <button data-action="menu" data-i18n="menu.main-menu"></button>
         </section>
 

@@ -1,33 +1,28 @@
-// Results of an online match: final placing (last crab standing first). The room stays open:
-// "Back to the room" prepares the next match, "Main menu" leaves the room.
+// Results of an online match: final placing (last crab standing first) with what everyone did
+// (ui/match-stats.js). The room stays open: "Back to the room" prepares the next match, "Main menu"
+// leaves the room.
+
+import { statsTotals } from '../systems/stats.js';
 
 /** @param {import('../main.js').Game} game */
 export function createOnlineResultsScene(game) {
-  const list = /** @type {HTMLElement} */ (document.querySelector('[data-net-results]'));
-  /** @type {{id: number, name: string, color: string, alive: boolean}[]} */
-  let results = [];
+  /** @type {import('../ui/match-stats.js').MatchResult} */
+  let result = { ranking: [], stats: null, selfId: -1 };
 
   return {
     name: 'results',
     sea: true,
-    /** @param {{ranking: typeof results, selfId: number}} data */
+    /** @param {import('../ui/match-stats.js').MatchResult} [data] */
     enter(data) {
-      results = Array.isArray(data?.ranking) ? data.ranking : [];
-      const winner = results[0]?.alive ? results[0] : null;
-      game.ui.set('results-title', winner ? game.t('net.results.win', { name: winner.name }) : game.t('net.results.draw'));
-      list.replaceChildren(
-        ...results.map((r) => {
-          const li = document.createElement('li');
-          li.style.setProperty('--player', r.color);
-          li.textContent = r.id === data.selfId ? game.t('net.player-you', { name: r.name }) : r.name;
-          return li;
-        })
-      );
+      if (data) result = data;
+      const first = result.ranking[0];
+      game.ui.set('results-title', first?.alive ? game.t('net.results.win', { name: first.name }) : game.t('net.results.draw'));
+      game.matchStats.show('results', result);
       game.ui.show('results');
     },
     update() {
       game.ui.navigate(game.input);
     },
-    debugState: () => ({ results: results.map((r) => r.name) })
+    debugState: () => ({ results: result.ranking.map((r) => r.name), rounds: result.stats?.rounds.length ?? 0, totals: result.stats && statsTotals(result.stats) })
   };
 }

@@ -19,11 +19,11 @@ import { createWorld, stepWorld } from '../source/src/systems/world.js';
 
 const lineup = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: CRAB_COLORS[i], bot: false }));
 
-test('room codes are 4 digits and typed codes keep only digits', () => {
-  for (let i = 0; i < 50; i++) assert.match(randomCode(), /^[0-9]{4}$/);
-  assert.equal(normalizeCode(' 12-3 4 '), '1234');
-  assert.equal(normalizeCode('0042'), '0042', 'leading zeros are kept');
-  assert.equal(normalizeCode('123456'), '1234');
+test('room codes are 5 capital letters and typed codes keep only letters', () => {
+  for (let i = 0; i < 50; i++) assert.match(randomCode(), /^[A-Z]{5}$/);
+  assert.equal(normalizeCode(' kf-m T q '), 'KFMTQ');
+  assert.equal(normalizeCode('K1F2M'), 'KFM', 'no digits');
+  assert.equal(normalizeCode('KFMTQXY'), 'KFMTQ');
 });
 
 test('snapshots round-trip every crab and pickup field', () => {

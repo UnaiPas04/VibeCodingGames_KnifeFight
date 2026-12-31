@@ -15,7 +15,7 @@ export function createTutorialScene(game) {
   const prev = /** @type {HTMLButtonElement} */ (root.querySelector('[data-action="tutorial-prev"]'));
   const next = /** @type {HTMLButtonElement} */ (root.querySelector('[data-action="tutorial-next"]'));
   const dotsBox = /** @type {HTMLElement} */ (root.querySelector('[data-tutorial-dots]'));
-  const video = createView({ canvas, width: VIEW.width, height: VIEW.height });
+  const video = createView({ canvas, width: VIEW.width, height: VIEW.height, maxPixels: VIEW.maxPixels });
   const painter = createDemoPainter(game.t);
   let step = 0;
   let demo = createDemo(DEMO_STEPS[step], 1);

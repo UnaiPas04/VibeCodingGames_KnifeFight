@@ -41,7 +41,7 @@ export function createUi({ root, onAction }) {
   });
 
   return {
-    /** Show one screen (or none with null) and focus its first control. */
+    /** Show one screen (or none with null) and focus its [data-first-focus] control, or else the first one. */
     show(/** @type {string | null} */ name) {
       for (const el of root.querySelectorAll('[data-screen]')) {
         /** @type {HTMLElement} */ (el).hidden = el.getAttribute('data-screen') !== name;
@@ -51,7 +51,7 @@ export function createUi({ root, onAction }) {
       // A hidden button must not keep the focus: Enter or Space would still click it in game.
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && root.contains(focused) && !active?.contains(focused)) focused.blur();
-      /** @type {HTMLElement | null | undefined} */ (active?.querySelector('button, input'))?.focus();
+      /** @type {HTMLElement | null | undefined} */ (active?.querySelector('[data-first-focus]') ?? active?.querySelector('button, input'))?.focus();
     },
     moveFocus,
     /**

@@ -8,8 +8,8 @@ import { VIEW } from '../source/src/config.js';
 /** A canvas that counts what is painted on it. @param {number} width @param {number} height */
 function fakeCanvas(width = 0, height = 0) {
   const seen = { copies: 0, fills: 0 };
-  const canvas = /** @type {any} */ ({ height, hidden: true, seen, width });
-  const known = { canvas, drawImage: () => void seen.copies++, fill: () => void seen.fills++ };
+  const canvas = /** @type {any} */ ({ addEventListener() {}, height, hidden: true, seen, width });
+  const known = { canvas, isContextLost: () => false, drawImage: () => void seen.copies++, fill: () => void seen.fills++ };
   const ctx = new Proxy(known, { get: (target, key) => (key in target ? /** @type {any} */ (target)[key] : () => ({ addColorStop() {} })), set: () => true });
   canvas.getContext = () => ctx;
   return canvas;
