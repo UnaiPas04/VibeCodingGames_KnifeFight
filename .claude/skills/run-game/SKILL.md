@@ -37,16 +37,17 @@ npx playwright cli console                                        # must have no
 npx playwright cli close
 ```
 
-- URL flags: `?debug` (overlay: FPS, frame ms, entities, scene; toggle with the Backquote key), `?seed=N` (reproducible randomness), `?scene=play` (skip menus), `?net=local` (offline multiplayer), `?lang=es` (UI language; the choice is saved).
+- URL flags: `?debug` (overlay: FPS, frame ms, entities, scene; toggle with the Backquote key), `?seed=N` (reproducible randomness), `?scene=play` (a local match against bots; the menu only offers rooms, so this is the way to one), `?net=local` (offline multiplayer), `?lang=es` (UI language; the choice is saved).
 - `window.__game.state` comes from each scene's `debugState()`. Add the values you need to assert (positions, score, lives) to the scene's `debugState()`.
 - `eval` wraps the expression as `() => (expr)`: use one expression (comma operator), never `;`.
-- Click DOM buttons with `eval "document.querySelector('[data-action=play]').click()"` or with `snapshot` + `click <ref>`. The accessibility snapshot shows the HTML UI, never the canvas: use screenshots for the game world.
+- Click DOM buttons with `eval "document.querySelector('[data-action=room-create]').click()"` or with `snapshot` + `click <ref>`. The accessibility snapshot shows the HTML UI, never the canvas: use screenshots for the game world.
 - Screenshots are files: **Read them** to see what the player sees. Check what changed, not only that something renders. Save them under `.playwright-cli/` (git-ignored) so they never end up in commits.
+- Each `playwright cli` command takes about a second: for something short (an emote, a spark), press and capture in one Node script with `playwright`, saved under `.playwright-cli/`.
 - Saving a file under `source/` reloads the page (live reload): re-open the scene you were testing.
 
 ## 4. Checklist
 
-- Title → play → win or lose → restart works; Escape pauses and resumes.
+- A local match (`?scene=play`) → win or lose → "Play again" works; Escape pauses and resumes. From the title, creating a room works (section 5).
 - The changed mechanic visibly works (screenshot) and `window.__game.state` shows the expected values.
 - `npx playwright cli resize 800 450` (or another size): canvas still centered and scaled.
 - Mute and fullscreen buttons work; switching tabs during play opens the pause menu.
@@ -59,17 +60,16 @@ Offline and deterministic, two tabs of one browser:
 
 ```bash
 npx playwright cli open --browser=chromium "http://127.0.0.1:5180/?net=local"
-npx playwright cli eval "document.querySelector('[data-action=online]').click()"
 npx playwright cli eval "document.querySelector('[data-action=room-create]').click()"
 npx playwright cli eval "window.__game.state.room"              # room code, e.g. QXTRB
 npx playwright cli tab-new "http://127.0.0.1:5180/?net=local#room=QXTRB"
 npx playwright cli eval "document.querySelector('[data-action=room-ready]').click()"   # guest
 npx playwright cli tab-select 0                                 # back to the host
 npx playwright cli eval "document.querySelector('[data-action=room-start]').click()"
-npx playwright cli eval "JSON.stringify(window.__game.state)"  # scene 'online': players, scores, timeLeft
+npx playwright cli eval "JSON.stringify(window.__game.state)"  # scene 'online': phase, crabs, ranking, nextTrial
 ```
 
-Host-authoritative games only simulate in the host tab, and a background tab is paused by the browser. To test a guest's input: in the guest tab `keydown` (the input is sent once), `tab-select` the host and wait, check the state, then go back and `keyup`. Check the end of the match too (scene `results` on both tabs, "Back to lobby", rematch).
+Host-authoritative games only simulate in the host tab, and a background tab is paused by the browser. To test a guest's input: in the guest tab `keydown` (the input is sent once), `tab-select` the host and wait, check the state, then go back and `keyup`. Check the end of the match too (scene `results` on both tabs, "Back to the room", rematch).
 
 Real network (public relays), two separate browsers: `npx playwright cli -s=p1 open --browser=chromium <url>` and `-s=p2 ...`. Joining takes a few seconds. Browser console errors about a public Nostr relay WebSocket (`wss://...` handshake failed) are expected noise from relays that are down; `window.__game.errors` must still be empty.
 
